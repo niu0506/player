@@ -10,7 +10,7 @@ Android 本地音视频播放器：Kotlin + 单 Activity + `MediaSessionService`
 
 ### 媒体库
 
-- 扫描 MediaStore 的视频与音频，按「文件夹 + 文件名自然序」排列；同一文件夹的条目聚在一起，未分组条目排在最后（`naturalCompare` 逐段比较数字段，`1.10` 排在 `1.9` 之后）。
+- 扫描 MediaStore 的视频与音频，按「文件夹 + 文件名自然序」排列；同一文件夹的条目聚在一起，未分组条目排在最后（`naturalCompare` 逐段比较数字段，`1.10` 排在 `1.9` 之后；文件夹路径由 `compareFolderPath` 按 `/` 分段走同一套自然序，因此 `第2季` 目录排在与 `第10季` 之前）。
 - 音频会过滤铃声、通知音、闹钟、非音乐条目与录音；新增条目要求时长 ≥ 5 秒，时长未知或过短的片段不会自动入库。
 - 手动扫描（顶部「扫描」按钮）：全量对账增 / 删 / 改，结果在列表顶部内联提示；无变化时按钮文案短暂变为「无新增」。
 - 静默扫描：启动时自动执行一次，并在 MediaStore 内容变化（ContentObserver，800ms 去抖）后再次对账；仅在有新增时于列表顶部轻提示。
@@ -129,7 +129,7 @@ app/src/main/res/        # 布局、样式与图标：控制器 / 提示图标�
 
 ## 测试
 
-`app/src/test/` 下有 29 个测试类、171 个 `@Test`，全部是 JVM 纯逻辑测试：自然序排序、扫描对账与剪枝、进度写入/续播决策、进度缓存状态机、队列差分、更新包 SHA-256 与版本比较、缺失记录序列化等。
+`app/src/test/` 下有 35 个测试类、206 个 `@Test`，全部是 JVM 纯逻辑测试：自然序排序与目录路径排序、载入重排、扫描对账与剪枝、进度写入/续播决策、进度缓存状态机、队列差分、更新包 SHA-256 与版本比较、缺失记录序列化等。
 
 不依赖 Robolectric / Mockito / androidx.test，Android API 由 `unitTests.isReturnDefaultValues = true` 返回默认值；`android.net.Uri` 用测试目录下的 `FakeUri` 替身（仅 `equals` / `hashCode` / `toString` 有效）。
 

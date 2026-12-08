@@ -152,13 +152,41 @@ internal fun naturalCompare(a: String, b: String): Int {
     return a.compareTo(b)
 }
 
+/**
+ * 目录路径比较：按 `/` 分段后逐段自然序，段数少者视为前缀（先）。
+ *
+ * 直接用 String.compareTo 会把 `第10季` 排在 `第2季` 前面（'1' < '2'），
+ * 所以文件夹分组也必须走自然序，否则「季」写在目录名上的剧集会倒序。
+ */
+internal fun compareFolderPath(a: String, b: String): Int {
+    var i = 0
+    var j = 0
+    while (true) {
+        val aDone = i >= a.length
+        val bDone = j >= b.length
+        if (aDone || bDone) {
+            return when {
+                aDone && bDone -> a.compareTo(b)
+                aDone -> -1
+                else -> 1
+            }
+        }
+        val aEnd = a.indexOf('/', i).let { if (it < 0) a.length else it }
+        val bEnd = b.indexOf('/', j).let { if (it < 0) b.length else it }
+        val bySegment = naturalCompare(a.substring(i, aEnd), b.substring(j, bEnd))
+        if (bySegment != 0) return bySegment
+        i = aEnd + 1
+        j = bEnd + 1
+    }
+}
+
 /** 文件夹分组（未分组置后）→ 名称自然序 → URI 兜底。 */
 internal fun comparePlaylistItems(a: MediaItemData, b: MediaItemData): Int {
     val aUngrouped = a.folderKey.isEmpty()
     val bUngrouped = b.folderKey.isEmpty()
     if (aUngrouped != bUngrouped) return if (aUngrouped) 1 else -1
     if (!aUngrouped) {
-        val byFolder = a.folderKey.compareTo(b.folderKey)
+        val byFolder = compareFolderPath(a.folderKey, b.folderKey)
         if (byFolder != 0) return byFolder
     }
     val byName = naturalCompare(a.name, b.name)
@@ -202,6 +230,16 @@ internal fun mergePlaylistOnLoad(
     }
     return result
 }
+
+/**
+ * 载入时合并并重排：库里的顺序只是上次排好的快照，比较规则升级后
+ * （例如目录分组改用自然序）必须重排一次，老用户不必手动重扫才能看到正确顺序。
+ * 排序稳定；同名同目录时由 uri 兜底决定先后。
+ */
+internal fun orderedPlaylistOnLoad(
+    stored: List<MediaItemData>,
+    scanned: List<MediaItemData>
+): List<MediaItemData> = sortPlaylist(mergePlaylistOnLoad(stored, scanned))
 
 /** 在锁内重试；最终失败回调 [onFinalFailure] 并返回 null。 */
 internal suspend fun <T> withOrderedRetry(

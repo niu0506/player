@@ -735,6 +735,87 @@ class NaturalOrderTest {
     }
 }
 
+class FolderPathOrderTest {
+
+    private fun sign(x: Int): Int = if (x > 0) 1 else if (x < 0) -1 else 0
+
+    private val paths = listOf(
+        "Movies/剧A",
+        "Movies/剧A/第1季",
+        "Movies/剧A/第2季",
+        "Movies/剧A/第10季",
+        "Movies/剧A/第11季",
+        "Movies/剧A/第20季",
+        "Movies/剧A/Season 2",
+        "Movies/剧A/Season 10",
+        "Movies/剧A2/第1季",
+        "Movies/剧B/第1季",
+        "剧C/第1季",
+    )
+
+    @Test
+    fun `season folder numbers compare by value`() {
+        assertTrue(compareFolderPath("Movies/剧A/第2季", "Movies/剧A/第10季") < 0)
+        assertTrue(compareFolderPath("Movies/剧A/第10季", "Movies/剧A/第2季") > 0)
+        assertTrue(compareFolderPath("Movies/剧A/Season 2", "Movies/剧A/Season 10") < 0)
+        assertTrue(compareFolderPath("Movies/剧A/第1季", "Movies/剧A/第11季") < 0)
+    }
+
+    @Test
+    fun `season folders sort ascending regardless of input order`() {
+        val shuffled = listOf(
+            "Movies/剧A/第10季",
+            "Movies/剧A/第1季",
+            "Movies/剧A/第20季",
+            "Movies/剧A/第2季",
+            "Movies/剧A/第11季",
+        )
+        val expected = listOf(
+            "Movies/剧A/第1季",
+            "Movies/剧A/第2季",
+            "Movies/剧A/第10季",
+            "Movies/剧A/第11季",
+            "Movies/剧A/第20季",
+        )
+        val comparator = Comparator<String> { a, b -> compareFolderPath(a, b) }
+        assertEquals(expected, shuffled.sortedWith(comparator))
+        assertEquals(expected, shuffled.reversed().sortedWith(comparator))
+    }
+
+    @Test
+    fun `parent folder comes before its own subfolders`() {
+        assertTrue(compareFolderPath("Movies/剧A", "Movies/剧A/第1季") < 0)
+        assertTrue(compareFolderPath("Movies/剧A/第1季", "Movies/剧A") > 0)
+    }
+
+    @Test
+    fun `different show folders do not interleave by level`() {
+        // 目录段比较完成后仍按段序，剧A 的全部内容都在 剧A2 之前
+        assertTrue(compareFolderPath("Movies/剧A/第2季", "Movies/剧A2/第1季") < 0)
+        assertTrue(compareFolderPath("Movies/剧A/第10季", "Movies/剧B/第1季") < 0)
+    }
+
+    @Test
+    fun `folder path compare is a total order`() {
+        val comparator = Comparator<String> { a, b -> compareFolderPath(a, b) }
+        for (a in paths) {
+            assertEquals(0, compareFolderPath(a, a))
+            for (b in paths) {
+                assertEquals(sign(compareFolderPath(a, b)), -sign(compareFolderPath(b, a)))
+            }
+        }
+        // 传递性：任意排列排序结果一致，且再排一次不变
+        val sorted = paths.sortedWith(comparator)
+        assertEquals(sorted, paths.reversed().sortedWith(comparator))
+        assertEquals(sorted, sorted.sortedWith(comparator))
+        for (i in sorted.indices) {
+            for (j in i + 1 until sorted.size) {
+                assertTrue(compareFolderPath(sorted[i], sorted[j]) < 0)
+            }
+        }
+    }
+}
+
 class PlaylistSortTest {
 
     private fun episode(name: String, folder: String = "") =
@@ -776,6 +857,27 @@ class PlaylistSortTest {
     }
 
     @Test
+    fun `season folders stay ascending inside one show`() {
+        val items = listOf(
+            episode("第1集.mp4", "Movies/剧A/第10季"),
+            episode("第1集.mp4", "Movies/剧A/第2季"),
+            episode("第2集.mp4", "Movies/剧A/第2季"),
+            episode("第1集.mp4", "Movies/剧A/第1季"),
+            episode("第10集.mp4", "Movies/剧A/第1季"),
+        )
+        assertEquals(
+            listOf(
+                "Movies/剧A/第1季" to "第1集.mp4",
+                "Movies/剧A/第1季" to "第10集.mp4",
+                "Movies/剧A/第2季" to "第1集.mp4",
+                "Movies/剧A/第2季" to "第2集.mp4",
+                "Movies/剧A/第10季" to "第1集.mp4",
+            ),
+            sortPlaylist(items).map { it.folderKey to it.name }
+        )
+    }
+
+    @Test
     fun `sorting is independent of input order and idempotent`() {
         val items = listOf(
             episode("第3集.mp4", "Movies/剧A"),
@@ -794,6 +896,49 @@ class PlaylistSortTest {
         val b = MediaItemData(FakeUri("content://video/2"), "同名.mp4", 0L, "Movies/剧A")
         assertTrue(comparePlaylistItems(a, b) < 0)
         assertEquals(0, comparePlaylistItems(a, a))
+    }
+}
+
+class PlaylistLoadOrderTest {
+
+    @Test
+    fun `stale stored order is re-sorted on load`() {
+        // 库里存的是旧比较器排出来的顺序：第10季压在第2季前面
+        val stored = listOf(
+            item("content://video/a", "第1集.mp4", 0L, "Movies/剧A/第10季"),
+            item("content://video/b", "第1集.mp4", 0L, "Movies/剧A/第1季"),
+            item("content://video/c", "第1集.mp4", 0L, "Movies/剧A/第2季"),
+        )
+        val scanned = listOf(
+            item("content://video/d", "第1集.mp4", 0L, "Movies/剧A/第3季"),
+        )
+        assertEquals(
+            listOf("第1季", "第2季", "第3季", "第10季"),
+            orderedPlaylistOnLoad(stored, scanned)
+                .map { it.folderKey.substringAfterLast('/') }
+        )
+    }
+
+    @Test
+    fun `load keeps stored order for equal items`() {
+        // 名称与目录完全相同时由 uri 兜底，库内先后不影响结果（保证顺序确定）
+        val stored = listOf(
+            item("content://video/2", "同名.mp4", 0L, "Movies/剧A"),
+            item("content://video/1", "同名.mp4", 0L, "Movies/剧A"),
+        )
+        val expected = listOf("content://video/1", "content://video/2")
+        assertEquals(expected, orderedPlaylistOnLoad(stored, emptyList()).map { it.uri.toString() })
+        assertEquals(expected, orderedPlaylistOnLoad(stored.reversed(), emptyList()).map { it.uri.toString() })
+    }
+
+    @Test
+    fun `load is idempotent`() {
+        val stored = listOf(
+            item("content://video/a", "第10集.mp4", 0L, "Movies/剧A/第10季"),
+            item("content://video/b", "第2集.mp4", 0L, "Movies/剧A/第2季"),
+        )
+        val first = orderedPlaylistOnLoad(stored, emptyList())
+        assertEquals(first, orderedPlaylistOnLoad(first, emptyList()))
     }
 }
 

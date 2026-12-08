@@ -465,11 +465,19 @@ class MainActivity : AppCompatActivity() {
         mainHandler.removeCallbacks(progressRefreshRunnable)
     }
 
-    /** 首次加载时把仓库列表合并进内存（保留加载失败期间手动扫描的条目）。 */
+    /** 首次加载时把仓库列表合并进内存（保留加载失败期间手动扫描的条目）并重排。 */
     private fun loadPlaylist() {
-        val merged = mergePlaylistOnLoad(PlayerRepository.getPlaylist(), playlist)
+        val merged = orderedPlaylistOnLoad(PlayerRepository.getPlaylist(), playlist)
         playlist.clear()
         playlist.addAll(merged)
+    }
+
+    /** 就地按统一规则重排（稳定排序，同名同目录由 uri 兜底）。 */
+    private fun resortPlaylist() {
+        val ordered = sortPlaylist(playlist)
+        if (ordered == playlist) return
+        playlist.clear()
+        playlist.addAll(ordered)
     }
 
     private val playerListener = object : Player.Listener {
@@ -1295,6 +1303,8 @@ class MainActivity : AppCompatActivity() {
         var index = indexOfUri(uri.toString())
         if (index < 0) {
             playlist.add(MediaItemData(uri, name))
+            // 外部打开的文件也要落到排序位置上，否则新加的条目会一直沉在末尾
+            resortPlaylist()
             index = indexOfUri(uri.toString())
             refreshPlaylist()
             savePlaylist()
