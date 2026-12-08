@@ -126,24 +126,146 @@ private fun compareTextSegments(a: String, b: String): Int {
     return if (byIgnoreCase != 0) byIgnoreCase else a.compareTo(b)
 }
 
-/** 自然排序：数字段按数值比较，且排在文本段之前。 */
+// 中文数词：档位映射到十进制数值，使「第五季」「第八季」「第六季」按数值而非码位排序。
+private val CHINESE_DIGIT_VALUES = mapOf(
+    '零' to 0L, '〇' to 0L,
+    '一' to 1L, '二' to 2L, '两' to 2L, '三' to 3L, '四' to 4L,
+    '五' to 5L, '六' to 6L, '七' to 7L, '八' to 8L, '九' to 9L,
+)
+
+private val CHINESE_SMALL_UNITS = mapOf('十' to 10L, '百' to 100L, '千' to 1000L)
+
+private const val CHINESE_WAN = 10_000L
+
+private const val CHINESE_YI = 100_000_000L
+
+/** 溢出时饱和到 Long.MAX_VALUE：数词再大也只会排在后面，不影响全序。 */
+private fun satAdd(a: Long, b: Long): Long =
+    try {
+        Math.addExact(a, b)
+    } catch (_: ArithmeticException) {
+        Long.MAX_VALUE
+    }
+
+private fun satMul(a: Long, b: Long): Long =
+    try {
+        Math.multiplyExact(a, b)
+    } catch (_: ArithmeticException) {
+        Long.MAX_VALUE
+    }
+
+/** 中文数词字符：数字、小单位与「万 / 亿」。 */
+internal fun isChineseNumeral(c: Char): Boolean =
+    c in CHINESE_DIGIT_VALUES || c in CHINESE_SMALL_UNITS || c == '万' || c == '亿'
+
+/**
+ * 数词段的起始字符：阿拉伯数字、中文数字与小单位。
+ *
+ * 不含「万 / 亿」：「万妖图录传」这类标题以「万」开头，若把它当作数词起点，
+ * 标题会被误判成数词段。单位只允许出现在数词段内部。
+ */
+private fun isNumberLead(c: Char): Boolean =
+    c in '0'..'9' || c in CHINESE_DIGIT_VALUES || c in CHINESE_SMALL_UNITS
+
+/**
+ * 把中文数词解析成数值；含非数词字符时返回 null。
+ *
+ * 支持 `十一` / `一十一` 两种写法、`两` 与 `零 / 〇` 占位，以及 `万 / 亿` 分段；
+ * 任一步溢出都饱和到 [Long.MAX_VALUE]，避免抛异常打断排序。
+ */
+internal fun parseChineseNumeral(text: String): Long? {
+    if (text.isEmpty()) return null
+    var result = 0L
+    var section = 0L
+    var number = 0L
+    for (c in text) {
+        val digit = CHINESE_DIGIT_VALUES[c]
+        if (digit != null) {
+            number = digit
+            continue
+        }
+        val smallUnit = CHINESE_SMALL_UNITS[c]
+        if (smallUnit != null) {
+            // 「十一」省略了「一」，单位前没有数字时按 1 处理
+            if (number == 0L) number = 1L
+            section = satAdd(section, satMul(number, smallUnit))
+            number = 0L
+            continue
+        }
+        when (c) {
+            '万' -> {
+                section = satAdd(section, number)
+                if (section == 0L) section = 1L
+                result = satAdd(result, satMul(section, CHINESE_WAN))
+                section = 0L
+                number = 0L
+            }
+
+            '亿' -> {
+                section = satAdd(section, number)
+                if (section == 0L) section = 1L
+                result = satMul(satAdd(result, section), CHINESE_YI)
+                section = 0L
+                number = 0L
+            }
+
+            else -> return null
+        }
+    }
+    return satAdd(satAdd(result, section), number)
+}
+
+private fun isNumberStart(c: Char): Boolean = isNumberLead(c)
+
+/** 从 [start] 起读取一段数词（阿拉伯数字段或中文数词段）的结束下标。 */
+private fun numberRunEnd(text: String, start: Int): Int {
+    var k = start
+    if (text[k] in '0'..'9') {
+        while (k < text.length && text[k] in '0'..'9') k++
+    } else {
+        while (k < text.length && isChineseNumeral(text[k])) k++
+    }
+    return k
+}
+
+/** 数词段归一化成无前导零的十进制串，两种写法（`5` 与 `五`）才能按同一把尺子比较。 */
+private fun canonicalNumberRun(run: String): String? = when {
+    run.isEmpty() -> null
+    run[0] in '0'..'9' -> run.trimStart('0').ifEmpty { "0" }
+    else -> parseChineseNumeral(run)?.toString()
+}
+
+private fun compareNumberRuns(a: String, b: String): Int {
+    val x = canonicalNumberRun(a)
+    val y = canonicalNumberRun(b)
+    if (x == null || y == null) return compareTextSegments(a, b)
+    return compareDigitSegments(x, y)
+}
+
+/**
+ * 自然排序：数词段按数值比较，且排在文本段之前。
+ *
+ * 数词段既包括阿拉伯数字，也包括中文数词——`Character.isDigit` 对「五 / 六 / 八」
+ * 一律返回 false，只按字符比较会把「第五季」排到「第八季」之后、「第六季」之前，
+ * 所以中文季数必须先解析成数值再比较。
+ */
 internal fun naturalCompare(a: String, b: String): Int {
     var i = 0
     var j = 0
     while (i < a.length && j < b.length) {
-        val aIsDigit = a[i].isDigit()
-        val bIsDigit = b[j].isDigit()
-        if (aIsDigit != bIsDigit) return if (aIsDigit) -1 else 1
+        val aIsNumber = isNumberStart(a[i])
+        val bIsNumber = isNumberStart(b[j])
+        if (aIsNumber != bIsNumber) return if (aIsNumber) -1 else 1
 
         val startA = i
         val startB = j
-        val cmp = if (aIsDigit) {
-            while (i < a.length && a[i].isDigit()) i++
-            while (j < b.length && b[j].isDigit()) j++
-            compareDigitSegments(a.substring(startA, i), b.substring(startB, j))
+        val cmp = if (aIsNumber) {
+            i = numberRunEnd(a, i)
+            j = numberRunEnd(b, j)
+            compareNumberRuns(a.substring(startA, i), b.substring(startB, j))
         } else {
-            while (i < a.length && !a[i].isDigit()) i++
-            while (j < b.length && !b[j].isDigit()) j++
+            while (i < a.length && !isNumberStart(a[i])) i++
+            while (j < b.length && !isNumberStart(b[j])) j++
             compareTextSegments(a.substring(startA, i), b.substring(startB, j))
         }
         if (cmp != 0) return cmp
