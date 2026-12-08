@@ -497,7 +497,7 @@ internal fun MediaController?.hasPlayableVideo(): Boolean {
     if (this == null) return false
     if (videoSize.hasVideo()) return true
     return currentTracks.groups.any { group ->
-        group.type == C.TRACK_TYPE_VIDEO && group.isSupported()
+        group.type == C.TRACK_TYPE_VIDEO && group.isSupported
     }
 }
 
