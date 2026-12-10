@@ -542,6 +542,16 @@ internal fun volumeTarget(
 internal fun volumePercent(volume: Int, maxVolume: Int): Int =
     if (maxVolume > 0) volume * 100 / maxVolume else 0
 
+/** 顶边保护带的兜底高度：全屏隐藏系统栏后 inset 可能报 0，必须有固定的 dp 兜底。 */
+internal const val TOP_EDGE_PROTECT_DP = 32f
+
+/**
+ * 顶边保护带高度（像素）：系统手势区、状态栏与固定兜底三者取最大值。
+ * 全屏隐藏系统栏后 [WindowInsetsCompat.getInsets] 可能返回 0，所以不能只靠 inset。
+ */
+internal fun topEdgeBandPx(fallbackPx: Int, gestureInsetPx: Int, statusInsetPx: Int): Int =
+    maxOf(fallbackPx, gestureInsetPx, statusInsetPx)
+
 @OptIn(UnstableApi::class)
 class FullscreenPipHelper(
     private val activity: AppCompatActivity,
@@ -812,6 +822,7 @@ class FullscreenPipHelper(
 /**
  * 播放器手势：单击显隐控制栏；双击左/中/右区域快退/播放暂停/快进；
  * 横滑快进快退；左半屏调亮度、右半屏调音量。
+ * 顶边保护带内起手的手势整轮不响应，留给系统下拉菜单（见 [setup]）。
  */
 @OptIn(UnstableApi::class)
 class GestureController(
@@ -1021,7 +1032,13 @@ class GestureController(
                     downX = event.x
                     seekDeltaPx = 0f
                     swipeDeltaPx = 0f
-                    gestureMode = Gesture.NONE
+                    // 顶边起手的是系统下拉菜单手势：系统栏隐藏后 App 仍会先收到前半段事件，
+                    // 不排除就会在拉菜单的同时把亮度 / 音量改掉。本轮整轮不响应，交给系统。
+                    gestureMode = if (event.rawY <= resolveTopEdgeBandPx()) {
+                        Gesture.IGNORED
+                    } else {
+                        Gesture.NONE
+                    }
                 }
                 MotionEvent.ACTION_POINTER_DOWN -> {
                     // 第二根手指落下：指间距无法与单指位移区分，本轮作废，
@@ -1042,6 +1059,22 @@ class GestureController(
             }
             true
         }
+    }
+
+    /**
+     * 顶边保护带高度（像素）：系统手势区 / 状态栏 / 固定 dp 兜底取最大值。
+     * 每次按下时现算，旋转或进出全屏后不会用到过期的值。
+     */
+    private fun resolveTopEdgeBandPx(): Int {
+        val fallback = (TOP_EDGE_PROTECT_DP * playerView.resources.displayMetrics.density).toInt()
+        val insets = ViewCompat.getRootWindowInsets(playerView) ?: return fallback
+        return topEdgeBandPx(
+            fallbackPx = fallback,
+            gestureInsetPx = insets
+                .getInsetsIgnoringVisibility(WindowInsetsCompat.Type.systemGestures()).top,
+            statusInsetPx = insets
+                .getInsetsIgnoringVisibility(WindowInsetsCompat.Type.statusBars()).top,
+        )
     }
 
     /**
