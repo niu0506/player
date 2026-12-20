@@ -2414,3 +2414,339 @@ class GestureMathTest {
         assertTrue(volumeTarget(40, 200f, 1_000, 100) > 40)
     }
 }
+
+/** 媒体身份键与旧库兼容归并。 */
+class MediaKeyTest {
+
+    @Test
+    fun `query and trailing slash collapse to the same media key`() {
+        assertEquals(
+            mediaKey("content://media/video/1"),
+            mediaKey("content://media/video/1/?token=abc"),
+        )
+        assertEquals("content://media/video/1", mediaKey("content://media/video/1?x=1").value)
+    }
+
+    @Test
+    fun `duplicate progress aliases keep the furthest position`() {
+        val canonical = canonicalizeProgressMap(
+            mapOf(
+                "content://media/video/1" to 10_000L,
+                "content://media/video/1?token=old" to 45_000L,
+            )
+        )
+
+        assertEquals(mapOf("content://media/video/1" to 45_000L), canonical)
+    }
+
+    @Test
+    fun `duplicate missing aliases keep earliest time and largest miss count`() {
+        val canonical = canonicalizeMissingMap(
+            mapOf(
+                "content://media/video/1" to MissingInfo(firstMissingMs = 200, missCount = 1),
+                "content://media/video/1?token=old" to MissingInfo(firstMissingMs = 100, missCount = 3),
+            )
+        )
+
+        assertEquals(
+            mapOf("content://media/video/1" to MissingInfo(firstMissingMs = 100, missCount = 3)),
+            canonical,
+        )
+    }
+}
+
+/** 播放列表原子命令对应的纯变换。 */
+class PlaylistMutationTest {
+
+    @Test
+    fun `remove matches aliases by media key`() {
+        val items = listOf(
+            item("content://video/1?token=old", "第1集.mp4"),
+            item("content://video/2", "第2集.mp4"),
+        )
+
+        assertEquals(
+            listOf(item("content://video/2", "第2集.mp4")),
+            playlistWithoutUri(items, FakeUri("content://video/1")),
+        )
+    }
+
+    @Test
+    fun `restore does not duplicate an item already re-added by scan`() {
+        val existing = item("content://video/1?token=new", "第1集.mp4")
+        val items = listOf(existing)
+
+        val restored = playlistWithRestoredItem(items, item("content://video/1", "旧标题"), 0)
+
+        assertTrue(restored === items)
+        assertEquals(1, restored.size)
+    }
+
+    @Test
+    fun `restore inserts missing item at coerced original position`() {
+        val items = listOf(item("content://video/2", "第2集.mp4"))
+
+        val restored = playlistWithRestoredItem(items, item("content://video/1", "第1集.mp4"), 1)
+
+        assertEquals(listOf("content://video/2", "content://video/1"), restored.map { it.uri.toString() })
+    }
+
+    @Test
+    fun `external item is sorted and aliases are not added twice`() {
+        val graded = listOf(item("content://video/10", "第10集.mp4"))
+        val added = playlistWithExternalItem(graded, item("content://video/2", "第2集.mp4"))
+        assertEquals(listOf("第2集.mp4", "第10集.mp4"), added.map { it.name })
+
+        val alias = item("content://video/2?token=1", "第2集.mp4")
+        assertTrue(playlistWithExternalItem(added, alias) === added)
+    }
+
+    @Test
+    fun `duration update keeps the exact uri contract`() {
+        val items = listOf(item("content://video/1", "第1集.mp4", duration = 10_000L))
+
+        val updated = playlistWithDuration(items, FakeUri("content://video/1"), 12_000L)
+        assertEquals(12_000L, updated.single().duration)
+        assertTrue(playlistWithDuration(updated, FakeUri("content://video/1?x=1"), 20_000L) === updated)
+    }
+}
+
+/** 队列差分与适配器统一使用媒体身份键。 */
+class QueueDiffMediaKeyTest {
+
+    private fun snap(uri: String, title: String? = uri) = QueueItemSnapshot(uri, title)
+
+    @Test
+    fun `equivalent uri aliases do not rebuild or edit the queue`() {
+        val current = listOf(
+            snap("content://video/1?token=old", "第1集.mp4"),
+            snap("content://video/2", "第2集.mp4"),
+        )
+        val target = listOf(
+            snap("content://video/1", "第1集.mp4"),
+            snap("content://video/2", "第2集.mp4"),
+        )
+
+        val plan = planQueueDiff(current, target, "content://video/1?token=old")
+
+        assertFalse(plan.requiresFullReset)
+        assertTrue(plan.edits.isEmpty())
+    }
+
+    @Test
+    fun `current item remains safe when target only carries its canonical uri`() {
+        val plan = planQueueDiff(
+            current = listOf(snap("content://video/1?token=old")),
+            target = listOf(snap("content://video/1")),
+            currentUri = "content://video/1?token=old",
+        )
+
+        assertFalse(plan.requiresFullReset)
+    }
+}
+
+/** ProgressCache 的 key 统一到 MediaKey，删除抑制不被别名绕过。 */
+class ProgressCacheMediaKeyTest {
+
+    @Test
+    fun `cache writes under canonical key`() {
+        val progress = ProgressCache()
+        progress.cache("content://audio/1?token=old", 10_000L, 60_000L)
+
+        assertEquals(mapOf("content://audio/1" to 10_000L), progress.writes())
+    }
+
+    @Test
+    fun `drop suppresses alias rewrites for the current item`() {
+        val progress = ProgressCache()
+        progress.cache("content://audio/1?token=old", 10_000L, 60_000L)
+        progress.drop(listOf("content://audio/1?token=new"), currentUri = "content://audio/1?player=1")
+
+        progress.cache("content://audio/1", 20_000L, 60_000L)
+
+        assertTrue(progress.writes().isEmpty())
+    }
+
+    @Test
+    fun `pending drop is retained while any canonical alias remains in queue`() {
+        val progress = ProgressCache()
+        progress.drop(listOf("u?x=1"), currentUri = "u")
+
+        progress.retainPending(setOf("u?another=2"))
+
+        progress.cache("u", 20_000L, 60_000L)
+        assertTrue(progress.writes().isEmpty())
+    }
+}
+
+/** 统一进度策略的完成标记与展示口径。 */
+class PlaybackProgressPolicyTest {
+
+    @Test
+    fun `completion marker uses list duration when either source says finished`() {
+        assertEquals(
+            65_000L,
+            PlaybackProgressPolicy.completionMarkerDuration(
+                positionMs = 59_000L,
+                playerDurationMs = 60_000L,
+                playlistDurationMs = 65_000L,
+            ),
+        )
+        // 列表时长更短时，靠近列表末尾也按完成处理，标记写列表口径
+        assertEquals(
+            52_000L,
+            PlaybackProgressPolicy.completionMarkerDuration(
+                positionMs = 50_000L,
+                playerDurationMs = 60_000L,
+                playlistDurationMs = 52_000L,
+            ),
+        )
+    }
+
+    @Test
+    fun `completion marker falls back to player duration when list duration is unknown`() {
+        assertEquals(
+            60_000L,
+            PlaybackProgressPolicy.completionMarkerDuration(10_000L, 60_000L, 0L),
+        )
+    }
+
+    @Test
+    fun `display position keeps stored completion marker at player end`() {
+        assertEquals(
+            65_000L,
+            PlaybackProgressPolicy.displayPosition(
+                storedProgressMs = 65_000L,
+                livePositionMs = 60_000L,
+                playerDurationMs = 60_000L,
+            ),
+        )
+        assertEquals(
+            12_000L,
+            PlaybackProgressPolicy.displayPosition(10_000L, 12_000L, 60_000L),
+        )
+    }
+}
+
+/** 播放失败轮次状态机：别名归一、从中间开始与回绕。 */
+class PlaybackErrorTrackerTest {
+
+    @Test
+    fun `all failed items exhaust the queue even when player reports raw aliases`() {
+        val tracker = PlaybackErrorTracker()
+        val items = listOf(
+            "content://video/1?token=1",
+            "content://video/2",
+            "content://video/3",
+        )
+
+        tracker.recordFailure("content://video/1")
+        val first = tracker.planNext(items, hasNext = true, nextIndex = 1, repeatOne = false)
+        assertEquals(1, first.nextIndex)
+        assertFalse(first.exhausted)
+
+        tracker.recordFailure("content://video/2?token=2")
+        val second = tracker.planNext(items, hasNext = true, nextIndex = 2, repeatOne = false)
+        assertEquals(2, second.nextIndex)
+        assertFalse(second.exhausted)
+
+        tracker.recordFailure("content://video/3")
+        val last = tracker.planNext(items, hasNext = true, nextIndex = 2, repeatOne = false)
+        assertEquals(-1, last.nextIndex)
+        assertTrue(last.exhausted)
+    }
+
+    @Test
+    fun `starting in the middle wraps to earlier untried items`() {
+        val tracker = PlaybackErrorTracker()
+        val items = listOf("1", "2", "3")
+
+        tracker.recordFailure("2")
+        tracker.recordFailure("3")
+        val decision = tracker.planNext(items, hasNext = false, nextIndex = -1, repeatOne = false)
+
+        assertEquals(0, decision.nextIndex)
+        assertFalse(decision.exhausted)
+    }
+
+    @Test
+    fun `reset clears both attempted items and attempt fallback`() {
+        val tracker = PlaybackErrorTracker()
+        tracker.recordFailure("1")
+        tracker.reset()
+
+        val decision = tracker.planNext(listOf("1"), hasNext = false, nextIndex = -1, repeatOne = false)
+
+        assertEquals(0, decision.nextIndex)
+        assertFalse(decision.exhausted)
+    }
+}
+
+/** 播放协调器的命令转发、致命失败消费与重置闸门（不依赖 Android 服务）。 */
+class PlaybackCoordinatorTest {
+
+    private class FakeHost : PlaybackHost {
+        var resetErrorRuns = 0
+        var dropCalls = 0
+        var clearPendingDrops = 0
+        var persistCalls = 0
+        var clearProgressCalls = 0
+        var prepareResetCalls = 0
+
+        override fun resetErrorRun() { resetErrorRuns++ }
+        override fun dropProgressForSession(keys: Set<String>) { dropCalls++ }
+        override fun clearPendingDropsForSession() { clearPendingDrops++ }
+        override fun persistProgressNow() { persistCalls++ }
+        override fun clearProgressForReset() { clearProgressCalls++ }
+        override fun prepareForLibraryReset() { prepareResetCalls++ }
+    }
+
+    @Test
+    fun `commands forward to host only while attached`() {
+        val coordinator = PlaybackCoordinator()
+        val host = FakeHost()
+
+        coordinator.flushCurrentPosition()
+        assertEquals(0, host.persistCalls)
+
+        coordinator.attach(host)
+        coordinator.flushCurrentPosition()
+        coordinator.clearAllPendingDrops()
+        coordinator.resetErrorCount()
+        assertEquals(1, host.persistCalls)
+        assertEquals(1, host.clearPendingDrops)
+        assertEquals(1, host.resetErrorRuns)
+
+        coordinator.detach(host)
+        coordinator.flushCurrentPosition()
+        assertEquals(1, host.persistCalls)
+    }
+
+    @Test
+    fun `exhausted failure is retained until consumed`() {
+        val coordinator = PlaybackCoordinator()
+        val event = PlaybackErrorEvent("u", exhausted = true, hasNext = false, errorCode = 1)
+
+        coordinator.onPlaybackError(event)
+
+        assertEquals(event, coordinator.fatalFailures.value)
+        coordinator.resetErrorCount()
+        assertNull(coordinator.fatalFailures.value)
+    }
+
+    @Test
+    fun `begin and end reset gate progress and prepare player`() {
+        val coordinator = PlaybackCoordinator()
+        val host = FakeHost()
+        coordinator.attach(host)
+
+        coordinator.beginReset()
+        assertTrue(coordinator.isResetting)
+        assertEquals(1, host.clearProgressCalls)
+        assertEquals(1, host.prepareResetCalls)
+
+        coordinator.endReset()
+        assertFalse(coordinator.isResetting)
+        assertEquals(2, host.clearProgressCalls)
+    }
+}

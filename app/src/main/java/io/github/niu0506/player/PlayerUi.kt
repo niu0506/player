@@ -69,6 +69,12 @@ import androidx.core.content.edit
 /** 提示语义：决定图标与强调色。 */
 internal enum class HintKind { INFO, SUCCESS, ERROR }
 
+/** 由 MainActivity 按当前导航/迷你栏/多选栏状态写入的额外底部避让高度。 */
+internal object HintMetrics {
+    @JvmField
+    var extraBottomPx: Int = 0
+}
+
 /** 可主动关闭的提示句柄（删除撤销需要在窗口结束时落定）。 */
 internal class HintHandle {
     internal var dismisser: (() -> Unit)? = null
@@ -237,9 +243,17 @@ private class HintHost(private val activity: Activity) {
         val text = view.findViewById<TextView>(R.id.tv_hint_text)
         val icon = view.findViewById<ImageView>(R.id.iv_hint_icon)
         val action = view.findViewById<TextView>(R.id.tv_hint_action)
+        val isError = request.kind == HintKind.ERROR
         val tint = activity.getColor(
-            if (request.kind == HintKind.ERROR) R.color.hint_danger else R.color.accent
+            when (request.kind) {
+                HintKind.ERROR -> R.color.error
+                HintKind.SUCCESS -> R.color.playback
+                HintKind.INFO -> R.color.primary
+            }
         )
+        view.setBackgroundResource(if (isError) R.drawable.bg_hint_error else R.drawable.bg_hint_pill)
+        text.setTextColor(activity.getColor(if (isError) R.color.on_error_container else R.color.text_primary))
+        action.setTextColor(activity.getColor(if (isError) R.color.on_error_container else R.color.primary))
         text.text = request.message
         icon.setImageResource(
             when (request.kind) {
@@ -266,7 +280,7 @@ private class HintHost(private val activity: Activity) {
             gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
             marginStart = dp(24)
             marginEnd = dp(24)
-            bottomMargin = bottomInset() + dp(16)
+            bottomMargin = bottomInset() + dp(16) + HintMetrics.extraBottomPx
         }
         root.addView(view, lp)
         view.alpha = 0f
@@ -552,273 +566,6 @@ internal const val TOP_EDGE_PROTECT_DP = 32f
 internal fun topEdgeBandPx(fallbackPx: Int, gestureInsetPx: Int, statusInsetPx: Int): Int =
     maxOf(fallbackPx, gestureInsetPx, statusInsetPx)
 
-@OptIn(UnstableApi::class)
-class FullscreenPipHelper(
-    private val activity: AppCompatActivity,
-    private val binding: ActivityMainBinding,
-    private val controllerProvider: () -> MediaController?
-) {
-    private companion object {
-        const val INFO_TICK_MS = 30_000L
-    }
-
-    var isFullscreen = false
-        private set
-
-    var isInPipMode = false
-        private set
-
-    private var pipPreparing = false
-
-    private var applyingFullscreen = false
-
-    private val infoHandler = Handler(Looper.getMainLooper())
-    private var infoTickerRunning = false
-    private val infoTick = object : Runnable {
-        override fun run() {
-            refreshInfoBarContent()
-            infoHandler.postDelayed(this, INFO_TICK_MS)
-        }
-    }
-
-    init {
-        // Android 15+ 强制 edge-to-edge：普通界面消费 insets，全屏/PiP 铺满窗口
-        ViewCompat.setOnApplyWindowInsetsListener(binding.root) { view, insets ->
-            val bars = insets.getInsets(
-                WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()
-            )
-            val apply = !isFullscreen && !isInPipMode && !pipPreparing
-            view.setPadding(
-                if (apply) bars.left else 0,
-                if (apply) bars.top else 0,
-                if (apply) bars.right else 0,
-                if (apply) bars.bottom else 0,
-            )
-            insets
-        }
-        // 信息条跟随控制栏显隐
-        binding.playerView.setControllerVisibilityListener(
-            PlayerView.ControllerVisibilityListener { visibility ->
-                if (isFullscreen && !isInPipMode) {
-                    applyInfoBar(visibility == View.VISIBLE)
-                }
-            }
-        )
-    }
-
-    private fun requestContentInsets() {
-        ViewCompat.requestApplyInsets(binding.root)
-    }
-
-    fun onPipModeChanged(isInPictureInPictureMode: Boolean) {
-        isInPipMode = isInPictureInPictureMode
-        if (!isInPictureInPictureMode && !isFullscreen) {
-            showSystemBars()
-        }
-        applyVisualState()
-    }
-
-    private fun setChromeVisible(visible: Boolean) {
-        val visibility = if (visible) View.VISIBLE else View.GONE
-        binding.toolbarLayout.visibility = visibility
-        binding.playlistContainer.visibility = visibility
-    }
-
-    private fun setFullscreenBackVisible(visible: Boolean) {
-        binding.playerView.findViewById<View>(R.id.btn_fullscreen_back)?.visibility =
-            if (visible) View.VISIBLE else View.GONE
-    }
-
-    private fun applyInfoBar(visible: Boolean) {
-        binding.fullscreenInfoBar.visibility = if (visible) View.VISIBLE else View.GONE
-        if (visible) {
-            refreshInfoBarContent()
-            if (!infoTickerRunning) {
-                infoTickerRunning = true
-                infoHandler.postDelayed(infoTick, INFO_TICK_MS)
-            }
-        } else if (infoTickerRunning) {
-            infoTickerRunning = false
-            infoHandler.removeCallbacks(infoTick)
-        }
-    }
-
-    private fun refreshInfoBar() {
-        applyInfoBar(
-            isFullscreen && !isInPipMode && !pipPreparing &&
-                binding.playerView.isControllerFullyVisible
-        )
-    }
-
-    fun refreshInfoBarContent() {
-        // 仅全屏且非 PiP 时读取时间/电量
-        if (!isFullscreen || isInPipMode) return
-        binding.tvFullscreenName.text = currentItemTitle().orEmpty()
-        binding.tvFullscreenClock.text = DateFormat.getTimeFormat(activity).format(Date())
-        val percent = batteryPercent()
-        binding.tvFullscreenBattery.text = if (percent != null) {
-            activity.getString(R.string.fullscreen_battery_percent, percent)
-        } else {
-            ""
-        }
-    }
-
-    private fun currentItemTitle(): String? {
-        val title = controllerProvider()?.currentMediaItem?.mediaMetadata?.title?.toString()
-        return title?.takeIf { it.isNotBlank() }
-    }
-
-    private fun batteryPercent(): Int? {
-        val intent = activity.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
-            ?: return null
-        val level = intent.getIntExtra(BatteryManager.EXTRA_LEVEL, -1)
-        val scale = intent.getIntExtra(BatteryManager.EXTRA_SCALE, -1)
-        if (level < 0 || scale <= 0) return null
-        return level * 100 / scale
-    }
-
-    private fun applyVisualState(preparing: Boolean = false) {
-        this.pipPreparing = preparing
-        val pipLike = isInPipMode || preparing
-        setChromeVisible(!pipLike && !isFullscreen)
-        setFullscreenBackVisible(isFullscreen && !pipLike)
-        binding.playerView.useController = !pipLike
-        refreshInfoBar()
-        requestContentInsets()
-        when {
-            // PiP（或进入前的过渡态）：按真实比例缩放铺满小窗
-            pipLike -> applyCardStyle(AspectRatioFrameLayout.RESIZE_MODE_ZOOM, marginDp = 0, radiusDp = 0f)
-            // 全屏：按真实比例完整显示（不裁剪画面，可能留黑边）
-            isFullscreen -> applyCardStyle(AspectRatioFrameLayout.RESIZE_MODE_FIT, marginDp = 0, radiusDp = 0f)
-            else -> applyCardStyle(
-                AspectRatioFrameLayout.RESIZE_MODE_FIT,
-                marginDp = 12,
-                radiusDp = 18f,
-            )
-        }
-    }
-
-    private fun applyCardStyle(resizeMode: Int, marginDp: Int, radiusDp: Float) {
-        binding.playerView.setResizeMode(resizeMode)
-        val density = activity.resources.displayMetrics.density
-        val margin = (marginDp * density).toInt()
-        val lp = binding.playerCard.layoutParams as ViewGroup.MarginLayoutParams
-        lp.setMargins(margin, margin, margin, margin / 3)
-        binding.playerCard.radius = radiusDp * density
-        binding.playerCard.layoutParams = lp
-    }
-
-    fun setFullscreen(enabled: Boolean) {
-        if (applyingFullscreen) return
-        applyingFullscreen = true
-        try {
-            isFullscreen = enabled
-            // 非按钮路径也要同步状态，否则图标可能与实际状态不符
-            binding.playerView.setFullscreenButtonState(enabled)
-            if (enabled) {
-                activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
-                hideSystemBars()
-            } else {
-                activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
-                showSystemBars()
-            }
-            applyVisualState()
-        } finally {
-            applyingFullscreen = false
-        }
-    }
-
-    private fun hideSystemBars() {
-        val insetsController = WindowInsetsControllerCompat(activity.window, binding.root)
-        insetsController.hide(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
-        insetsController.systemBarsBehavior =
-            WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-    }
-
-    private fun showSystemBars() {
-        WindowInsetsControllerCompat(activity.window, binding.root)
-            .show(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
-    }
-
-    fun enterPipWhenPlayingVideo(): Boolean {
-        val ctrl = controllerProvider() ?: return false
-        return ctrl.isPlaying && ctrl.hasPlayableVideo() && enterPipMode(showError = false)
-    }
-
-    fun enterPipMode(showError: Boolean = true): Boolean {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
-            if (showError) activity.snack(R.string.toast_pip_unsupported)
-            return false
-        }
-        val ctrl = controllerProvider()
-        // 无可用视频轨时小窗按钮已禁用，这里只静默拒绝
-        if (ctrl == null || !ctrl.hasPlayableVideo()) return false
-        val wasFullscreen = isFullscreen
-        if (wasFullscreen) setFullscreen(false)
-        applyVisualState(preparing = true)
-        try {
-            val ratio = pipAspectRatio(ctrl.videoSize)
-            if (activity.enterPictureInPictureMode(buildPipParams(ratio, autoEnter = false))) return true
-        } catch (_: Exception) {
-        }
-        // 进入失败：回滚全屏状态与界面样式
-        if (wasFullscreen) setFullscreen(true) else applyVisualState()
-        if (showError) activity.snack(R.string.toast_pip_failed)
-        return false
-    }
-
-    fun refreshPipParams() {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
-        val ctrl = controllerProvider()
-        val autoEnter = ctrl?.isPlaying == true && ctrl.hasPlayableVideo()
-        try {
-            activity.setPictureInPictureParams(
-                buildPipParams(pipAspectRatio(ctrl?.videoSize), autoEnter = autoEnter)
-            )
-        } catch (_: Exception) {
-        }
-    }
-
-    @RequiresApi(Build.VERSION_CODES.O)
-    private fun buildPipParams(ratio: Rational, autoEnter: Boolean): PictureInPictureParams {
-        val builder = PictureInPictureParams.Builder().setAspectRatio(ratio)
-        // 进入 / 退出小窗的动画锚点：播放器卡片在屏幕中的位置
-        sourceRectHint()?.let { builder.setSourceRectHint(it) }
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            builder.setSeamlessResizeEnabled(true)
-            builder.setAutoEnterEnabled(autoEnter)
-        }
-        return builder.build()
-    }
-
-    private fun sourceRectHint(): Rect? {
-        val card = binding.playerCard
-        if (card.width <= 0 || card.height <= 0) return null
-        val location = IntArray(2)
-        card.getLocationOnScreen(location)
-        return Rect(
-            location[0], location[1], location[0] + card.width, location[1] + card.height
-        )
-    }
-
-    fun onStarted() {
-        if (isFullscreen && !isInPipMode) {
-            hideSystemBars()
-        }
-        refreshInfoBar()
-        requestContentInsets()
-    }
-
-    fun onStopped() {
-        if (isInPipMode) {
-            controllerProvider()?.pause()
-            isInPipMode = false
-            pipPreparing = false
-        }
-        applyInfoBar(false)
-    }
-}
-
 /**
  * 播放器手势：单击显隐控制栏；双击左/中/右区域快退/播放暂停/快进；
  * 横滑快进快退；左半屏调亮度、右半屏调音量。
@@ -829,7 +576,11 @@ class GestureController(
     private val activity: Activity,
     private val playerView: PlayerView,
     private val overlay: TextView,
-    private val controllerProvider: () -> MediaController?
+    private val controllerProvider: () -> MediaController?,
+    /** 仅在展开播放页 / 全屏时响应手势；迷你瓦片上的点击只用于展开。 */
+    private val gesturesActive: () -> Boolean = { true },
+    /** 自定义单击处理：全屏切换 chrome、迷你展开等。为 null 时沿用旧控制器显隐逻辑。 */
+    private val onSingleTap: (() -> Unit)? = null,
 ) {
     private companion object {
         const val BRIGHTNESS_PREFS = "gesture_settings"
@@ -887,7 +638,9 @@ class GestureController(
             override fun onDown(e: MotionEvent): Boolean = true
 
             override fun onSingleTapConfirmed(e: MotionEvent): Boolean {
-                if (playerView.isControllerFullyVisible) {
+                if (onSingleTap != null) {
+                    onSingleTap.invoke()
+                } else if (playerView.isControllerFullyVisible) {
                     playerView.hideController()
                 } else {
                     playerView.showController()
@@ -897,6 +650,7 @@ class GestureController(
 
             // 双击：左 1/3 快退 15s / 中间 1/3 播放暂停 / 右 1/3 快进 15s
             override fun onDoubleTap(e: MotionEvent): Boolean {
+                if (!gesturesActive()) return false
                 val ctrl = controllerProvider() ?: return true
                 val third = playerView.width / 3f
                 when {
@@ -928,6 +682,7 @@ class GestureController(
             override fun onScroll(
                 e1: MotionEvent?, e2: MotionEvent, dX: Float, dY: Float
             ): Boolean {
+                if (!gesturesActive()) return false
                 val ctrl = controllerProvider() ?: return false
                 if (gestureMode == Gesture.IGNORED) return true
 
@@ -1176,7 +931,8 @@ class MediaListAdapter(
                 override fun getOldListSize(): Int = oldItems.size
                 override fun getNewListSize(): Int = list.size
                 override fun areItemsTheSame(oldItemPosition: Int, newItemPosition: Int): Boolean =
-                    oldItems[oldItemPosition].uri == list[newItemPosition].uri
+                    mediaKey(oldItems[oldItemPosition].uri.toString()) ==
+                        mediaKey(list[newItemPosition].uri.toString())
                 override fun areContentsTheSame(oldItemPosition: Int, newItemPosition: Int): Boolean =
                     oldItems[oldItemPosition] == list[newItemPosition]
             })
@@ -1259,7 +1015,7 @@ class MediaListAdapter(
     }
 
     private fun isItemActive(item: MediaItemData): Boolean =
-        item.uri.toString() == currentPlayingUri && isPlaying
+        currentPlayingUri?.let { mediaKey(it) } == mediaKey(item.uri.toString()) && isPlaying
 
     /** 带 payload 的绑定：进度 / 序号走快路径，其余重绑。 */
     override fun onBindViewHolder(holder: VH, position: Int, payloads: MutableList<Any>) {
@@ -1283,7 +1039,7 @@ class MediaListAdapter(
         val progress = getProgress(item.uri.toString())
         if (progress > 0 && item.duration > 0) {
             holder.binding.progressRow.visibility = View.VISIBLE
-            if (isProgressFinished(progress, item.duration)) {
+            if (PlaybackProgressPolicy.isFinished(progress, item.duration)) {
                 holder.binding.pbItem.progress = 100
                 holder.binding.tvProgress.text = context.getString(R.string.progress_finished)
             } else {

@@ -1,0 +1,8 @@
+<resources>
+    <item name="a11y_seek_fwd_10" type="id" />
+    <item name="a11y_seek_back_10" type="id" />
+    <item name="a11y_seek_fwd_60" type="id" />
+    <item name="a11y_seek_back_60" type="id" />
+    <item name="a11y_queue_up" type="id" />
+    <item name="a11y_queue_down" type="id" />
+</resources>

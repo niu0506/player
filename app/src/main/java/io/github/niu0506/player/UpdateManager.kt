@@ -27,8 +27,6 @@ import org.json.JSONObject
 import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
-import java.security.MessageDigest
-import androidx.core.content.edit
 
 /** 从 GitHub Releases 检查最新版本。 */
 object UpdateChecker {
@@ -161,50 +159,15 @@ class UpdateManager(
 
     companion object {
         private const val TAG = "UpdateManager"
-        private const val DOWNLOAD_PREFS = "update_download"
-        private const val KEY_DOWNLOAD_ID = "downloadId"
-        private const val KEY_DOWNLOAD_VERSION = "downloadVersion"
-        private const val KEY_DOWNLOAD_SHA256 = "downloadSha256"
-
-        /** 用户取消过安装授权引导：抑制自动重试，避免每次回前台都重算哈希并重弹。 */
-        private const val KEY_INSTALL_DECLINED = "installDeclined"
-
         private const val APK_MIME = "application/vnd.android.package-archive"
-        private const val APK_NAME_PREFIX = "player-v"
-        private const val APK_NAME_SUFFIX = "-release.apk"
-
-        private val APK_NAME_UNSAFE_CHARS = Regex("[^A-Za-z0-9._-]")
-
-        private const val VERIFIED_APK_DIR = "updates"
 
         /** 与 AndroidManifest 中 FileProvider 的 authorities 保持一致。 */
         private const val FILE_PROVIDER_SUFFIX = ".fileprovider"
 
-        /** 应用专属外部目录：DownloadManager 可直接写入，校验与安装都用这一份。 */
-        private fun updateDir(context: Context): File? = context.getExternalFilesDir(VERIFIED_APK_DIR)
-
-        fun cleanupUpdateApks(context: Context) = clearUpdateApkDirs(context)
-
-        /** 清理下载目录中残留的安装包。 */
-        private fun clearUpdateApkDirs(context: Context) {
-            updateDir(context)?.listFiles()?.forEach { it.delete() }
-        }
+        fun cleanupUpdateApks(context: Context) = UpdateStore(context).cleanupUpdateApks()
     }
 
-    private val downloadManager by lazy {
-        activity.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
-    }
-
-    private val downloadPrefs by lazy {
-        activity.getSharedPreferences(DOWNLOAD_PREFS, Context.MODE_PRIVATE)
-    }
-
-    /** 待处理下载；prefs 是唯一持久化来源。 */
-    private data class PendingDownload(
-        val id: Long,
-        val version: String,
-        val sha256: String?,
-    )
+    private val store by lazy { UpdateStore(activity) }
 
     private var verifiedApkFile: File? = null
 
@@ -221,7 +184,7 @@ class UpdateManager(
         override fun onReceive(context: Context, intent: Intent) {
             if (intent.action != DownloadManager.ACTION_DOWNLOAD_COMPLETE) return
             val id = intent.getLongExtra(DownloadManager.EXTRA_DOWNLOAD_ID, -1L)
-            val pending = readPendingDownload() ?: return
+            val pending = store.readPendingDownload() ?: return
             if (id != pending.id) return
             activity.lifecycleScope.launch {
                 handleDownloadOutcome(id)
@@ -229,29 +192,19 @@ class UpdateManager(
         }
     }
 
-    /** 查询下载状态；失败按 STATUS_FAILED 处理。 */
-    private fun queryDownloadStatus(id: Long): Int {
-        val cursor = try {
-            downloadManager.query(DownloadManager.Query().setFilterById(id))
-        } catch (_: Exception) {
-            return DownloadManager.STATUS_FAILED
-        } ?: return DownloadManager.STATUS_FAILED
-        return cursor.use { cursor ->
-            if (cursor.moveToFirst()) {
-                cursor.getInt(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS))
-            } else DownloadManager.STATUS_FAILED
-        }
-    }
-
     private suspend fun handleDownloadOutcome(id: Long) {
-        val pending = readPendingDownload()?.takeIf { it.id == id } ?: return
-        when (withContext(Dispatchers.IO) { queryDownloadStatus(id) }) {
+        val pending = store.readPendingDownload()?.takeIf { it.id == id } ?: return
+        when (withContext(Dispatchers.IO) { store.queryDownloadStatus(id) }) {
             DownloadManager.STATUS_FAILED -> failDownload()
             DownloadManager.STATUS_SUCCESSFUL -> {
                 if (validatingDownload) return
                 validatingDownload = true
                 try {
-                    when (withContext(Dispatchers.IO) { validateDownloadedApk(pending) }) {
+                    val result = withContext(Dispatchers.IO) {
+                        store.validateDownloadedApk(pending)
+                    }
+                    verifiedApkFile = result.file
+                    when (result.validation) {
                         ApkValidation.OK -> installVerifiedApk()
                         ApkValidation.MISSING_CHECKSUM -> showUnverifiedDialog()
                         ApkValidation.INVALID -> failDownload()
@@ -282,19 +235,19 @@ class UpdateManager(
 
     fun resumePendingDownload(force: Boolean = false) {
         activity.lifecycleScope.launch {
-            val pending = readPendingDownload() ?: return@launch
+            val pending = store.readPendingDownload() ?: return@launch
             if (pending.version.isBlank()) {
-                clearPersistedDownload()
+                store.clearPersistedDownload()
                 return@launch
             }
             // 目标版本已安装：安装包可能已被系统删除，静默清理即可
-            if (isDownloadedVersionInstalled(pending.version, installedVersionName())) {
-                clearPersistedDownload()
+            if (isDownloadedVersionInstalled(pending.version, store.installedVersionName())) {
+                store.clearPersistedDownload()
                 return@launch
             }
             // 用户取消过安装授权：不要每次回到前台都重算整包哈希、重弹同一个框，
             // 否则只有一个退不出的中间态。重新触发走「检查更新」那条显式路径。
-            if (!force && isInstallDeclined()) return@launch
+            if (!force && store.isInstallDeclined()) return@launch
             handleDownloadOutcome(pending.id)
         }
     }
@@ -302,11 +255,11 @@ class UpdateManager(
     /** 用户主动检查更新：失败与「已是最新」都要有反馈。 */
     fun checkForUpdate() {
         // 主动更新视为用户明确要求继续：解除「已取消安装授权」的抑制
-        setInstallDeclined(false)
+        store.setInstallDeclined(false)
         activity.lifecycleScope.launch(Dispatchers.IO) {
             // 已有下载产物：直接接着走安装流程。否则 presentUpdateDialog 里的「立即更新」
             // 会因为 hasActiveDownload() 为真而被静默跳过，用户点了没反应。
-            if (readPendingDownload() != null) {
+            if (store.readPendingDownload() != null) {
                 withContext(Dispatchers.Main) { resumePendingDownload(force = true) }
                 return@launch
             }
@@ -314,7 +267,7 @@ class UpdateManager(
             withContext(Dispatchers.Main) {
                 if (activity.isFinishing || activity.isDestroyed) return@withContext
 
-                val current = installedVersionName()
+                val current = store.installedVersionName()
                 when {
                     current == null || release == null ->
                         activity.snackError(R.string.update_check_failed)
@@ -326,21 +279,6 @@ class UpdateManager(
                 }
             }
         }
-    }
-
-    private fun installedVersionName(): String? = try {
-        val info = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            activity.packageManager.getPackageInfo(
-                activity.packageName,
-                PackageManager.PackageInfoFlags.of(0)
-            )
-        } else {
-            @Suppress("DEPRECATION")
-            activity.packageManager.getPackageInfo(activity.packageName, 0)
-        }
-        info.versionName?.takeIf { it.isNotBlank() }
-    } catch (_: Exception) {
-        null
     }
 
     /** 界面回到 RESUMED 后再执行，避免在后台弹窗。 */
@@ -381,8 +319,12 @@ class UpdateManager(
         downloadBusy = true
         activity.lifecycleScope.launch {
             try {
-                if (withContext(Dispatchers.IO) { hasActiveDownload() }) return@launch
-                enqueueDownload(release.apkUrl, release.version, release.sha256)
+                if (withContext(Dispatchers.IO) { store.hasActiveDownload() }) return@launch
+                // 丢弃上次校验的副本，避免指向旧版本
+                verifiedApkFile = null
+                withContext(Dispatchers.IO) {
+                    store.enqueueDownload(release.apkUrl, release.version, release.sha256)
+                }
             } catch (e: Exception) {
                 Log.w(TAG, "发起更新下载失败", e)
                 failDownload()
@@ -392,78 +334,14 @@ class UpdateManager(
         }
     }
 
-    private fun apkFileName(version: String): String =
-        "$APK_NAME_PREFIX${version.replace(APK_NAME_UNSAFE_CHARS, "_")}$APK_NAME_SUFFIX"
-
-    /**
-     * 入队下载到应用专属外部目录，下载产物即最终校验位置，不再复制第二份。
-     * DownloadManager 只接受 file://，这里用 setDestinationInExternalFilesDir 满足该限制。
-     */
-    private fun enqueueDownload(url: String, version: String, sha256: String?) {
-        val fileName = apkFileName(version)
-        // 丢弃上次校验的副本，避免指向旧版本
-        verifiedApkFile = null
-        clearUpdateApkDirs(activity)
-        val request = DownloadManager.Request(url.toUri())
-            .setTitle(activity.getString(R.string.update_download_title, version))
-            .setDescription(activity.getString(R.string.update_download_description))
-            .setMimeType(APK_MIME)
-            .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
-            .setDestinationInExternalFilesDir(activity, VERIFIED_APK_DIR, fileName)
-        val id = downloadManager.enqueue(request)
-        persistDownload(PendingDownload(id, version, sha256))
-    }
-
-    private fun hasActiveDownload(): Boolean {
-        val pending = readPendingDownload() ?: return false
-        return queryDownloadStatus(pending.id) != DownloadManager.STATUS_FAILED
-    }
-
-    private fun readPendingDownload(): PendingDownload? {
-        val id = downloadPrefs.getLong(KEY_DOWNLOAD_ID, -1L)
-        if (id < 0) return null
-        return PendingDownload(
-            id = id,
-            version = downloadPrefs.getString(KEY_DOWNLOAD_VERSION, "").orEmpty(),
-            sha256 = parseSha256Digest(downloadPrefs.getString(KEY_DOWNLOAD_SHA256, null)),
-        )
-    }
-
-    private fun persistDownload(pending: PendingDownload) {
-        downloadPrefs.edit {
-            putLong(KEY_DOWNLOAD_ID, pending.id)
-                .putString(KEY_DOWNLOAD_VERSION, pending.version)
-                .putString(KEY_DOWNLOAD_SHA256, pending.sha256.orEmpty())
-        }
-    }
-
-    private fun clearPersistedDownload() {
-        downloadPrefs.edit {
-            remove(KEY_DOWNLOAD_ID).remove(KEY_DOWNLOAD_VERSION)
-                .remove(KEY_DOWNLOAD_SHA256)
-                // 抑制标记不能比它所属的那次下载活得更久
-                .remove(KEY_INSTALL_DECLINED)
-        }
-    }
-
-    private fun isInstallDeclined(): Boolean =
-        downloadPrefs.getBoolean(KEY_INSTALL_DECLINED, false)
-
-    private fun setInstallDeclined(declined: Boolean) {
-        downloadPrefs.edit {
-            if (declined) putBoolean(KEY_INSTALL_DECLINED, true)
-            else remove(KEY_INSTALL_DECLINED)
-        }
-    }
-
     private fun failDownload() {
         activity.snackError(R.string.update_download_failed)
-        clearPersistedDownload()
+        store.clearPersistedDownload()
     }
 
     /** 缺少校验和的更新包按失败处理，并用弹窗说明原因（不能用一闪而过的提示）。 */
     private fun showUnverifiedDialog() {
-        clearPersistedDownload()
+        store.clearPersistedDownload()
         whenResumed {
             if (activity.isFinishing || activity.isDestroyed) return@whenResumed
             MaterialAlertDialogBuilder(activity)
@@ -490,55 +368,6 @@ class UpdateManager(
                 .show()
         }
     }
-
-    /** 校验下载产物（包名 / 版本 / SHA-256）；不再复制，直接校验最终位置的文件。 */
-    private fun validateDownloadedApk(pending: PendingDownload): ApkValidation {
-        verifiedApkFile = null
-        val target = verifiedApkTarget(pending.version) ?: return ApkValidation.INVALID
-        return try {
-            if (!target.exists() || target.length() == 0L) return ApkValidation.INVALID
-            val digest = MessageDigest.getInstance("SHA-256")
-            target.inputStream().use { input ->
-                val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
-                while (true) {
-                    val read = input.read(buffer)
-                    if (read < 0) break
-                    digest.update(buffer, 0, read)
-                }
-            }
-            @Suppress("DEPRECATION")
-            val info = activity.packageManager.getPackageArchiveInfo(target.absolutePath, 0)
-                ?: return ApkValidation.INVALID
-            if (info.packageName != activity.packageName) return ApkValidation.INVALID
-            val actualVersion = info.versionName
-            if (pending.version.isNotBlank() &&
-                (actualVersion.isNullOrBlank() || actualVersion != pending.version)
-            ) {
-                return ApkValidation.INVALID
-            }
-            val actualHash = toHex(digest.digest())
-            val checksum = verifyApkChecksum(pending.sha256, actualHash)
-            if (checksum != ApkValidation.OK) {
-                if (checksum == ApkValidation.MISSING_CHECKSUM) {
-                    Log.w(TAG, "更新包未提供 SHA-256，无法验证完整性，判定下载失败")
-                } else {
-                    Log.w(TAG, "更新包校验和不匹配：期望 ${pending.sha256}，实际 $actualHash")
-                }
-                return checksum
-            }
-            verifiedApkFile = target
-            ApkValidation.OK
-        } catch (e: Exception) {
-            Log.w(TAG, "读取下载产物失败", e)
-            ApkValidation.INVALID
-        } finally {
-            // 校验通过才保留 target；失败路径删掉残留文件
-            if (verifiedApkFile !== target) target.delete()
-        }
-    }
-
-    private fun verifiedApkTarget(version: String): File? =
-        updateDir(activity)?.let { File(it, apkFileName(version)) }
 
     private fun installVerifiedApk() {
         if (activity.isFinishing || activity.isDestroyed) return
@@ -574,7 +403,7 @@ class UpdateManager(
             installPermissionDialog?.dismiss()
             activity.startActivity(intent)
             // 已把安装流程交给系统：清掉下载状态，避免每次回前台重复拉起安装器
-            clearPersistedDownload()
+            store.clearPersistedDownload()
         } catch (e: Exception) {
             Log.w(TAG, "打开系统安装器失败", e)
             showInstallFailedDialog()
@@ -601,7 +430,7 @@ class UpdateManager(
                 .create()
             dialog.setOnDismissListener {
                 if (installPermissionDialog === dialog) installPermissionDialog = null
-                if (!wentToSettings) setInstallDeclined(true)
+                if (!wentToSettings) store.setInstallDeclined(true)
             }
             installPermissionDialog = dialog
             dialog.show()

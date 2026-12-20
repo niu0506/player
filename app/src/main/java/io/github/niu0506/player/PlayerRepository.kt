@@ -33,6 +33,9 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -51,10 +54,20 @@ data class MediaItemData(
     val folderKey: String = "",
 )
 
-/** 归一化 URI 作为比较键：去掉 query 与末尾斜杠。 */
-fun normalizeUri(uri: Uri): String = normalizeUri(uri.toString())
+/** 媒体身份键：跨播放列表、进度、缺失记录、队列差分统一使用同一口径。 */
+@JvmInline
+internal value class MediaKey(val value: String)
 
-fun normalizeUri(uri: String): String = uri.substringBefore('?').trimEnd('/')
+/** 归一化 URI：去掉 query 与末尾斜杠。 */
+internal fun mediaKey(uri: Uri): MediaKey = mediaKey(uri.toString())
+
+internal fun mediaKey(uri: String): MediaKey =
+    MediaKey(uri.substringBefore('?').trimEnd('/'))
+
+/** 兼容旧调用方的字符串形式；新代码优先使用 [MediaKey]。 */
+fun normalizeUri(uri: Uri): String = mediaKey(uri).value
+
+fun normalizeUri(uri: String): String = mediaKey(uri).value
 
 internal fun scanDisplayNameOrFallback(raw: String?, fallback: String): String =
     if (raw.isNullOrBlank()) fallback else raw
@@ -79,9 +92,9 @@ internal fun findMediaItemIndexByUri(
     uriAt: (Int) -> Uri?,
     target: Uri,
 ): Int {
-    val key = normalizeUri(target)
+    val key = mediaKey(target)
     return (0 until mediaItemCount).firstOrNull { index ->
-        uriAt(index)?.let(::normalizeUri) == key
+        uriAt(index)?.let(::mediaKey) == key
     } ?: -1
 }
 
@@ -92,8 +105,8 @@ internal fun findMediaItemIndexByUri(
  */
 internal fun indexOfMediaUri(items: List<MediaItemData>, uri: String?): Int {
     if (uri == null) return -1
-    val key = normalizeUri(uri)
-    return items.indexOfFirst { normalizeUri(it.uri) == key }
+    val key = mediaKey(uri)
+    return items.indexOfFirst { mediaKey(it.uri) == key }
 }
 
 internal fun folderKeyFromRelativePath(relativePath: String?): String =
@@ -320,6 +333,138 @@ internal fun sortPlaylist(items: List<MediaItemData>): List<MediaItemData> =
     items.sortedWith(::comparePlaylistItems)
 
 /**
+ * 播放列表的权威排序模式。
+ *
+ * - [DEFAULT]：文件夹自然序（原有行为，唯一显示分组头的模式）。
+ * - [NAME] / [DURATION]：跨文件夹的名称自然序 / 时长升序；它们会真实改变播放顺序。
+ * - [MANUAL]：用户在播放队列中拖拽得到的自定义顺序；扫描只追加新项，不重排已有项。
+ */
+enum class PlaylistOrderMode {
+    DEFAULT, NAME, DURATION, MANUAL;
+
+    companion object {
+        fun fromKey(raw: String?): PlaylistOrderMode =
+            entries.firstOrNull { it.name == raw } ?: DEFAULT
+    }
+}
+
+/** 按名称自然序排列（跨文件夹）；同名时用 URI 兜底保证全序。 */
+internal fun sortPlaylistByName(items: List<MediaItemData>): List<MediaItemData> =
+    items.sortedWith { a, b ->
+        val byName = naturalCompare(a.name, b.name)
+        if (byName != 0) byName else a.uri.toString().compareTo(b.uri.toString())
+    }
+
+/** 按时长从短到长排列（跨文件夹）；时长未知的排最后，同时长按名称自然序。 */
+internal fun sortPlaylistByDuration(items: List<MediaItemData>): List<MediaItemData> =
+    items.sortedWith { a, b ->
+        val ad = if (a.duration > 0) a.duration else Long.MAX_VALUE
+        val bd = if (b.duration > 0) b.duration else Long.MAX_VALUE
+        val byDuration = ad.compareTo(bd)
+        if (byDuration != 0) byDuration
+        else {
+            val byName = naturalCompare(a.name, b.name)
+            if (byName != 0) byName else a.uri.toString().compareTo(b.uri.toString())
+        }
+    }
+
+/** 按模式产出权威顺序；[PlaylistOrderMode.MANUAL] 原样保留既有顺序。 */
+internal fun sortPlaylistForMode(
+    items: List<MediaItemData>,
+    mode: PlaylistOrderMode,
+): List<MediaItemData> = when (mode) {
+    PlaylistOrderMode.DEFAULT -> sortPlaylist(items)
+    PlaylistOrderMode.NAME -> sortPlaylistByName(items)
+    PlaylistOrderMode.DURATION -> sortPlaylistByDuration(items)
+    PlaylistOrderMode.MANUAL -> items
+}
+
+/** 把 [fromIndex] 的条目移动到最终位置 [toIndex]；索引越界或原地移动时原样返回。 */
+internal fun movePlaylistItem(
+    items: List<MediaItemData>,
+    fromIndex: Int,
+    toIndex: Int,
+): List<MediaItemData> {
+    if (fromIndex !in items.indices || toIndex !in items.indices || fromIndex == toIndex) return items
+    val moved = items.toMutableList()
+    val item = moved.removeAt(fromIndex)
+    moved.add(toIndex, item)
+    return moved
+}
+
+/** 按归一化 URI 定位后移动；任一 key 不存在或指向同一条时原样返回。 */
+internal fun movePlaylistItemByKey(
+    items: List<MediaItemData>,
+    fromKey: String,
+    toKey: String,
+): List<MediaItemData> {
+    val from = items.indexOfFirst { mediaKey(it.uri).value == mediaKey(fromKey).value }
+    val to = items.indexOfFirst { mediaKey(it.uri).value == mediaKey(toKey).value }
+    if (from < 0 || to < 0 || from == to) return items
+    return movePlaylistItem(items, from, to)
+}
+
+/** 从播放列表移除指定 URI（按归一化口径匹配）。 */
+internal fun playlistWithoutUri(
+    items: List<MediaItemData>,
+    uri: Uri,
+): List<MediaItemData> {
+    val key = mediaKey(uri)
+    return items.filterNot { mediaKey(it.uri) == key }
+}
+
+/** 批量移除：按归一化口径匹配，不存在的 key 被忽略。 */
+internal fun playlistWithoutUris(
+    items: List<MediaItemData>,
+    uris: Collection<String>,
+): List<MediaItemData> {
+    if (uris.isEmpty()) return items
+    val keys = uris.mapTo(HashSet()) { mediaKey(it).value }
+    return items.filterNot { mediaKey(it.uri).value in keys }
+}
+
+/** 撤销删除：仅在当前列表不存在同一 URI 时插回原位置。 */
+internal fun playlistWithRestoredItem(
+    items: List<MediaItemData>,
+    item: MediaItemData,
+    index: Int,
+): List<MediaItemData> {
+    if (indexOfMediaUri(items, item.uri.toString()) >= 0) return items
+    val restored = items.toMutableList()
+    restored.add(index.coerceIn(0, restored.size), item)
+    return restored
+}
+
+/** 外部来源入列：已存在则保持不动，否则按统一排序规则插入。 */
+internal fun playlistWithExternalItem(
+    items: List<MediaItemData>,
+    item: MediaItemData,
+    orderMode: PlaylistOrderMode = PlaylistOrderMode.DEFAULT,
+): List<MediaItemData> {
+    if (indexOfMediaUri(items, item.uri.toString()) >= 0) return items
+    if (orderMode == PlaylistOrderMode.MANUAL) return items + item
+    return sortPlaylistForMode(items + item, orderMode)
+}
+
+/** 更新单条时长；按原始 Uri 精确定位，与数据库更新口径保持一致。 */
+internal fun playlistWithDuration(
+    items: List<MediaItemData>,
+    uri: Uri,
+    duration: Long,
+): List<MediaItemData> {
+    var changed = false
+    val updated = items.map { item ->
+        if (item.uri == uri && item.duration != duration) {
+            changed = true
+            item.copy(duration = duration)
+        } else {
+            item
+        }
+    }
+    return if (changed) updated else items
+}
+
+/**
  * 把播放列表折叠成「归一化 uri → 时长」索引，只保留正时长。
  *
  * 归一化口径与列表去重、扫描匹配一致；同一 key 出现多次时保留先出现的那个。
@@ -328,14 +473,14 @@ internal fun playlistDurationIndex(items: List<MediaItemData>): Map<String, Long
     val index = LinkedHashMap<String, Long>(items.size)
     // 解构顺序与 MediaItemData 的声明顺序一致：uri / name / duration / folderKey
     for ((uri, _, duration) in items) {
-        if (duration > 0) index.putIfAbsent(normalizeUri(uri.toString()), duration)
+        if (duration > 0) index.putIfAbsent(mediaKey(uri.toString()).value, duration)
     }
     return index
 }
 
 /** 按归一化 uri 在 [index] 里查列表时长；没有记录返回 0。 */
 internal fun playlistDurationFor(index: Map<String, Long>, uri: String?): Long =
-    uri?.let { index[normalizeUri(it)] } ?: 0L
+    uri?.let { index[mediaKey(it).value] } ?: 0L
 
 /** 合并数据库与扫描结果，按 URI 去重且数据库顺序优先。 */
 internal fun mergePlaylistOnLoad(
@@ -345,10 +490,10 @@ internal fun mergePlaylistOnLoad(
     val result = ArrayList<MediaItemData>(stored.size + scanned.size)
     val seen = HashSet<String>(stored.size + scanned.size)
     for (item in stored) {
-        if (seen.add(normalizeUri(item.uri))) result.add(item)
+        if (seen.add(mediaKey(item.uri).value)) result.add(item)
     }
     for (item in scanned) {
-        if (seen.add(normalizeUri(item.uri))) result.add(item)
+        if (seen.add(mediaKey(item.uri).value)) result.add(item)
     }
     return result
 }
@@ -395,10 +540,10 @@ internal fun mergeScannedMetadata(
     scanned: List<MediaItemData>
 ): List<MediaItemData> {
     if (items.isEmpty() || scanned.isEmpty()) return items
-    val scannedByKey = scanned.associateBy { normalizeUri(it.uri) }
+    val scannedByKey = scanned.associateBy { mediaKey(it.uri) }
     var changed = false
     val merged = items.map { item ->
-        val scannedItem = scannedByKey[normalizeUri(item.uri)] ?: return@map item
+        val scannedItem = scannedByKey[mediaKey(item.uri)] ?: return@map item
         val name = scannedItem.name.ifBlank { item.name }
         val duration = if (scannedItem.duration > 0) scannedItem.duration else item.duration
         if (name == item.name &&
@@ -426,6 +571,7 @@ internal fun reconcilePlaylist(
     scannedVideos: List<MediaItemData>?,
     scannedAudios: List<MediaItemData>?,
     removedUris: Set<String>,
+    orderMode: PlaylistOrderMode = PlaylistOrderMode.DEFAULT,
 ): ScanReconcileResult {
     val afterPrune = if (removedUris.isEmpty()) {
         current
@@ -434,16 +580,18 @@ internal fun reconcilePlaylist(
     }
     val scanned = scannedVideos.orEmpty() + scannedAudios.orEmpty()
     val newItems = buildList {
-        val seen = afterPrune.map { normalizeUri(it.uri) }.toMutableSet()
+        val seen = afterPrune.map { mediaKey(it.uri).value }.toMutableSet()
         for (item in scanned) {
-            if (item.duration >= MIN_SCAN_DURATION_MS && seen.add(normalizeUri(item.uri))) {
+            if (item.duration >= MIN_SCAN_DURATION_MS && seen.add(mediaKey(item.uri).value)) {
                 add(item)
             }
         }
     }
     val appended = afterPrune + newItems
     val merged = mergeScannedMetadata(appended, scanned)
-    val ordered = sortPlaylist(merged)
+    // 自定义顺序下已有条目的相对顺序绝不被扫描改变，新发现条目追加在末尾；
+    // 默认 / 名称 / 时长模式按对应规则重排（默认模式与原有行为完全一致）。
+    val ordered = sortPlaylistForMode(merged, orderMode)
     return ScanReconcileResult(
         playlist = ordered,
         addedCount = newItems.size,
@@ -481,7 +629,7 @@ internal fun decidePruneCandidates(
             else -> null
         } ?: continue
         observedNow.add(uriStr)
-        if (normalizeUri(uri) in keys) continue
+        if (mediaKey(uri).value in keys) continue
         missingNow.add(uriStr)
         val prev = missingInfo(uriStr)
         val graceExpired = prev != null && prev.missCount >= 1 &&
@@ -698,6 +846,9 @@ interface ProgressDao {
 
     @Query("DELETE FROM progress WHERE uri IN (:uris)")
     suspend fun deleteAll(uris: Set<String>)
+
+    @Query("DELETE FROM progress")
+    suspend fun clear()
 }
 
 @Dao
@@ -734,6 +885,8 @@ object PlayerRepository {
     internal const val MISSING_DELETE_GRACE_MS = 24 * 60 * 60 * 1000L
 
     private const val KEY_LAST_ITEM = "lastItem"
+
+    private const val KEY_ORDER_MODE = "playlistOrderMode"
 
     /** 单线程 IO 作用域，保证写库按提交顺序串行。 */
     private val persistScope =
@@ -775,6 +928,11 @@ object PlayerRepository {
     @Volatile
     private var playlistState: List<MediaItemData> = emptyList()
 
+    private val playlistUpdates = MutableStateFlow<List<MediaItemData>>(emptyList())
+
+    /** 播放列表的只读观察入口；写入统一经本对象的原子命令完成。 */
+    val playlistFlow: StateFlow<List<MediaItemData>> = playlistUpdates.asStateFlow()
+
     @Volatile
     private var progressState: Map<String, Long> = emptyMap()
 
@@ -783,6 +941,9 @@ object PlayerRepository {
 
     @Volatile
     private var missingState: Map<String, MissingInfo> = emptyMap()
+
+    @Volatile
+    private var orderModeState: PlaylistOrderMode = PlaylistOrderMode.DEFAULT
 
     @Volatile
     private var loadSucceeded = false
@@ -803,7 +964,7 @@ object PlayerRepository {
         Log.e(TAG, "数据库加载失败", failure)
         synchronized(loadLock) {
             if (loadJob === job && !loadSucceeded) {
-                synchronized(stateLock) { clearMemoryStateLocked() }
+                synchronized(stateLock) { clearNonPlaylistMemoryStateLocked() }
             }
         }
         return loadSucceeded
@@ -811,14 +972,29 @@ object PlayerRepository {
 
     fun getPlaylist(): List<MediaItemData> = playlistState
 
+    /** 当前权威排序模式；UI 展示排序名称与分组时读取。 */
+    fun getPlaylistOrderMode(): PlaylistOrderMode = orderModeState
+
     fun isLoaded(): Boolean = loadSucceeded
 
     /** 清空内存状态；调用方需持有 [stateLock]。 */
     private fun clearMemoryStateLocked() {
-        playlistState = emptyList()
+        publishPlaylistLocked(emptyList())
+        orderModeState = PlaylistOrderMode.DEFAULT
+        clearNonPlaylistMemoryStateLocked()
+    }
+
+    /** 清空进度等附属状态但保留播放列表草稿，供加载失败后重试合并。 */
+    private fun clearNonPlaylistMemoryStateLocked() {
         progressState = emptyMap()
         lastItemState = null
         missingState = emptyMap()
+    }
+
+    private fun publishPlaylistLocked(items: List<MediaItemData>): List<MediaItemData> {
+        playlistState = items
+        playlistUpdates.value = items
+        return items
     }
 
     suspend fun resetAllData(context: Context): Boolean = withContext(Dispatchers.IO) {
@@ -859,7 +1035,7 @@ object PlayerRepository {
         }
     }
 
-    fun getProgress(uri: String): Long? = progressState[uri]
+    fun getProgress(uri: String): Long? = progressState[mediaKey(uri).value]
 
     fun getLastItem(): String? = lastItemState
 
@@ -870,12 +1046,16 @@ object PlayerRepository {
         onPersisted: (Boolean) -> Unit = {}
     ) {
         // 0 不覆盖旧值：内存与数据库共用同一次过滤
-        val validWrites = writes.filterValues { it > 0 }
-        if (validWrites.isEmpty() && removes.isEmpty()) {
+        val validWrites = buildMap {
+            for ((uri, positionMs) in writes) {
+                if (positionMs > 0) put(mediaKey(uri).value, positionMs)
+            }
+        }
+        val removesSnapshot = removes.mapTo(HashSet()) { mediaKey(it).value }
+        if (validWrites.isEmpty() && removesSnapshot.isEmpty()) {
             onPersisted(true)
             return
         }
-        val removesSnapshot = removes.toSet()
         dispatchWrite(
             memPart = {
                 progressState = mergeProgressMap(progressState, validWrites, removesSnapshot)
@@ -895,48 +1075,154 @@ object PlayerRepository {
         )
     }
 
-    fun savePlaylist(items: List<MediaItemData>) {
-        // 兜底去重，避免主键冲突写出脏数据
-        val itemsSnapshot = items.distinctBy { normalizeUri(it.uri) }
+    private data class PlaylistUpdate(
+        val playlist: List<MediaItemData>,
+        val changed: Boolean,
+    )
+
+    /**
+     * 播放列表唯一写入口：在内存中原子完成变换并立即发布，随后把最新快照排进串行落盘队列。
+     * 加载尚未完成时编辑留在内存，成功加载后再与库内列表合并并补写。
+     */
+    private fun mutatePlaylistState(
+        transform: (List<MediaItemData>) -> List<MediaItemData>
+    ): PlaylistUpdate {
+        val generation = synchronized(loadLock) {
+            if (resetting) return PlaylistUpdate(playlistState, changed = false)
+            writeGeneration
+        }
+        val update = synchronized(stateLock) {
+            if (writeGeneration != generation) {
+                return PlaylistUpdate(playlistState, changed = false)
+            }
+            val previous = playlistState
+            // 兜底去重，避免主键冲突写出脏数据
+            val candidate = transform(previous).distinctBy { mediaKey(it.uri) }
+            if (candidate == previous) {
+                PlaylistUpdate(previous, changed = false)
+            } else {
+                publishPlaylistLocked(candidate)
+                PlaylistUpdate(candidate, changed = true)
+            }
+        }
+        if (update.changed) enqueuePlaylistPersist()
+        return update
+    }
+
+    /** 落盘任务总是读取执行时的最新内存列表，天然合并连续编辑。 */
+    private fun enqueuePlaylistPersist() {
         dispatchWrite(
-            memPart = {
-                playlistState = itemsSnapshot
-            },
+            memPart = {},
             dbPart = {
-                val entities = itemsSnapshot.mapIndexed { i, it ->
-                    PlaylistItemEntity(it.uri.toString(), it.name, it.duration, i, it.folderKey)
-                }
-                playlistDao().replaceAll(entities)
+                val snapshot = playlistState
+                playlistDao().replaceAll(playlistEntities(snapshot))
             }
         )
     }
 
-    fun updatePlaylistDuration(uri: Uri, duration: Long) {
-        dispatchWrite(
-            memPart = {
-                playlistState = playlistState.map {
-                    if (it.uri == uri) it.copy(duration = duration) else it
-                }
-            },
-            dbPart = { playlistDao().updateDuration(uri.toString(), duration) }
+    private fun playlistEntities(items: List<MediaItemData>): List<PlaylistItemEntity> =
+        items.mapIndexed { i, it ->
+            PlaylistItemEntity(it.uri.toString(), it.name, it.duration, i, it.folderKey)
+        }
+
+    /** 扫描对账：基于当前权威列表原子合并，并返回本次增删结果。 */
+    internal fun applyScanResult(
+        scannedVideos: List<MediaItemData>?,
+        scannedAudios: List<MediaItemData>?,
+        removedUris: Set<String>,
+    ): ScanReconcileResult {
+        var result: ScanReconcileResult? = null
+        val update = mutatePlaylistState { current ->
+            reconcilePlaylist(
+                current = current,
+                scannedVideos = scannedVideos,
+                scannedAudios = scannedAudios,
+                removedUris = removedUris,
+                orderMode = orderModeState,
+            ).also { result = it }.playlist
+        }
+        return result ?: ScanReconcileResult(
+            playlist = update.playlist,
+            addedCount = 0,
+            removedCount = 0,
         )
     }
+
+    /** 删除播放列表条目；内存立即生效，落盘异步合并。 */
+    fun removePlaylistItem(uri: Uri): List<MediaItemData> =
+        mutatePlaylistState { playlistWithoutUri(it, uri) }.playlist
+
+    /** 批量移除条目（外部来源或已获系统确认删除的设备文件）；只改列表，不触碰设备文件。 */
+    fun removePlaylistItems(uris: Collection<String>): List<MediaItemData> =
+        mutatePlaylistState { playlistWithoutUris(it, uris) }.playlist
+
+    /**
+     * 队列拖拽落位：把 [fromIndex] 的条目移动到最终位置 [toIndex]，并把顺序模式切到自定义。
+     * 只在真正发生移动时切换模式；外部重置期间调用为空操作。
+     */
+    fun movePlaylistItem(fromIndex: Int, toIndex: Int): List<MediaItemData> {
+        var switchedToManual = false
+        val update = mutatePlaylistState { current ->
+            val moved = movePlaylistItem(current, fromIndex, toIndex)
+            if (moved !== current && orderModeState != PlaylistOrderMode.MANUAL) {
+                orderModeState = PlaylistOrderMode.MANUAL
+                switchedToManual = true
+            }
+            moved
+        }
+        if (switchedToManual) persistOrderMode(PlaylistOrderMode.MANUAL)
+        return update.playlist
+    }
+
+    /** 切换排序模式并立即重排权威列表；自定义顺序被覆盖前由界面确认。 */
+    fun setPlaylistOrder(mode: PlaylistOrderMode): List<MediaItemData> {
+        val previous = orderModeState
+        val update = mutatePlaylistState { current ->
+            orderModeState = mode
+            sortPlaylistForMode(current, mode)
+        }
+        if (orderModeState == mode && (previous != mode || update.changed)) {
+            persistOrderMode(mode)
+        }
+        return update.playlist
+    }
+
+    private fun persistOrderMode(mode: PlaylistOrderMode) {
+        dispatchWrite(
+            memPart = {},
+            dbPart = { kvDao().put(KvEntity(KEY_ORDER_MODE, mode.name)) },
+        )
+    }
+
+    /** 撤销删除：仍不存在时插回原位置。 */
+    fun restorePlaylistItem(item: MediaItemData, index: Int): List<MediaItemData> =
+        mutatePlaylistState { playlistWithRestoredItem(it, item, index) }.playlist
+
+    /** 外部来源入列；已存在时不重复添加。 */
+    fun addPlaylistItem(item: MediaItemData): List<MediaItemData> =
+        mutatePlaylistState { playlistWithExternalItem(it, item, orderModeState) }.playlist
+
+    /** 更新单条时长；内存立即可见，供进度完成判定读取。 */
+    fun updatePlaylistDuration(uri: Uri, duration: Long): List<MediaItemData> =
+        mutatePlaylistState { playlistWithDuration(it, uri, duration) }.playlist
 
     fun setLastItem(uri: String) {
+        val key = mediaKey(uri).value
         dispatchWrite(
-            memPart = { lastItemState = uri },
-            dbPart = { kvDao().put(KvEntity(KEY_LAST_ITEM, uri)) }
+            memPart = { lastItemState = key },
+            dbPart = { kvDao().put(KvEntity(KEY_LAST_ITEM, key)) }
         )
     }
 
-    internal fun getMissingInfo(uri: String): MissingInfo? = missingState[uri]
+    internal fun getMissingInfo(uri: String): MissingInfo? = missingState[mediaKey(uri).value]
 
     fun recordMissing(uri: String) {
+        val key = mediaKey(uri).value
         updateMissingState { current ->
-            if (current.containsKey(uri)) {
+            if (current.containsKey(key)) {
                 current
             } else {
-                current + (uri to MissingInfo(System.currentTimeMillis(), 0))
+                current + (key to MissingInfo(System.currentTimeMillis(), 0))
             }
         }
     }
@@ -948,8 +1234,11 @@ object PlayerRepository {
         removedUris: Collection<String> = emptySet(),
     ) {
         val now = System.currentTimeMillis()
+        val missingKeys = missingUris.map { mediaKey(it).value }
+        val observedKeys = observedUris.map { mediaKey(it).value }
+        val removedKeys = removedUris.map { mediaKey(it).value }
         updateMissingState { current ->
-            mergeMissingRecords(current, missingUris, observedUris, removedUris, now)
+            mergeMissingRecords(current, missingKeys, observedKeys, removedKeys, now)
         }
     }
 
@@ -1129,69 +1418,65 @@ object PlayerRepository {
             .fallbackToDestructiveMigration(dropAllTables = true)
             .build()
         db = database
-        val playlist = database.playlistDao().getAll().map {
+        val storedPlaylist = database.playlistDao().getAll().map {
             MediaItemData(it.uri.toUri(), it.name, it.duration, it.folder)
         }
-        val progress = database.progressDao().getAll().associate { it.uri to it.positionMs }
-        val lastItem = database.kvDao().get(KEY_LAST_ITEM)
-        val missing = parseMissingJson(database.kvDao().get(KEY_MISSING_URIS))
+        val rawProgress = database.progressDao().getAll()
+        val progress = canonicalizeProgressMap(
+            rawProgress.associate { it.uri to it.positionMs }
+        )
+        val rawLastItem = database.kvDao().get(KEY_LAST_ITEM)
+        val lastItem = rawLastItem?.let { mediaKey(it).value }
+        val rawMissingJson = database.kvDao().get(KEY_MISSING_URIS)
+        val rawMissing = parseMissingJson(rawMissingJson)
+        val missing = canonicalizeMissingMap(rawMissing)
+        val orderMode = PlaylistOrderMode.fromKey(database.kvDao().get(KEY_ORDER_MODE))
 
-        synchronized(stateLock) {
-            playlistState = playlist
+        // 旧版本以原始 URI 为键的记录在加载时归并到统一 MediaKey，避免删除后复活。
+        if (rawProgress.size != progress.size ||
+            rawProgress.any { it.uri != mediaKey(it.uri).value }
+        ) {
+            database.withTransaction {
+                database.progressDao().clear()
+                if (progress.isNotEmpty()) {
+                    database.progressDao().upsertAll(
+                        progress.map { ProgressEntity(it.key, it.value) }
+                    )
+                }
+            }
+        }
+        if (missing != rawMissing) {
+            database.kvDao().put(KvEntity(KEY_MISSING_URIS, encodeMissingJson(missing)))
+        }
+        if (rawLastItem != null && rawLastItem != lastItem) {
+            database.kvDao().put(KvEntity(KEY_LAST_ITEM, lastItem))
+        }
+
+        val mergedPlaylist = synchronized(stateLock) {
+            val draft = playlistState
+            // 加载失败期间用户扫描/外链打开产生的内存草稿需保留，并按当前顺序模式重排。
+            // 自定义顺序必须原样保留数据库里的顺序，不能在启动时被自然序冲掉。
+            val merged = if (draft.isEmpty()) {
+                if (orderMode == PlaylistOrderMode.MANUAL) storedPlaylist
+                else sortPlaylistForMode(storedPlaylist, orderMode)
+            } else {
+                val combined = mergePlaylistOnLoad(storedPlaylist, draft)
+                if (orderMode == PlaylistOrderMode.MANUAL) combined
+                else sortPlaylistForMode(combined, orderMode)
+            }
+            orderModeState = orderMode
+            publishPlaylistLocked(merged)
             progressState = progress
             lastItemState = lastItem
             missingState = missing
+            merged
+        }
+        // 草稿或旧排序规则产生的新顺序直接随本次加载补写，避免只停留在内存。
+        if (mergedPlaylist != storedPlaylist) {
+            database.playlistDao().replaceAll(playlistEntities(mergedPlaylist))
         }
         loadSucceeded = true
     }
-}
-
-internal sealed interface ProgressWriteDecision {
-
-    /** 记录位置；已看完时记录总时长。 */
-    data class Store(val positionMs: Long) : ProgressWriteDecision
-
-    data object Skip : ProgressWriteDecision
-}
-
-/** 距末尾 5 秒内视为已看完。 */
-internal const val PROGRESS_FINISH_TAIL_MS = 5_000L
-
-/** 是否到达末尾（5 秒或 10% 容差）。 */
-internal fun isProgressFinished(positionMs: Long, durationMs: Long): Boolean {
-    if (durationMs <= 0) return false
-    val tail = minOf(PROGRESS_FINISH_TAIL_MS, durationMs / 10)
-    return positionMs >= durationMs - tail
-}
-
-/** 可续播位置；无记录、开头或已看完时返回 null。 */
-internal fun resumablePositionMs(positionMs: Long?, durationMs: Long): Long? =
-    if (positionMs != null && positionMs > 0 && !isProgressFinished(positionMs, durationMs)) {
-        positionMs
-    } else {
-        null
-    }
-
-/**
- * 进度写入裁决。
- *
- * [durationMs] 是播放器解析出的时长；[markerDurationMs] 是判定已播完时写入的完成标记
- * 时长（读侧口径，通常是列表/扫描时长），默认与 [durationMs] 相同。两套时长可能相差
- * 数秒，只要任一来源判定播完，标记就按读侧口径写入，否则读侧会把它当成未播完并留出
- * 续播点。位置或时长未知时按位置记录，0 跳过（0 不覆盖旧值）。
- */
-internal fun decideProgressWrite(
-    positionMs: Long,
-    durationMs: Long,
-    markerDurationMs: Long = durationMs,
-): ProgressWriteDecision {
-    if (isProgressFinished(positionMs, durationMs) ||
-        isProgressFinished(positionMs, markerDurationMs)
-    ) {
-        return ProgressWriteDecision.Store(markerDurationMs)
-    }
-    if (positionMs <= 0) return ProgressWriteDecision.Skip
-    return ProgressWriteDecision.Store(positionMs)
 }
 
 /** 合并进度：先删除再写入，同一 URI 以写入为准。 */
@@ -1212,6 +1497,37 @@ internal data class MissingInfo(
     val firstMissingMs: Long,
     val missCount: Int,
 )
+
+/** 把旧库中以原始 URI 存储的进度归并到统一 MediaKey；别名冲突取最大进度。 */
+internal fun canonicalizeProgressMap(raw: Map<String, Long>): Map<String, Long> {
+    val canonical = LinkedHashMap<String, Long>(raw.size)
+    for ((uri, positionMs) in raw) {
+        val key = mediaKey(uri).value
+        val previous = canonical[key]
+        canonical[key] = if (previous == null) positionMs else maxOf(previous, positionMs)
+    }
+    return canonical
+}
+
+/** 缺失记录同样按 MediaKey 归并：首次缺失取更早时间，未见次数取更大值。 */
+internal fun canonicalizeMissingMap(
+    raw: Map<String, MissingInfo>
+): Map<String, MissingInfo> {
+    val canonical = LinkedHashMap<String, MissingInfo>(raw.size)
+    for ((uri, info) in raw) {
+        val key = mediaKey(uri).value
+        val previous = canonical[key]
+        canonical[key] = if (previous == null) {
+            info
+        } else {
+            MissingInfo(
+                firstMissingMs = minOf(previous.firstMissingMs, info.firstMissingMs),
+                missCount = maxOf(previous.missCount, info.missCount),
+            )
+        }
+    }
+    return canonical
+}
 
 /** 缺失记录状态迁移：删除优先，见到即恢复，未见到计数 +1。 */
 internal fun mergeMissingRecords(

@@ -1,0 +1,43 @@
+<resources>
+    <!-- 墨光 INKGLOW：深色（松烟墨）。与 values/colors.xml 同名成对定义。 -->
+    <color name="bg">#FF0B0D11</color>
+    <color name="surface">#FF12151A</color>
+    <color name="surface_raised">#FF1A1E25</color>
+    <color name="surface_highest">#FF232832</color>
+    <color name="outline">#FF2C323B</color>
+    <color name="outline_strong">#FF3E4754</color>
+    <color name="text_primary">#FFF4F1EA</color>
+    <color name="text_secondary">#FFA9B0BB</color>
+    <color name="text_tertiary">#FF838C99</color>
+    <color name="text_disabled">#FF56606D</color>
+
+    <color name="primary">#FFF4B860</color>
+    <color name="on_primary">#FF2B1B06</color>
+    <color name="primary_container">#FF3B2A12</color>
+    <color name="on_primary_container">#FFFFDCA8</color>
+
+    <color name="playback">#FF8FCBC1</color>
+    <color name="on_playback">#FF073732</color>
+    <color name="playback_container">#FF123B37</color>
+    <color name="on_playback_container">#FFB6EDE4</color>
+
+    <color name="error">#FFFF8A80</color>
+    <color name="on_error">#FF3D0A07</color>
+    <color name="error_container">#FF4A1714</color>
+    <color name="on_error_container">#FFFFDAD6</color>
+
+    <color name="scrim">#B8000000</color>
+    <color name="option_selected_bg">#FF1A1E25</color>
+
+    <!-- 媒体 chrome 不随主题变化 -->
+    <color name="media_text">#FFF4F1EA</color>
+    <color name="media_text_muted">#FFB8C0C8</color>
+    <color name="media_accent">#FFF4B860</color>
+    <color name="media_playback">#FF8FCBC1</color>
+    <color name="media_track">#40FFFFFF</color>
+    <color name="media_scrim_top">#99000000</color>
+    <color name="media_scrim_bottom">#CC000000</color>
+    <color name="media_black">#FF05070B</color>
+    <color name="media_on_accent">#FF2B1B06</color>
+    <color name="eq_on_media">#FF8FCBC1</color>
+</resources>

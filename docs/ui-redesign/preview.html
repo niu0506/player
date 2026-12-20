@@ -1,0 +1,563 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>影音盒 · 墨光 INKGLOW — UI 重设计视觉板 v1</title>
+<style>
+:root{color-scheme:dark}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:#090b0f;color:#f4f1ea;font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","PingFang SC","Noto Sans CJK SC","Noto Sans SC","Microsoft YaHei",sans-serif;-webkit-font-smoothing:antialiased;padding:56px 40px 80px;background-image:radial-gradient(1100px 420px at 12% -8%,rgba(244,184,96,.09),transparent 62%),radial-gradient(900px 380px at 92% 0%,rgba(143,203,193,.06),transparent 60%)}
+button{font:inherit;color:inherit;background:none;border:0;cursor:default}
+svg{display:block}
+.tnum{font-variant-numeric:tabular-nums;font-feature-settings:"tnum"}
+
+/* board */
+.board-head{max-width:1320px;margin:0 auto 46px;display:flex;gap:32px;justify-content:space-between;align-items:flex-end;flex-wrap:wrap}
+.eyebrow{display:flex;align-items:center;gap:10px;font-size:12px;letter-spacing:2.4px;color:#f4b860;font-weight:600;margin-bottom:16px}
+.eyebrow i{width:26px;height:2px;background:#f4b860;border-radius:2px;display:block}
+.board-head h1{font-size:46px;line-height:1.12;letter-spacing:-.8px;font-weight:700;color:#f6f2e8}
+.board-head h1 em{font-style:normal;color:#f4b860;font-weight:500;letter-spacing:.4px;margin-left:6px}
+.board-head p{margin-top:16px;color:#aab1bc;font-size:15px;line-height:1.7;max-width:660px}
+.board-head p b{color:#e9e4d8;font-weight:500}
+.palette{display:flex;gap:10px;flex-wrap:wrap}
+.sw{display:flex;align-items:center;gap:9px;padding:8px 13px 8px 9px;border:1px solid #262b34;border-radius:999px;background:#101319;font-size:12px;color:#aab1bc;white-space:nowrap}
+.sw i{width:16px;height:16px;border-radius:50%;display:block;border:1px solid rgba(255,255,255,.14)}
+.sw b{color:#eee9dd;font-weight:500}
+.board{max-width:1320px;margin:0 auto;display:flex;flex-wrap:wrap;gap:54px 34px;justify-content:flex-start}
+.item{width:406px}
+.cap{margin:16px 6px 0;display:flex;align-items:baseline;gap:10px}
+.cap span{font-size:11px;letter-spacing:1.6px;color:#7f8895;font-weight:600;font-variant-numeric:tabular-nums}
+.cap b{font-size:15px;font-weight:500;color:#ece8dc}
+.cap small{font-size:12px;color:#7f8895;margin-left:auto}
+
+/* phone */
+.phone{width:406px;padding:8px;border-radius:52px;background:linear-gradient(150deg,#2a2f38,#14171c 42%,#1d2128);box-shadow:0 34px 70px rgba(0,0,0,.55),0 0 0 1px rgba(255,255,255,.05)}
+.screen{width:390px;height:844px;border-radius:44px;overflow:hidden;position:relative;display:flex;flex-direction:column;background:var(--bg);color:var(--text);box-shadow:inset 0 0 0 1px rgba(255,255,255,.04)}
+.screen.dark,.phone.dark{--bg:#0B0D11;--surface:#12151A;--raised:#1A1E25;--highest:#232832;--outline:#2C323B;--outline-strong:#3E4754;--text:#F4F1EA;--secondary:#A9B0BB;--tertiary:#838C99;--disabled:#56606D;--primary:#F4B860;--on-primary:#2B1B06;--primary-container:#3B2A12;--on-primary-container:#FFDCA8;--playback:#8FCBC1;--on-playback:#073732;--playback-container:#123B37;--on-playback-container:#B6EDE4;--error:#FF8A80;--on-error:#3D0A07;--error-container:#4A1714;--on-error-container:#FFDAD6;--scrim:rgba(0,0,0,.72);--border-alpha:rgba(255,255,255,.04)}
+.screen.light,.phone.light{--bg:#F4F1EB;--surface:#FCFAF5;--raised:#FFFFFF;--highest:#FFFFFF;--outline:#DDD5C7;--outline-strong:#B8AE9C;--text:#1B1D21;--secondary:#555C67;--tertiary:#676E79;--disabled:#A6A39A;--primary:#8A4D12;--on-primary:#FFFFFF;--primary-container:#FBE7C6;--on-primary-container:#3A2308;--playback:#1F6A61;--on-playback:#FFFFFF;--playback-container:#C9EBE4;--on-playback-container:#0B3B35;--error:#B3261E;--on-error:#FFFFFF;--error-container:#F9DEDC;--on-error-container:#410E0B;--scrim:rgba(10,8,5,.42);--border-alpha:rgba(27,29,33,.04)}
+
+.statusbar{height:40px;flex:none;display:flex;align-items:flex-end;justify-content:space-between;padding:0 26px 7px;font-size:14px;font-weight:600;letter-spacing:.2px;color:var(--text)}
+.sb-right{display:flex;align-items:center;gap:6px}
+.page{flex:1;min-height:0;display:flex;flex-direction:column;overflow:hidden;position:relative}
+.ico{width:24px;height:24px;flex:none}
+.ico.sm{width:18px;height:18px}
+.ico.xs{width:15px;height:15px}
+.iconbtn{width:44px;height:44px;flex:none;display:flex;align-items:center;justify-content:center;border-radius:50%;color:var(--secondary)}
+
+/* library */
+.lib-head{flex:none;padding:6px 16px 0}
+.title-row{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.title-row h1{font-size:28px;line-height:36px;font-weight:700;letter-spacing:-.2px}
+.head-actions{display:flex;align-items:center;gap:2px}
+.scan-btn{height:36px;padding:0 13px 0 11px;display:flex;align-items:center;gap:6px;border-radius:999px;background:var(--primary-container);color:var(--on-primary-container);font-size:14px;font-weight:500;letter-spacing:.2px}
+.scan-btn .ico{width:18px;height:18px}
+.submeta{margin-top:2px;font-size:12px;line-height:16px;font-weight:500;letter-spacing:.2px;color:var(--tertiary)}
+.controls{display:flex;align-items:center;gap:8px;margin-top:15px;height:38px}
+.chip{height:34px;display:flex;align-items:center;padding:0 14px;border-radius:999px;background:var(--raised);border:1px solid var(--outline);color:var(--secondary);font-size:13px;font-weight:500;letter-spacing:.2px;white-space:nowrap}
+.chip.on{background:var(--primary-container);border-color:transparent;color:var(--on-primary-container)}
+.sortbtn{margin-left:auto;display:flex;align-items:center;gap:4px;font-size:12px;font-weight:500;letter-spacing:.2px;color:var(--secondary);white-space:nowrap;padding:6px 0 6px 6px}
+.list{flex:1;min-height:0;overflow:hidden;margin-top:8px}
+.folder-head{height:38px;display:flex;align-items:center;justify-content:space-between;padding:0 16px}
+.folder-head span:first-child{font-size:12px;line-height:16px;font-weight:500;letter-spacing:.7px;color:var(--tertiary)}
+.folder-head .count{font-size:12px;font-weight:500;letter-spacing:.2px;color:var(--tertiary);opacity:.85}
+.row{display:flex;align-items:center;gap:12px;padding:9px 8px 9px 16px;min-height:70px;position:relative}
+.thumb{width:64px;height:44px;border-radius:10px;overflow:hidden;flex:none;position:relative;background:#05070b}
+.still{width:100%;height:100%}
+.eq-badge{position:absolute;left:5px;bottom:5px;height:18px;padding:0 6px;display:flex;align-items:center;gap:2px;border-radius:6px;background:rgba(6,9,12,.72)}
+.eq-badge i{width:2.5px;border-radius:2px;background:#8FCBC1;display:block}
+.eq-badge i:nth-child(1){height:6px}.eq-badge i:nth-child(2){height:11px}.eq-badge i:nth-child(3){height:8px}
+.audiotile{width:64px;height:44px;border-radius:12px;flex:none;display:flex;align-items:center;justify-content:center;background:var(--raised);border:1px solid var(--outline);font-size:13px;font-weight:500;color:var(--tertiary);letter-spacing:.5px;font-variant-numeric:tabular-nums}
+.rowtext{flex:1;min-width:0}
+.rowtitle{font-size:16px;line-height:24px;font-weight:500;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rowmeta{margin-top:2px;display:flex;align-items:center;gap:4px;font-size:12px;line-height:16px;font-weight:500;letter-spacing:.2px;color:var(--secondary);font-variant-numeric:tabular-nums;white-space:nowrap}
+.rowmeta.play{color:var(--playback)}
+.rowmeta.done{color:var(--playback)}
+.rowmeta .ico{width:14px;height:14px}
+.thin-progress{margin-top:5px;height:2px;border-radius:2px;background:var(--outline);overflow:hidden;max-width:170px}
+.thin-progress i{display:block;height:100%;background:var(--playback);border-radius:2px}
+.morebtn{width:44px;height:44px;flex:none;display:flex;align-items:center;justify-content:center;color:var(--tertiary)}
+
+/* mini player */
+.mini{flex:none;position:relative;height:64px;margin:0 8px 8px;border-radius:20px;background:var(--raised);border:1px solid var(--outline);display:flex;align-items:center;padding:0 4px 0 11px;gap:10px;overflow:hidden;box-shadow:0 2px 8px rgba(0,0,0,.10)}
+.mini .thumb{width:60px;height:38px;border-radius:10px}
+.mini .mtext{flex:1;min-width:0}
+.mini .mtitle{font-size:14px;line-height:20px;font-weight:500;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mini .mmeta{margin-top:2px;font-size:12px;line-height:16px;font-weight:500;letter-spacing:.2px;color:var(--secondary);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-variant-numeric:tabular-nums}
+.mini .mact{width:44px;height:44px;flex:none;display:flex;align-items:center;justify-content:center;color:var(--text)}
+.mini .mact.main{color:var(--primary)}
+.mini-line{position:absolute;left:20px;right:20px;bottom:0;height:2px;border-radius:2px;background:var(--outline);overflow:hidden}
+.mini-line i{display:block;height:100%;width:37%;background:var(--playback);border-radius:2px}
+
+/* bottom navigation */
+.bottomnav{flex:none;height:64px;background:var(--surface);border-top:1px solid var(--outline);display:flex;align-items:center;justify-content:space-around;padding:2px 18px 8px;position:relative}
+.navitem{flex:1;display:flex;flex-direction:column;align-items:center;gap:3px;font-size:12px;line-height:16px;font-weight:500;letter-spacing:.2px;color:var(--tertiary)}
+.navitem .nav-ico{height:30px;min-width:58px;display:flex;align-items:center;justify-content:center;border-radius:999px}
+.navitem.on{color:var(--on-primary-container)}
+.navitem.on .nav-ico{background:var(--primary-container)}
+.homebar{position:absolute;left:50%;bottom:4px;width:118px;height:3.5px;border-radius:4px;background:var(--text);opacity:.24;transform:translateX(-50%)}
+
+/* now playing */
+.np-topbar{height:52px;flex:none;display:flex;align-items:center;padding:0 8px 0 6px;gap:2px}
+.np-topbar .folderlabel{flex:1;font-size:12px;font-weight:500;letter-spacing:.3px;color:var(--secondary);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding-left:2px}
+.np-topbar .iconbtn{color:var(--text)}
+.vstage{flex:none;height:201px;margin:6px 16px 0;border-radius:20px;overflow:hidden;background:#000;position:relative}
+.np-info{flex:none;padding:17px 20px 0}
+.np-title{font-size:24px;line-height:32px;font-weight:700;letter-spacing:-.1px;color:var(--text)}
+.np-meta{margin-top:5px;font-size:12px;line-height:16px;font-weight:500;letter-spacing:.3px;color:var(--secondary);font-variant-numeric:tabular-nums}
+.np-time{margin-top:15px;display:flex;align-items:baseline;gap:6px}
+.np-time .elapsed{font-size:30px;line-height:36px;font-weight:500;letter-spacing:-.3px;color:var(--text);font-variant-numeric:tabular-nums}
+.np-time .total{font-size:12px;line-height:16px;font-weight:500;letter-spacing:.2px;color:var(--tertiary);font-variant-numeric:tabular-nums}
+.pseek{margin:8px 20px 0;height:28px;position:relative;display:flex;align-items:center}
+.pseek .track{height:4px;width:100%;border-radius:4px;background:var(--outline);position:relative}
+.pseek .fill{position:absolute;left:0;top:0;bottom:0;border-radius:4px;background:var(--playback)}
+.pseek .thumb{position:absolute;top:50%;width:14px;height:14px;border-radius:50%;background:var(--primary);transform:translate(-50%,-50%);box-shadow:0 0 0 3px var(--bg)}
+.np-transport{margin-top:8px;display:flex;align-items:center;justify-content:center;gap:26px}
+.np-transport .side{width:44px;height:44px;display:flex;align-items:center;justify-content:center;color:var(--text)}
+.np-transport .side .ico{width:30px;height:30px}
+.playbtn{width:68px;height:68px;border-radius:50%;background:var(--primary);color:var(--on-primary);display:flex;align-items:center;justify-content:center;flex:none}
+.playbtn .ico{width:30px;height:30px}
+.toolrail{flex:none;display:flex;gap:8px;padding:15px 16px 0;overflow:hidden;height:55px}
+.tool{height:38px;flex:none;display:flex;align-items:center;gap:6px;padding:0 12px;border-radius:999px;background:var(--raised);border:1px solid var(--outline);color:var(--secondary);font-size:13px;font-weight:500;letter-spacing:.1px;white-space:nowrap;font-variant-numeric:tabular-nums}
+.tool .ico{width:18px;height:18px}
+.tool.on{background:var(--primary-container);border-color:transparent;color:var(--on-primary-container);font-weight:500}
+.nextup{flex:none;margin:17px 16px 0;height:50px;border-radius:16px;background:var(--raised);border:1px solid var(--outline);display:flex;align-items:center;gap:10px;padding:0 12px 0 15px}
+.nextup .lbl{font-size:12px;font-weight:500;letter-spacing:.3px;color:var(--tertiary);white-space:nowrap}
+.nextup .nt{flex:1;font-size:14px;font-weight:500;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding-left:2px}
+.nextup .ico{color:var(--tertiary);width:20px;height:20px}
+.np-spacer{flex:1;min-height:4px}
+.np-bottompad{height:11px;flex:none}
+
+/* audio now playing */
+.audio-stage{flex:none;width:274px;height:274px;margin:8px auto 0;border-radius:28px;background:var(--raised);border:1px solid var(--outline);padding:20px;box-shadow:0 10px 26px rgba(60,45,20,.08)}
+.sigil{width:100%;height:100%;border-radius:24px;background:var(--playback-container);color:var(--on-playback-container);display:flex;flex-direction:column;justify-content:space-between;padding:16px 18px 13px;position:relative;overflow:hidden}
+.sigil .toprow{display:flex;justify-content:space-between;align-items:center;font-size:12px;font-weight:500;letter-spacing:1.1px;opacity:.78}
+.sigil .dot{width:6px;height:6px;border-radius:50%;background:var(--playback);opacity:.9}
+.wave{display:flex;align-items:center;justify-content:center;gap:6px;height:112px}
+.wave i{display:block;width:7px;border-radius:99px;background:var(--playback)}
+.sigil .botrow{display:flex;justify-content:space-between;align-items:flex-end}
+.sigil .cap{font-size:12px;font-weight:500;letter-spacing:.8px;opacity:.75;margin-bottom:6px}
+.sigil .glyph{font-size:44px;line-height:46px;font-weight:500;letter-spacing:-1px;opacity:.95;font-variant-numeric:tabular-nums}
+
+/* queue sheet */
+.qscreen .statusbar{position:relative;z-index:2}
+.qbehind{position:absolute;inset:0;padding-top:40px;display:flex;flex-direction:column;background:var(--bg);z-index:0}
+.qbehind .lib-head{padding-top:6px}
+.qscrim{position:absolute;inset:0;background:var(--scrim);z-index:1}
+.qsheet{position:absolute;left:0;right:0;bottom:0;z-index:2;background:var(--highest);border-radius:28px 28px 0 0;box-shadow:0 -18px 50px rgba(0,0,0,.45);padding-bottom:22px;border-top:1px solid rgba(255,255,255,.05)}
+.handle{width:32px;height:4px;border-radius:4px;background:var(--outline-strong);margin:11px auto 0;opacity:.85}
+.qhead{display:flex;align-items:center;justify-content:space-between;padding:15px 20px 4px}
+.qhead h2{font-size:20px;line-height:28px;font-weight:500;color:var(--text);letter-spacing:.1px}
+.qhead .qcount{font-size:12px;line-height:16px;font-weight:500;letter-spacing:.3px;color:var(--secondary);font-variant-numeric:tabular-nums}
+.qhelp{padding:0 20px 9px;font-size:13px;line-height:20px;color:var(--secondary);letter-spacing:.1px}
+.qlist{padding:0 10px}
+.qrow{height:54px;display:flex;align-items:center;gap:10px;padding:0 9px 0 10px;border-radius:14px;margin-bottom:2px;color:var(--text)}
+.qlead{width:24px;flex:none;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:500;color:var(--tertiary);font-variant-numeric:tabular-nums;letter-spacing:.3px}
+.qbars{display:flex;align-items:flex-end;gap:2.5px;height:15px}
+.qbars i{display:block;width:3px;border-radius:2px;background:var(--playback)}
+.qbars i:nth-child(1){height:7px}.qbars i:nth-child(2){height:14px}.qbars i:nth-child(3){height:10px}
+.qtitle{flex:1;min-width:0;font-size:15px;line-height:22px;font-weight:400;letter-spacing:.1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.qdur{flex:none;font-size:12px;font-weight:500;letter-spacing:.2px;color:var(--tertiary);font-variant-numeric:tabular-nums}
+.qdrag{width:38px;height:42px;flex:none;display:flex;align-items:center;justify-content:center;color:var(--outline-strong)}
+.qdrag .ico{width:22px;height:22px}
+.qrow.current{background:var(--playback-container);color:var(--on-playback-container);margin-bottom:6px}
+.qrow.current .qtitle{font-weight:500}
+.qrow.current .qdur{color:var(--on-playback-container);opacity:.72}
+.qrow.current .qdrag{color:var(--on-playback-container);opacity:.65}
+.qrow.lifted{background:#2C323D;box-shadow:0 12px 24px rgba(0,0,0,.38);transform:translateY(-1px) scale(1.018);margin:5px 0 7px;position:relative;z-index:2}
+.qrow.lifted .qdrag{color:var(--primary)}
+.qrow.lifted .qtitle{font-weight:500}
+.qhome{position:absolute;left:50%;bottom:8px;width:118px;height:3.5px;border-radius:4px;background:var(--text);opacity:.30;transform:translateX(-50%)}
+
+/* selection mode (light) */
+.seltop{height:58px;flex:none;display:flex;align-items:center;gap:2px;padding:0 10px 0 6px}
+.seltop h2{flex:1;font-size:20px;line-height:28px;font-weight:500;letter-spacing:.1px;color:var(--text);padding-left:2px}
+.selall{font-size:14px;font-weight:500;letter-spacing:.2px;color:var(--primary);padding:10px 12px}
+.sellist{flex:1;min-height:0;overflow:hidden;padding-top:2px}
+.row.sel{background:var(--primary-container);border-radius:14px;margin:0 8px 4px;padding-left:10px;padding-right:8px;color:var(--on-primary-container)}
+.row.sel .rowtitle{color:var(--on-primary-container)}
+.row.sel .rowmeta{color:var(--on-primary-container);opacity:.78}
+.row.sel .audiotile{background:var(--raised);border-color:var(--outline);color:var(--tertiary)}
+.row.sel .thumb{border:1px solid rgba(0,0,0,.06)}
+.checkbox{width:22px;height:22px;border-radius:50%;border:1.8px solid var(--outline-strong);flex:none;display:flex;align-items:center;justify-content:center;color:transparent;margin:0 6px}
+.checkbox.checked{background:var(--primary);border-color:var(--primary);color:var(--on-primary)}
+.checkbox .ico{width:15px;height:15px}
+.selrowtail{width:44px;height:44px;flex:none;display:flex;align-items:center;justify-content:center}
+.contextbar{flex:none;height:68px;background:var(--highest);border-top:1px solid var(--outline);display:flex;align-items:center;justify-content:space-between;padding:0 12px 8px;position:relative;box-shadow:0 -6px 18px rgba(50,35,10,.06)}
+.ctxbtn{display:flex;align-items:center;gap:8px;padding:8px 12px;border-radius:999px;color:var(--error);font-size:14px;font-weight:500;letter-spacing:.2px}
+.ctxbtn .ico{width:22px;height:22px}
+.ctxquiet{padding:10px 12px;color:var(--secondary);font-size:14px;font-weight:500;letter-spacing:.2px}
+
+/* settings */
+.set-head{flex:none;padding:6px 20px 0}
+.set-head h1{font-size:28px;line-height:36px;font-weight:700;letter-spacing:-.2px}
+.set-head .ver{margin-top:3px;font-size:12px;line-height:16px;font-weight:500;letter-spacing:.3px;color:var(--tertiary);font-variant-numeric:tabular-nums}
+.set-body{flex:1;min-height:0;overflow:hidden;padding:0 16px}
+.sect{margin-top:19px;font-size:12px;line-height:16px;font-weight:500;letter-spacing:.7px;color:var(--tertiary);padding-left:4px}
+.group{margin-top:8px;border-radius:20px;background:var(--raised);border:1px solid var(--outline);overflow:hidden;box-shadow:0 2px 8px rgba(70,50,20,.035)}
+.srow{min-height:66px;display:flex;align-items:center;gap:13px;padding:11px 12px 11px 16px}
+.srow .lead{width:34px;height:34px;border-radius:12px;flex:none;display:flex;align-items:center;justify-content:center;background:var(--bg);color:var(--secondary)}
+.srow.danger .lead{background:var(--error-container);color:var(--error)}
+.srow .lead .ico{width:20px;height:20px}
+.stext{flex:1;min-width:0}
+.stitle{font-size:16px;line-height:24px;font-weight:500;color:var(--text);letter-spacing:.1px}
+.srow.danger .stitle{color:var(--error)}
+.sdesc{margin-top:2px;font-size:13px;line-height:18px;color:var(--secondary);letter-spacing:.1px}
+.svalue{flex:none;display:flex;align-items:center;gap:1px;font-size:12px;font-weight:500;letter-spacing:.2px;color:var(--tertiary);white-space:nowrap}
+.svalue .ico{width:18px;height:18px;color:var(--tertiary)}
+.set-foot{flex:none;padding:0 16px 8px}
+.set-foot .mini{margin:0}
+
+@media(max-width:900px){body{padding:36px 18px 60px}.board{justify-content:center}.board-head h1{font-size:34px}.item{width:406px;max-width:100%}.phone{width:406px;max-width:100%}.screen{width:390px;max-width:calc(100vw - 50px)}}
+</style>
+</head>
+<body>
+
+<!-- ============ SVG sprite ============ -->
+<svg width="0" height="0" style="position:absolute;overflow:hidden" aria-hidden="true">
+<defs>
+  <linearGradient id="gSky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#05080D"/><stop offset=".58" stop-color="#0E1D27"/><stop offset="1" stop-color="#1B343C"/></linearGradient>
+  <radialGradient id="gHalo" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#F4B860" stop-opacity=".38"/><stop offset="1" stop-color="#F4B860" stop-opacity="0"/></radialGradient>
+  <linearGradient id="gCity" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#06161B"/><stop offset=".62" stop-color="#12303A"/><stop offset="1" stop-color="#0A171C"/></linearGradient>
+  <linearGradient id="gDune" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#1A1712"/><stop offset=".5" stop-color="#5A3A1B"/><stop offset="1" stop-color="#D79A55"/></linearGradient>
+
+  <symbol id="still-space" viewBox="0 0 160 100" preserveAspectRatio="xMidYMid slice">
+    <rect width="160" height="100" fill="url(#gSky)"/>
+    <circle cx="116" cy="30" r="30" fill="url(#gHalo)"/>
+    <circle cx="116" cy="30" r="13.5" fill="#F4B860"/>
+    <circle cx="120" cy="26" r="12.4" fill="#0B1821" opacity=".92"/>
+    <g fill="#F4F1EA"><circle cx="22" cy="18" r=".8" opacity=".8"/><circle cx="42" cy="28" r=".55" opacity=".6"/><circle cx="64" cy="14" r=".7" opacity=".65"/><circle cx="88" cy="24" r=".5" opacity=".6"/><circle cx="140" cy="14" r=".65" opacity=".7"/><circle cx="33" cy="42" r=".5" opacity=".45"/><circle cx="76" cy="36" r=".45" opacity=".5"/></g>
+    <path d="M0 76 C24 62 50 69 76 77 S124 70 160 75 V100 H0Z" fill="#10232B"/>
+    <path d="M0 86 C36 76 62 90 94 84 S134 78 160 85 V100 H0Z" fill="#1A323A"/>
+    <path d="M0 95 C38 87 76 97 116 91 S145 91 160 94 V100 H0Z" fill="#0B171D"/>
+    <path d="M104 93 C105 84 108 80 110 75 L113 75 C114 82 118 86 118 93Z" fill="#F4F1EA" opacity=".78"/>
+    <circle cx="111.5" cy="74.5" r="2.1" fill="#F4B860"/>
+  </symbol>
+
+  <symbol id="still-city" viewBox="0 0 160 100" preserveAspectRatio="xMidYMid slice">
+    <rect width="160" height="100" fill="url(#gCity)"/>
+    <circle cx="122" cy="24" r="10" fill="#F4B860" opacity=".95"/>
+    <rect x="0" y="58" width="18" height="42" fill="#081318"/><rect x="16" y="45" width="20" height="55" fill="#0B1B21"/><rect x="34" y="62" width="14" height="38" fill="#10252C"/><rect x="46" y="38" width="22" height="62" fill="#081318"/><rect x="66" y="52" width="16" height="48" fill="#0C1D24"/><rect x="80" y="63" width="22" height="37" fill="#0A181E"/><rect x="100" y="44" width="18" height="56" fill="#081318"/><rect x="116" y="56" width="20" height="44" fill="#0C1D24"/><rect x="134" y="36" width="26" height="64" fill="#081318"/>
+    <g fill="#F4B860" opacity=".82"><rect x="20" y="52" width="2" height="3"/><rect x="25" y="52" width="2" height="3"/><rect x="20" y="60" width="2" height="3"/><rect x="30" y="68" width="2" height="3"/><rect x="51" y="46" width="2" height="3"/><rect x="57" y="46" width="2" height="3"/><rect x="51" y="55" width="2" height="3"/><rect x="57" y="64" width="2" height="3"/><rect x="107" y="51" width="2" height="3"/><rect x="112" y="51" width="2" height="3"/><rect x="107" y="61" width="2" height="3"/><rect x="140" y="44" width="2" height="3"/><rect x="147" y="44" width="2" height="3"/><rect x="147" y="56" width="2" height="3"/><rect x="140" y="68" width="2" height="3"/></g>
+    <g fill="#8FCBC1" opacity=".55"><rect x="71" y="59" width="4" height="2"/><rect x="72" y="72" width="3" height="3"/><rect x="121" y="66" width="4" height="2"/><rect x="38" y="69" width="3" height="2"/><rect x="88" y="73" width="3" height="2"/></g>
+    <rect x="0" y="90" width="160" height="10" fill="#051015"/><path d="M96 100 L101 90 H111 L117 100Z" fill="#F4B860" opacity=".22"/><rect x="104" y="91" width="2.5" height="8" fill="#F4B860" opacity=".65"/><rect x="0" y="90" width="160" height=".6" fill="#8FCBC1" opacity=".25"/>
+  </symbol>
+
+  <symbol id="i-play" viewBox="0 0 24 24"><path d="M8 5.2v13.6a.6.6 0 0 0 .92.5l10.2-6.8a.6.6 0 0 0 0-1L8.92 4.7A.6.6 0 0 0 8 5.2z" fill="currentColor"/></symbol>
+  <symbol id="i-pause" viewBox="0 0 24 24"><rect x="7" y="5.5" width="3.5" height="13" rx="1.2" fill="currentColor"/><rect x="13.5" y="5.5" width="3.5" height="13" rx="1.2" fill="currentColor"/></symbol>
+  <symbol id="i-next" viewBox="0 0 24 24"><path d="M6 6.2v11.6a.6.6 0 0 0 .94.5l8.6-5.8a.6.6 0 0 0 0-1L6.94 5.7A.6.6 0 0 0 6 6.2z" fill="currentColor"/><rect x="17" y="6" width="2" height="12" rx="1" fill="currentColor"/></symbol>
+  <symbol id="i-prev" viewBox="0 0 24 24"><path d="M18 6.2v11.6a.6.6 0 0 1-.94.5l-8.6-5.8a.6.6 0 0 1 0-1l8.6-5.8a.6.6 0 0 1 .94.5z" fill="currentColor"/><rect x="5" y="6" width="2" height="12" rx="1" fill="currentColor"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><circle cx="11" cy="11" r="6.8"/><path d="M20.2 20.2l-4.27-4.27"/></g></symbol>
+  <symbol id="i-scan" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8.5V5.6A1.6 1.6 0 0 1 5.6 4h2.9M15.5 4h2.9A1.6 1.6 0 0 1 20 5.6v2.9M20 15.5v2.9a1.6 1.6 0 0 1-1.6 1.6h-2.9M8.5 20H5.6A1.6 1.6 0 0 1 4 18.4v-2.9M4 12h16"/><circle cx="12" cy="12" r="1.1" fill="currentColor" stroke="none"/></g></symbol>
+  <symbol id="i-sort" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6.5h16M4 12h9M4 17.5h6M17.5 12.5v8M14.3 17.4l3.2 3.2 3.2-3.2"/></g></symbol>
+  <symbol id="i-more" viewBox="0 0 24 24"><g fill="currentColor"><circle cx="5" cy="12" r="1.7"/><circle cx="12" cy="12" r="1.7"/><circle cx="19" cy="12" r="1.7"/></g></symbol>
+  <symbol id="i-chevron-down" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-chevron-right" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-queue" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M4 6h11.5M4 12h11.5M4 18h7"/></g><path d="M16.2 13.6l4.6 3.1-4.6 3.1z" fill="currentColor"/></symbol>
+  <symbol id="i-shuffle" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 6.5h3.2c4.6 0 6.4 11 11 11h2.8M17 14.5l3 3-3 3"/><path d="M3.5 17.5h3.2c1.9 0 3.3-1.9 4.5-4.3M13.7 8.5c1-1.2 2.2-2 4-2h2.8M17 3.5l3 3-3 3"/></g></symbol>
+  <symbol id="i-repeat" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M17 3l3.2 3.2L17 9.4M20.2 6.2H8.4A4.2 4.2 0 0 0 4.2 10.4v1.2M7 21l-3.2-3.2L7 14.6M3.8 17.8h11.8a4.2 4.2 0 0 0 4.2-4.2v-1.2"/></g></symbol>
+  <symbol id="i-subtitles" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="3.2"/><path d="M7 12h4M7 15.2h7.5M15 12h2M12.5 15.2H17"/></g></symbol>
+  <symbol id="i-audio" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 10v4M8 7v10M12 4.5v15M16 7.8v8.4M20 10v4"/></g></symbol>
+  <symbol id="i-pip" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2.6"/><rect x="12" y="11" width="6.8" height="5" rx="1.2" fill="currentColor" stroke="none"/></g></symbol>
+  <symbol id="i-library" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><rect x="4" y="4" width="6.6" height="6.6" rx="1.8"/><rect x="13.4" y="4" width="6.6" height="6.6" rx="1.8"/><rect x="4" y="13.4" width="6.6" height="6.6" rx="1.8"/><rect x="13.4" y="13.4" width="6.6" height="6.6" rx="1.8"/></g></symbol>
+  <symbol id="i-play-circle" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.6" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M10 8.7v6.6a.45.45 0 0 0 .7.38l5-3.3a.45.45 0 0 0 0-.76l-5-3.3a.45.45 0 0 0-.7.38z" fill="currentColor"/></symbol>
+  <symbol id="i-tune" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 7.5h8.2M17.8 7.5H20M4 16.5h2.2M11.8 16.5H20"/><circle cx="15" cy="7.5" r="2.6"/><circle cx="9" cy="16.5" r="2.6"/></g></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.6l4.3 4.3L19 7.3" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-trash" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M9.2 7V4.8h5.6V7M6.6 7l.8 12.1a1.6 1.6 0 0 0 1.6 1.4h6a1.6 1.6 0 0 0 1.6-1.4L17.4 7M10 11v5.4M14 11v5.4"/></g></symbol>
+  <symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+  <symbol id="i-drag" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M5 8h14M5 12h14M5 16h14"/></g></symbol>
+  <symbol id="i-theme" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="8.2"/><path d="M12 3.8a8.2 8.2 0 0 1 0 16.4z" fill="currentColor" stroke="none"/></g></symbol>
+  <symbol id="i-sun" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="3.8"/><path d="M12 3v2.1M12 18.9V21M3 12h2.1M18.9 12H21M5.6 5.6l1.5 1.5M16.9 16.9l1.5 1.5M18.4 5.6l-1.5 1.5M7.1 16.9l-1.5 1.5"/></g></symbol>
+  <symbol id="i-refresh" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11.5A8.2 8.2 0 0 0 5.2 7.1M4 3.8v3.8h3.8M4 12.5a8.2 8.2 0 0 0 14.8 4.4M20 20.2v-3.8h-3.8"/></g></symbol>
+</defs>
+</svg>
+
+<header class="board-head">
+  <div>
+    <div class="eyebrow"><i></i>UI / UX REDESIGN · DIRECTION v1 · 待确认</div>
+    <h1>影音盒 <em>墨光 INKGLOW</em></h1>
+    <p>不是换肤，而是一套完整的视觉、信息架构与交互语言。<b>松烟墨 / 暖纸</b>是安静的舞台，<b>钨丝琥珀</b>只照亮可操作的地方，<b>青瓷</b>只表达正在播放的进度与状态。</p>
+  </div>
+  <div class="palette">
+    <span class="sw"><i style="background:#0B0D11"></i><b>松烟墨</b> 0B0D11</span>
+    <span class="sw"><i style="background:#F4B860"></i><b>琥珀</b> F4B860</span>
+    <span class="sw"><i style="background:#8FCBC1"></i><b>青瓷</b> 8FCBC1</span>
+    <span class="sw"><i style="background:#F4F1EB"></i><b>暖纸</b> F4F1EB</span>
+    <span class="sw"><i style="background:#8A4D12"></i><b>浅色琥珀</b> 8A4D12</span>
+  </div>
+</header>
+
+<main class="board">
+
+  <!-- 01 DARK LIBRARY -->
+  <div class="item">
+    <div class="phone dark"><div class="screen dark">
+      <div class="statusbar"><span>9:41</span><div class="sb-right">
+        <svg width="17" height="12" viewBox="0 0 17 12"><rect x="0" y="7.5" width="3" height="4.5" rx="1" fill="currentColor"/><rect x="4.6" y="5.4" width="3" height="6.6" rx="1" fill="currentColor"/><rect x="9.2" y="3" width="3" height="9" rx="1" fill="currentColor"/><rect x="13.8" y=".6" width="3" height="11.4" rx="1" fill="currentColor"/></svg>
+        <svg width="25" height="12" viewBox="0 0 25 12" fill="none"><rect x=".6" y=".6" width="21" height="10.8" rx="3.2" stroke="currentColor" stroke-width="1.1" opacity=".45"/><rect x="2.2" y="2.2" width="16.4" height="7.6" rx="1.9" fill="currentColor"/><path d="M23.4 4.1v3.8c1-.35 1.5-.9 1.5-1.9s-.5-1.55-1.5-1.9z" fill="currentColor" opacity=".5"/></svg>
+      </div></div>
+      <div class="page">
+        <header class="lib-head">
+          <div class="title-row"><h1>媒体库</h1><div class="head-actions"><button class="iconbtn"><svg class="ico"><use href="#i-search"/></svg></button><button class="scan-btn"><svg class="ico"><use href="#i-scan"/></svg>扫描</button></div></div>
+          <div class="submeta">128 项 · 6 个文件夹</div>
+          <div class="controls"><button class="chip on">全部</button><button class="chip">视频</button><button class="chip">音频</button><button class="sortbtn"><svg class="ico sm"><use href="#i-sort"/></svg>默认排序</button></div>
+        </header>
+        <div class="list">
+          <div class="folder-head"><span>电影 / 科幻</span><span class="count">12 项</span></div>
+          <div class="row">
+            <div class="thumb"><svg class="still" viewBox="0 0 160 100" preserveAspectRatio="xMidYMid slice"><use href="#still-space"/></svg><span class="eq-badge"><i></i><i></i><i></i></span></div>
+            <div class="rowtext"><div class="rowtitle">星际穿越.2014.2160p.HDR.mkv</div><div class="rowmeta play">播放中 01:02:14</div><div class="thin-progress"><i style="width:37%"></i></div></div>
+            <button class="morebtn"><svg class="ico"><use href="#i-more"/></svg></button>
+          </div>
+          <div class="row">
+            <div class="thumb"><svg class="still" viewBox="0 0 160 100" preserveAspectRatio="xMidYMid slice"><use href="#still-city"/></svg></div>
+            <div class="rowtext"><div class="rowtitle">银翼杀手2049.mp4</div><div class="rowmeta">视频 · 2:44:00</div></div>
+            <button class="morebtn"><svg class="ico"><use href="#i-more"/></svg></button>
+          </div>
+          <div class="folder-head" style="margin-top:4px"><span>剧集 / 第 2 季</span><span class="count">8 项</span></div>
+          <div class="row">
+            <div class="audiotile">07</div>
+            <div class="rowtext"><div class="rowtitle">第 07 轨 · 夜行列车.m4a</div><div class="rowmeta done"><svg class="ico"><use href="#i-check"/></svg>音频 · 04:18 · 已看完</div></div>
+            <button class="morebtn"><svg class="ico"><use href="#i-more"/></svg></button>
+          </div>
+          <div class="row">
+            <div class="audiotile">08</div>
+            <div class="rowtext"><div class="rowtitle">第 08 轨 · 雾中站台.m4a</div><div class="rowmeta">音频 · 03:52</div></div>
+            <button class="morebtn"><svg class="ico"><use href="#i-more"/></svg></button>
+          </div>
+        </div>
+      </div>
+      <div class="mini">
+        <div class="thumb"><svg class="still" viewBox="0 0 160 100" preserveAspectRatio="xMidYMid slice"><use href="#still-space"/></svg></div>
+        <div class="mtext"><div class="mtitle">星际穿越.2014.2160p.HDR.mkv</div><div class="mmeta">播放中 · 01:02:14 / 2:49:12</div></div>
+        <button class="mact main"><svg class="ico"><use href="#i-pause"/></svg></button>
+        <button class="mact"><svg class="ico"><use href="#i-next"/></svg></button>
+        <div class="mini-line"><i></i></div>
+      </div>
+      <nav class="bottomnav">
+        <div class="navitem on"><span class="nav-ico"><svg class="ico"><use href="#i-library"/></svg></span><span>媒体</span></div>
+        <div class="navitem"><span class="nav-ico"><svg class="ico"><use href="#i-play-circle"/></svg></span><span>播放</span></div>
+        <div class="navitem"><span class="nav-ico"><svg class="ico"><use href="#i-tune"/></svg></span><span>设置</span></div>
+        <div class="homebar"></div>
+      </nav>
+    </div></div>
+    <div class="cap"><span>01</span><b>媒体库 · 深色</b><small>列表优先 · 文件夹分组 · 迷你栏</small></div>
+  </div>
+
+  <!-- 02 DARK NOW PLAYING VIDEO -->
+  <div class="item">
+    <div class="phone dark"><div class="screen dark">
+      <div class="statusbar"><span>9:41</span><div class="sb-right">
+        <svg width="17" height="12" viewBox="0 0 17 12"><rect x="0" y="7.5" width="3" height="4.5" rx="1" fill="currentColor"/><rect x="4.6" y="5.4" width="3" height="6.6" rx="1" fill="currentColor"/><rect x="9.2" y="3" width="3" height="9" rx="1" fill="currentColor"/><rect x="13.8" y=".6" width="3" height="11.4" rx="1" fill="currentColor"/></svg>
+        <svg width="25" height="12" viewBox="0 0 25 12" fill="none"><rect x=".6" y=".6" width="21" height="10.8" rx="3.2" stroke="currentColor" stroke-width="1.1" opacity=".45"/><rect x="2.2" y="2.2" width="16.4" height="7.6" rx="1.9" fill="currentColor"/><path d="M23.4 4.1v3.8c1-.35 1.5-.9 1.5-1.9s-.5-1.55-1.5-1.9z" fill="currentColor" opacity=".5"/></svg>
+      </div></div>
+      <div class="page">
+        <div class="np-topbar"><button class="iconbtn"><svg class="ico"><use href="#i-chevron-down"/></svg></button><span class="folderlabel">电影 / 科幻</span><button class="iconbtn"><svg class="ico"><use href="#i-queue"/></svg></button></div>
+        <div class="vstage"><svg class="still" viewBox="0 0 160 100" preserveAspectRatio="xMidYMid slice"><use href="#still-space"/></svg></div>
+        <div class="np-info">
+          <div class="np-title">星际穿越.2014.2160p.HDR.mkv</div>
+          <div class="np-meta">电影 / 科幻 · 视频</div>
+          <div class="np-time"><span class="elapsed tnum">01:02:14</span><span class="total tnum">/ 2:49:12</span></div>
+        </div>
+        <div class="pseek"><div class="track"><div class="fill" style="width:37%"></div></div><div class="thumb" style="left:37%"></div></div>
+        <div class="np-transport">
+          <button class="side"><svg class="ico"><use href="#i-prev"/></svg></button>
+          <button class="playbtn"><svg class="ico"><use href="#i-pause"/></svg></button>
+          <button class="side"><svg class="ico"><use href="#i-next"/></svg></button>
+        </div>
+        <div class="toolrail">
+          <span class="tool"><svg class="ico"><use href="#i-shuffle"/></svg>随机</span>
+          <span class="tool on"><svg class="ico"><use href="#i-repeat"/></svg>列表循环</span>
+          <span class="tool tnum">1.0x</span>
+          <span class="tool"><svg class="ico"><use href="#i-audio"/></svg>音轨</span>
+          <span class="tool"><svg class="ico"><use href="#i-subtitles"/></svg>字幕</span>
+        </div>
+        <div class="np-spacer"></div>
+        <div class="nextup"><span class="lbl">接下来播放</span><span class="nt">银翼杀手2049.mp4</span><svg class="ico"><use href="#i-queue"/></svg></div>
+        <div class="np-bottompad"></div>
+      </div>
+      <nav class="bottomnav">
+        <div class="navitem"><span class="nav-ico"><svg class="ico"><use href="#i-library"/></svg></span><span>媒体</span></div>
+        <div class="navitem on"><span class="nav-ico"><svg class="ico"><use href="#i-play-circle"/></svg></span><span>播放</span></div>
+        <div class="navitem"><span class="nav-ico"><svg class="ico"><use href="#i-tune"/></svg></span><span>设置</span></div>
+        <div class="homebar"></div>
+      </nav>
+    </div></div>
+    <div class="cap"><span>02</span><b>播放页 · 深色</b><small>视频舞台 · 等宽时间码 · 工具轨</small></div>
+  </div>
+
+  <!-- 03 DARK QUEUE SHEET -->
+  <div class="item">
+    <div class="phone dark"><div class="screen dark qscreen">
+      <div class="qbehind">
+        <div class="statusbar"><span>9:41</span><div class="sb-right">
+          <svg width="17" height="12" viewBox="0 0 17 12"><rect x="0" y="7.5" width="3" height="4.5" rx="1" fill="currentColor"/><rect x="4.6" y="5.4" width="3" height="6.6" rx="1" fill="currentColor"/><rect x="9.2" y="3" width="3" height="9" rx="1" fill="currentColor"/><rect x="13.8" y=".6" width="3" height="11.4" rx="1" fill="currentColor"/></svg>
+          <svg width="25" height="12" viewBox="0 0 25 12" fill="none"><rect x=".6" y=".6" width="21" height="10.8" rx="3.2" stroke="currentColor" stroke-width="1.1" opacity=".45"/><rect x="2.2" y="2.2" width="16.4" height="7.6" rx="1.9" fill="currentColor"/><path d="M23.4 4.1v3.8c1-.35 1.5-.9 1.5-1.9s-.5-1.55-1.5-1.9z" fill="currentColor" opacity=".5"/></svg>
+        </div></div>
+        <div class="page">
+          <header class="lib-head">
+            <div class="title-row"><h1>媒体库</h1><div class="head-actions"><button class="iconbtn"><svg class="ico"><use href="#i-search"/></svg></button><button class="scan-btn"><svg class="ico"><use href="#i-scan"/></svg>扫描</button></div></div>
+            <div class="submeta">128 项 · 6 个文件夹</div>
+            <div class="controls"><button class="chip on">全部</button><button class="chip">视频</button><button class="chip">音频</button><button class="sortbtn"><svg class="ico sm"><use href="#i-sort"/></svg>默认排序</button></div>
+          </header>
+          <div class="list"><div class="folder-head"><span>电影 / 科幻</span><span class="count">12 项</span></div>
+            <div class="row"><div class="thumb"><svg class="still" viewBox="0 0 160 100" preserveAspectRatio="xMidYMid slice"><use href="#still-space"/></svg></div><div class="rowtext"><div class="rowtitle">星际穿越.2014.2160p.HDR.mkv</div><div class="rowmeta play">播放中 01:02:14</div></div></div>
+            <div class="row"><div class="thumb"><svg class="still" viewBox="0 0 160 100" preserveAspectRatio="xMidYMid slice"><use href="#still-city"/></svg></div><div class="rowtext"><div class="rowtitle">银翼杀手2049.mp4</div><div class="rowmeta">视频 · 2:44:00</div></div></div>
+          </div>
+        </div>
+      </div>
+      <div class="qscrim"></div>
+      <div class="qsheet">
+        <div class="handle"></div>
+        <div class="qhead"><h2>播放队列</h2><span class="qcount">共 24 项</span></div>
+        <div class="qhelp">拖动右侧把手调整播放顺序</div>
+        <div class="qlist">
+          <div class="qrow current"><span class="qlead"><span class="qbars"><i></i><i></i><i></i></span></span><span class="qtitle">星际穿越.2014.2160p.HDR.mkv</span><span class="qdur tnum">2:49:12</span><span class="qdrag"><svg class="ico"><use href="#i-drag"/></svg></span></div>
+          <div class="qrow"><span class="qlead tnum">02</span><span class="qtitle">银翼杀手2049.mp4</span><span class="qdur tnum">2:44:00</span><span class="qdrag"><svg class="ico"><use href="#i-drag"/></svg></span></div>
+          <div class="qrow"><span class="qlead tnum">03</span><span class="qtitle">降临.Arrival.2016.mkv</span><span class="qdur tnum">1:56:00</span><span class="qdrag"><svg class="ico"><use href="#i-drag"/></svg></span></div>
+          <div class="qrow"><span class="qlead tnum">04</span><span class="qtitle">第 07 轨 · 夜行列车.m4a</span><span class="qdur tnum">04:18</span><span class="qdrag"><svg class="ico"><use href="#i-drag"/></svg></span></div>
+          <div class="qrow lifted"><span class="qlead tnum">05</span><span class="qtitle">沙丘.Dune.2021.mkv</span><span class="qdur tnum">2:35:00</span><span class="qdrag"><svg class="ico"><use href="#i-drag"/></svg></span></div>
+          <div class="qrow"><span class="qlead tnum">06</span><span class="qtitle">第 08 集 · 潮汐.mkv</span><span class="qdur tnum">46:12</span><span class="qdrag"><svg class="ico"><use href="#i-drag"/></svg></span></div>
+          <div class="qrow"><span class="qlead tnum">07</span><span class="qtitle">爱乐之城.La.La.Land.2016.mp4</span><span class="qdur tnum">2:08:00</span><span class="qdrag"><svg class="ico"><use href="#i-drag"/></svg></span></div>
+          <div class="qrow"><span class="qlead tnum">08</span><span class="qtitle">完美的日子.Perfect.Days.2023.mkv</span><span class="qdur tnum">2:04:00</span><span class="qdrag"><svg class="ico"><use href="#i-drag"/></svg></span></div>
+        </div>
+        <div class="qhome"></div>
+      </div>
+    </div></div>
+    <div class="cap"><span>03</span><b>播放队列 · 深色</b><small>拖拽排序 · 当前项高亮 · 抬升态</small></div>
+  </div>
+
+  <!-- 04 LIGHT SELECTION -->
+  <div class="item">
+    <div class="phone light"><div class="screen light">
+      <div class="statusbar"><span>9:41</span><div class="sb-right">
+        <svg width="17" height="12" viewBox="0 0 17 12"><rect x="0" y="7.5" width="3" height="4.5" rx="1" fill="currentColor"/><rect x="4.6" y="5.4" width="3" height="6.6" rx="1" fill="currentColor"/><rect x="9.2" y="3" width="3" height="9" rx="1" fill="currentColor"/><rect x="13.8" y=".6" width="3" height="11.4" rx="1" fill="currentColor"/></svg>
+        <svg width="25" height="12" viewBox="0 0 25 12" fill="none"><rect x=".6" y=".6" width="21" height="10.8" rx="3.2" stroke="currentColor" stroke-width="1.1" opacity=".45"/><rect x="2.2" y="2.2" width="16.4" height="7.6" rx="1.9" fill="currentColor"/><path d="M23.4 4.1v3.8c1-.35 1.5-.9 1.5-1.9s-.5-1.55-1.5-1.9z" fill="currentColor" opacity=".5"/></svg>
+      </div></div>
+      <div class="page">
+        <div class="seltop"><button class="iconbtn" style="color:var(--text)"><svg class="ico"><use href="#i-close"/></svg></button><h2>已选 2 项</h2><button class="selall">全选</button></div>
+        <div class="sellist">
+          <div class="folder-head"><span>电影 / 科幻</span><span class="count">12 项</span></div>
+          <div class="row sel">
+            <div class="thumb"><svg class="still" viewBox="0 0 160 100" preserveAspectRatio="xMidYMid slice"><use href="#still-space"/></svg></div>
+            <div class="rowtext"><div class="rowtitle">星际穿越.2014.2160p.HDR.mkv</div><div class="rowmeta">视频 · 2:49:12</div></div>
+            <span class="selrowtail"><span class="checkbox checked"><svg class="ico"><use href="#i-check"/></svg></span></span>
+          </div>
+          <div class="row">
+            <div class="thumb"><svg class="still" viewBox="0 0 160 100" preserveAspectRatio="xMidYMid slice"><use href="#still-city"/></svg></div>
+            <div class="rowtext"><div class="rowtitle">银翼杀手2049.mp4</div><div class="rowmeta">视频 · 2:44:00</div></div>
+            <span class="selrowtail"><span class="checkbox"></span></span>
+          </div>
+          <div class="row">
+            <div class="audiotile" style="background:#FFFFFF;border-color:#DDD5C7">03</div>
+            <div class="rowtext"><div class="rowtitle">降临.Arrival.2016.mkv</div><div class="rowmeta">视频 · 1:56:00</div></div>
+            <span class="selrowtail"><span class="checkbox"></span></span>
+          </div>
+          <div class="folder-head" style="margin-top:6px"><span>录音 / 城市声音</span><span class="count">6 项</span></div>
+          <div class="row sel">
+            <div class="audiotile">07</div>
+            <div class="rowtext"><div class="rowtitle">第 07 轨 · 夜行列车.m4a</div><div class="rowmeta">音频 · 04:18</div></div>
+            <span class="selrowtail"><span class="checkbox checked"><svg class="ico"><use href="#i-check"/></svg></span></span>
+          </div>
+          <div class="row">
+            <div class="audiotile" style="background:#FFFFFF;border-color:#DDD5C7">08</div>
+            <div class="rowtext"><div class="rowtitle">第 08 轨 · 雾中站台.m4a</div><div class="rowmeta">音频 · 03:52</div></div>
+            <span class="selrowtail"><span class="checkbox"></span></span>
+          </div>
+          <div class="row">
+            <div class="audiotile" style="background:#FFFFFF;border-color:#DDD5C7">09</div>
+            <div class="rowtext"><div class="rowtitle">第 09 轨 · 雨后的城市.m4a</div><div class="rowmeta done" style="color:#1F6A61"><svg class="ico"><use href="#i-check"/></svg>音频 · 05:06 · 已看完</div></div>
+            <span class="selrowtail"><span class="checkbox"></span></span>
+          </div>
+        </div>
+      </div>
+      <div class="contextbar"><button class="ctxbtn"><svg class="ico"><use href="#i-trash"/></svg>删除所选</button><button class="ctxquiet">退出多选</button><div class="homebar"></div></div>
+    </div></div>
+    <div class="cap"><span>04</span><b>多选批量操作 · 浅色</b><small>长按进入 · 琥珀容器 · 底部上下文栏</small></div>
+  </div>
+
+  <!-- 05 LIGHT NOW PLAYING AUDIO -->
+  <div class="item">
+    <div class="phone light"><div class="screen light">
+      <div class="statusbar"><span>9:41</span><div class="sb-right">
+        <svg width="17" height="12" viewBox="0 0 17 12"><rect x="0" y="7.5" width="3" height="4.5" rx="1" fill="currentColor"/><rect x="4.6" y="5.4" width="3" height="6.6" rx="1" fill="currentColor"/><rect x="9.2" y="3" width="3" height="9" rx="1" fill="currentColor"/><rect x="13.8" y=".6" width="3" height="11.4" rx="1" fill="currentColor"/></svg>
+        <svg width="25" height="12" viewBox="0 0 25 12" fill="none"><rect x=".6" y=".6" width="21" height="10.8" rx="3.2" stroke="currentColor" stroke-width="1.1" opacity=".45"/><rect x="2.2" y="2.2" width="16.4" height="7.6" rx="1.9" fill="currentColor"/><path d="M23.4 4.1v3.8c1-.35 1.5-.9 1.5-1.9s-.5-1.55-1.5-1.9z" fill="currentColor" opacity=".5"/></svg>
+      </div></div>
+      <div class="page">
+        <div class="np-topbar"><button class="iconbtn"><svg class="ico"><use href="#i-chevron-down"/></svg></button><span class="folderlabel">录音 / 城市声音</span><button class="iconbtn"><svg class="ico"><use href="#i-queue"/></svg></button></div>
+        <div class="audio-stage"><div class="sigil">
+          <div class="toprow"><span>本地音频 · LOCAL</span><span class="dot"></span></div>
+          <div class="wave"><i style="height:26px"></i><i style="height:50px"></i><i style="height:82px"></i><i style="height:44px"></i><i style="height:106px"></i><i style="height:70px"></i><i style="height:38px"></i><i style="height:88px"></i><i style="height:32px"></i></div>
+          <div class="botrow"><span class="cap">声纹 · 本地音频</span><span class="glyph">07</span></div>
+        </div></div>
+        <div class="np-info" style="padding-top:16px">
+          <div class="np-title">雨落窗外 · 环境录音 07.m4a</div>
+          <div class="np-meta">录音 / 城市声音 · 音频</div>
+          <div class="np-time"><span class="elapsed tnum">02:14</span><span class="total tnum">/ 04:18</span></div>
+        </div>
+        <div class="pseek"><div class="track"><div class="fill" style="width:52%"></div></div><div class="thumb" style="left:52%"></div></div>
+        <div class="np-transport">
+          <button class="side"><svg class="ico"><use href="#i-prev"/></svg></button>
+          <button class="playbtn"><svg class="ico"><use href="#i-pause"/></svg></button>
+          <button class="side"><svg class="ico"><use href="#i-next"/></svg></button>
+        </div>
+        <div class="toolrail">
+          <span class="tool"><svg class="ico"><use href="#i-shuffle"/></svg>随机</span>
+          <span class="tool on"><svg class="ico"><use href="#i-repeat"/></svg>单曲循环</span>
+          <span class="tool on tnum">1.25x</span>
+          <span class="tool"><svg class="ico"><use href="#i-audio"/></svg>音轨</span>
+        </div>
+        <div class="np-spacer"></div>
+        <div class="nextup"><span class="lbl">接下来播放</span><span class="nt">夜航船 · 环境录音 08.m4a</span><svg class="ico"><use href="#i-queue"/></svg></div>
+        <div class="np-bottompad"></div>
+      </div>
+      <nav class="bottomnav">
+        <div class="navitem"><span class="nav-ico"><svg class="ico"><use href="#i-library"/></svg></span><span>媒体</span></div>
+        <div class="navitem on"><span class="nav-ico"><svg class="ico"><use href="#i-play-circle"/></svg></span><span>播放</span></div>
+        <div class="navitem"><span class="nav-ico"><svg class="ico"><use href="#i-tune"/></svg></span><span>设置</span></div>
+        <div class="homebar"></div>
+      </nav>
+    </div></div>
+    <div class="cap"><span>05</span><b>播放页 · 音频 · 浅色</b><small>声纹牌 · 上下文控键</small></div>
+  </div>
+
+  <!-- 06 LIGHT SETTINGS -->
+  <div class="item">
+    <div class="phone light"><div class="screen light">
+      <div class="statusbar"><span>9:41</span><div class="sb-right">
+        <svg width="17" height="12" viewBox="0 0 17 12"><rect x="0" y="7.5" width="3" height="4.5" rx="1" fill="currentColor"/><rect x="4.6" y="5.4" width="3" height="6.6" rx="1" fill="currentColor"/><rect x="9.2" y="3" width="3" height="9" rx="1" fill="currentColor"/><rect x="13.8" y=".6" width="3" height="11.4" rx="1" fill="currentColor"/></svg>
+        <svg width="25" height="12" viewBox="0 0 25 12" fill="none"><rect x=".6" y=".6" width="21" height="10.8" rx="3.2" stroke="currentColor" stroke-width="1.1" opacity=".45"/><rect x="2.2" y="2.2" width="16.4" height="7.6" rx="1.9" fill="currentColor"/><path d="M23.4 4.1v3.8c1-.35 1.5-.9 1.5-1.9s-.5-1.55-1.5-1.9z" fill="currentColor" opacity=".5"/></svg>
+      </div></div>
+      <div class="page">
+        <div class="set-head"><h1>设置</h1><div class="ver">影音盒 · 版本 1.6.23</div></div>
+        <div class="set-body">
+          <div class="sect">外观</div>
+          <div class="group"><div class="srow"><span class="lead"><svg class="ico"><use href="#i-theme"/></svg></span><div class="stext"><div class="stitle">主题</div><div class="sdesc">跟随系统 · 浅色 · 深色</div></div><span class="svalue">跟随系统<svg class="ico"><use href="#i-chevron-right"/></svg></span></div></div>
+          <div class="sect">播放</div>
+          <div class="group"><div class="srow"><span class="lead"><svg class="ico"><use href="#i-sun"/></svg></span><div class="stext"><div class="stitle">亮度跟随系统</div><div class="sdesc">清除手动亮度，恢复跟随设备亮度</div></div><span class="svalue">跟随系统<svg class="ico"><use href="#i-chevron-right"/></svg></span></div></div>
+          <div class="sect">存储与数据</div>
+          <div class="group"><div class="srow danger"><span class="lead"><svg class="ico"><use href="#i-trash"/></svg></span><div class="stext"><div class="stitle">重置本地数据</div><div class="sdesc">删除播放列表、播放进度和缺失记录，并重新扫描媒体库</div></div><span class="svalue"><svg class="ico"><use href="#i-chevron-right"/></svg></span></div></div>
+          <div class="sect">关于与更新</div>
+          <div class="group"><div class="srow"><span class="lead"><svg class="ico"><use href="#i-refresh"/></svg></span><div class="stext"><div class="stitle">检查更新</div><div class="sdesc">当前版本 1.6.23</div></div><span class="svalue"><svg class="ico"><use href="#i-chevron-right"/></svg></span></div></div>
+        </div>
+      </div>
+      <div class="set-foot"><div class="mini">
+        <div class="audiotile" style="width:56px;height:38px;border-radius:10px;background:var(--playback-container);border-color:transparent;color:var(--on-playback-container)">07</div>
+        <div class="mtext"><div class="mtitle">雨落窗外 · 环境录音 07.m4a</div><div class="mmeta" style="color:var(--playback)">播放中 · 02:14 / 04:18</div></div>
+        <button class="mact main"><svg class="ico"><use href="#i-pause"/></svg></button>
+        <button class="mact"><svg class="ico"><use href="#i-next"/></svg></button>
+        <div class="mini-line"><i style="width:52%"></i></div>
+      </div></div>
+      <nav class="bottomnav">
+        <div class="navitem"><span class="nav-ico"><svg class="ico"><use href="#i-library"/></svg></span><span>媒体</span></div>
+        <div class="navitem"><span class="nav-ico"><svg class="ico"><use href="#i-play-circle"/></svg></span><span>播放</span></div>
+        <div class="navitem on"><span class="nav-ico"><svg class="ico"><use href="#i-tune"/></svg></span><span>设置</span></div>
+        <div class="homebar"></div>
+      </nav>
+    </div></div>
+    <div class="cap"><span>06</span><b>设置 · 浅色</b><small>更多归位 · 主题切换 · 迷你栏常驻</small></div>
+  </div>
+
+</main>
+</body>
+</html>

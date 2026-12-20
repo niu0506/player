@@ -19,18 +19,15 @@ import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
-import kotlinx.coroutines.flow.MutableSharedFlow
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.SharedFlow
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
 
 internal val MediaItem?.uriString: String?
     get() = this?.localConfiguration?.uri?.toString()
 
-class PlayerService : MediaSessionService() {
+class PlayerService : MediaSessionService(), PlaybackHost {
 
     private var mediaSession: MediaSession? = null
+
+    private lateinit var playback: PlaybackCoordinator
 
     private val player: Player?
         get() = mediaSession?.player
@@ -39,11 +36,8 @@ class PlayerService : MediaSessionService() {
 
     private var destroyed = false
 
-    /** 本轮失败 run 中已经试过并失败的条目 uri；成功播放或被显式重置时清空。 */
-    private val attemptedUris = mutableSetOf<String>()
-
-    /** 本轮失败 run 的尝试次数，作为 uri 缺失时无法靠集合收敛的兜底。 */
-    private var errorRunAttempts = 0
+    /** 本轮失败 run 的尝试集合与跳过决策；成功播放或被显式重置时清空。 */
+    private val errorTracker = PlaybackErrorTracker()
 
     /** 列表时长索引缓存：源列表实例被仓库替换时才重建。 */
     private var durationIndexSource: List<MediaItemData>? = null
@@ -73,7 +67,8 @@ class PlayerService : MediaSessionService() {
                 // 暂停立即落盘，ticker 不再续排
                 persistProgress()
             } else {
-                clearErrorRun()
+                resetErrorRun()
+                playback.consumeFatalFailure()
                 scheduleProgressTicker()
             }
         }
@@ -130,29 +125,19 @@ class PlayerService : MediaSessionService() {
                 PlayerRepository.recordMissing(errorUri)
             }
 
-            // 按「本轮已经试过哪些条目」判定整份列表失败：从列表中间开始播时，
-            // 连续错误次数永远达不到队列长度，那个口径会漏掉大多数场景。
-            errorUri?.let(attemptedUris::add)
-            errorRunAttempts++
-            val itemUris = playerItemUris(player)
-            val exhausted = isPlaylistExhausted(
-                itemCount = player.mediaItemCount,
-                // 只统计仍在当前队列里的条目，避免队列变短时把旧 uri 算进覆盖
-                attemptedCount = itemUris.count { it != null && it in attemptedUris },
-                attempts = errorRunAttempts,
-            )
-            val nextIndex = planErrorSkip(
-                exhausted = exhausted,
+            errorTracker.recordFailure(errorUri)
+            val decision = errorTracker.planNext(
+                itemUris = playerItemUris(player),
                 hasNext = player.hasNextMediaItem(),
                 nextIndex = player.nextMediaItemIndex,
                 repeatOne = player.repeatMode == Player.REPEAT_MODE_ONE,
-                untriedIndex = firstUntriedIndex(itemUris, attemptedUris),
             )
-            val hasNext = nextIndex >= 0
+            val exhausted = decision.exhausted
+            val hasNext = decision.hasNext
 
             if (hasNext) {
                 // 位置交给默认续播策略（C.TIME_UNSET），与 seekToNextMediaItem 一致
-                player.seekTo(nextIndex, C.TIME_UNSET)
+                player.seekTo(decision.nextIndex, C.TIME_UNSET)
                 player.prepare()
                 player.play()
             } else {
@@ -160,30 +145,30 @@ class PlayerService : MediaSessionService() {
             }
 
             val event = PlaybackErrorEvent(errorUri, exhausted, hasNext, error.errorCode)
-            PlaybackSession.onPlaybackError(event)
+            playback.onPlaybackError(event)
         }
     }
 
-    internal fun clearErrorRun() {
-        attemptedUris.clear()
-        errorRunAttempts = 0
-        // 已经能正常播放，之前记下的致命失败不必再补弹窗
-        PlaybackSession.consumeFatalFailure()
+    override fun resetErrorRun() {
+        errorTracker.reset()
     }
 
-    /** 供 [PlaybackSession] 使用：抑制当前项被 ticker 重新缓存。 */
-    internal fun dropProgressForSession(keys: Set<String>) {
+    override fun dropProgressForSession(keys: Set<String>) {
         progress.drop(keys, player?.currentMediaItem?.uriString)
     }
 
-    /** 供 [PlaybackSession] 使用。 */
-    internal fun clearPendingDropsForSession() {
+    override fun clearPendingDropsForSession() {
         progress.clearAllPendingDrops()
     }
 
-    /** 供 [PlaybackSession] 使用。 */
-    internal fun persistProgressNow() {
+    override fun persistProgressNow() {
         persistProgress()
+    }
+
+    override fun prepareForLibraryReset() {
+        player?.stop()
+        player?.clearMediaItems()
+        resetErrorRun()
     }
 
     private fun playerItemUris(player: Player): List<String?> =
@@ -193,7 +178,7 @@ class PlayerService : MediaSessionService() {
 
     private val progressTicker = Runnable {
         tickerScheduled = false
-        if (PlaybackSession.isResetting) return@Runnable
+        if (playback.isResetting) return@Runnable
         // 只要用户还想播、或还有没落盘的进度就继续轮询。缓冲、音频焦点暂失、小窗/息屏
         // 切换都会让 isPlaying 短暂为 false，用它当条件会让轮询就此停摆，后台播放的进度
         // 再也落不了盘；保留待落盘项也让暂停/播完后的失败写库能继续重试。
@@ -204,7 +189,7 @@ class PlayerService : MediaSessionService() {
     }
 
     private fun scheduleProgressTicker() {
-        if (destroyed || PlaybackSession.isResetting || mediaSession == null) return
+        if (destroyed || playback.isResetting || mediaSession == null) return
         if (tickerScheduled) return
         tickerScheduled = true
         mainHandler.postDelayed(progressTicker, PROGRESS_TICKER_INTERVAL_MS)
@@ -216,7 +201,7 @@ class PlayerService : MediaSessionService() {
         mainHandler.removeCallbacks(progressTicker)
     }
 
-    internal fun clearProgressForReset() {
+    override fun clearProgressForReset() {
         cancelProgressTicker()
         progress.clearAll()
         lastPlayedUri = null
@@ -225,7 +210,8 @@ class PlayerService : MediaSessionService() {
     @OptIn(UnstableApi::class)
     override fun onCreate() {
         super.onCreate()
-        PlaybackSession.attach(this)
+        playback = (application as PlayerApp).playbackCoordinator
+        playback.attach(this)
 
         val player = ExoPlayer.Builder(this)
             .setAudioAttributes(
@@ -321,10 +307,11 @@ class PlayerService : MediaSessionService() {
         playerDurationMs: Long,
     ): Long {
         val playlistMs = playlistDurationMs(uri)
-        if (playlistMs <= 0) return playerDurationMs
-        val finished = isProgressFinished(positionMs, playerDurationMs) ||
-            isProgressFinished(positionMs, playlistMs)
-        return if (finished) playlistMs else playerDurationMs
+        return PlaybackProgressPolicy.completionMarkerDuration(
+            positionMs = positionMs,
+            playerDurationMs = playerDurationMs,
+            playlistDurationMs = playlistMs,
+        )
     }
 
     /**
@@ -350,7 +337,10 @@ class PlayerService : MediaSessionService() {
         val duration = playlistDurationMs(uri).takeIf { it > 0 }
             ?: player.duration.takeIf { it > 0 }
             ?: 0L
-        val position = resumablePositionMs(PlayerRepository.getProgress(uri), duration) ?: return
+        val position = PlaybackProgressPolicy.resumablePosition(
+            PlayerRepository.getProgress(uri),
+            duration,
+        ) ?: return
         player.seekTo(player.currentMediaItemIndex, position)
     }
 
@@ -368,7 +358,7 @@ class PlayerService : MediaSessionService() {
 
     private fun persistProgress() {
         // 重置期间不写库
-        if (PlaybackSession.isResetting) return
+        if (playback.isResetting) return
         val player = this.player ?: return
         // URI 离开队列后解除抑制，避免集合无限增长
         if (progress.hasPendingDrops()) {
@@ -389,7 +379,7 @@ class PlayerService : MediaSessionService() {
         PlayerRepository.applyProgressUpdates(writes, removals.keys) { persisted ->
             mainHandler.post {
                 // 重置已开始，不再更新
-                if (PlaybackSession.isResetting) return@post
+                if (playback.isResetting) return@post
                 if (persisted) {
                     progress.markPersisted(snapshot, removals)
                 } else {
@@ -414,7 +404,7 @@ class PlayerService : MediaSessionService() {
             release()
         }
         mediaSession = null
-        PlaybackSession.detach(this)
+        playback.detach(this)
 
         super.onDestroy()
     }
@@ -425,122 +415,6 @@ class PlayerService : MediaSessionService() {
         private const val PROGRESS_TICKER_INTERVAL_MS = 5000L
 
         private const val RESUME_START_TOLERANCE_MS = 1_000L
-    }
-}
-
-/** 一次播放失败的上报；[exhausted] 表示整份列表都已试过且都失败。 */
-internal data class PlaybackErrorEvent(
-    val uri: String?,
-    val exhausted: Boolean,
-    val hasNext: Boolean,
-    val errorCode: Int,
-)
-
-/**
- * 进程内的播放会话：持有服务实例，并对外提供界面需要的命令与事件。
- *
- * 这些操作原先散落在 [PlayerService] 的 companion 上，谁都能直接摸到服务实例，
- * 而「服务不在时会发生什么」没有任何地方交代。现在服务实例只由本对象持有，
- * 每个命令的注释都写明服务缺席时的语义。
- *
- * 注意这条通道不是 `MediaController`/`MediaSession`：这些命令必须在控制器释放
- * 之后（onStop / onPause）依然有效，所以要靠进程内的直接引用。
- */
-internal object PlaybackSession {
-
-    /** 服务实例；onCreate 时注册、onDestroy 时注销。 */
-    @Volatile
-    private var service: PlayerService? = null
-
-    /** 重置进行中：服务侧禁止写进度。 */
-    @Volatile
-    var isResetting = false
-        private set
-
-    private val errorEventsInternal = MutableSharedFlow<PlaybackErrorEvent>(
-        extraBufferCapacity = 16
-    )
-
-    /** 播放错误事件；界面不可见时会丢弃，致命失败另见 [fatalFailures]。 */
-    val errorEvents: SharedFlow<PlaybackErrorEvent> = errorEventsInternal
-
-    /**
-     * 最近一次「整份列表都无法播放」的失败。
-     *
-     * [errorEvents] 没有重放能力，界面不可见时事件直接丢弃；后台播完失败是主场景，
-     * 因此把致命失败另存一份，界面进入 STARTED 后取到并消费。
-     */
-    private val fatalFailureState = MutableStateFlow<PlaybackErrorEvent?>(null)
-    val fatalFailures: StateFlow<PlaybackErrorEvent?> = fatalFailureState.asStateFlow()
-
-    // ---- 服务生命周期 ----
-
-    fun attach(target: PlayerService) {
-        service = target
-    }
-
-    fun detach(target: PlayerService) {
-        // 只在仍是自己时注销，避免旧的 onDestroy 把新实例清掉
-        if (service === target) service = null
-    }
-
-    // ---- 服务侧上报 ----
-
-    fun onPlaybackError(event: PlaybackErrorEvent) {
-        // 记下致命失败：界面不可见时 errorEvents 会丢，回到前台要能补上弹窗
-        if (event.exhausted) fatalFailureState.value = event
-        errorEventsInternal.tryEmit(event)
-    }
-
-    /** 消费掉致命失败，避免回到前台反复弹窗。 */
-    fun consumeFatalFailure() {
-        fatalFailureState.value = null
-    }
-
-    // ---- 界面侧命令 ----
-
-    /**
-     * 删除若干条目的播放进度。
-     *
-     * 写库不依赖服务实例（服务不在也要真的把进度删掉）；只有「抑制当前项被 ticker
-     * 重新缓存」这一步需要服务在场 —— 服务不在就没有队列，也就没有立即回写的风险。
-     */
-    fun dropProgress(uris: Collection<String>) {
-        if (uris.isEmpty()) return
-        val keys = uris.toSet()
-        PlayerRepository.applyProgressUpdates(emptyMap(), keys)
-        service?.dropProgressForSession(keys)
-    }
-
-    fun dropProgress(uri: String) = dropProgress(listOf(uri))
-
-    /** 释放所有「不得重新缓存」的抑制；服务不在时无事可做。 */
-    fun clearAllPendingDrops() {
-        service?.clearPendingDropsForSession()
-    }
-
-    /** 立刻把当前播放位置落盘；服务不在时无事可做。 */
-    fun flushCurrentPosition() {
-        service?.persistProgressNow()
-    }
-
-    /** 重新开始统计播放错误。 */
-    fun resetErrorCount() {
-        service?.clearErrorRun()
-        // 服务实例尚未建立时上面那行不会执行，这里补一次
-        consumeFatalFailure()
-    }
-
-    /** 进入重置：禁止服务侧写进度。 */
-    fun beginReset() {
-        isResetting = true
-        service?.clearProgressForReset()
-    }
-
-    /** 退出重置：无论成功与否都要恢复落盘。 */
-    fun endReset() {
-        service?.clearProgressForReset()
-        isResetting = false
     }
 }
 
@@ -568,7 +442,7 @@ internal class ProgressCache {
      * 缓存一条进度。
      *
      * [durationMs] 是播放器解析出的时长，[markerDurationMs] 是已播完时写入的完成标记
-     * 时长（按列表时长口径，见 [decideProgressWrite]），默认与 [durationMs] 相同。
+     * 时长（按列表时长口径，见 [PlaybackProgressPolicy]），默认与 [durationMs] 相同。
      */
     fun cache(
         uri: String?,
@@ -576,31 +450,35 @@ internal class ProgressCache {
         durationMs: Long,
         markerDurationMs: Long = durationMs,
     ) {
-        if (uri == null || uri in pendingDrops) return
-        when (val decision = decideProgressWrite(positionMs, durationMs, markerDurationMs)) {
-            is ProgressWriteDecision.Store -> cached[uri] = decision.positionMs
+        val key = uri?.let { mediaKey(it).value } ?: return
+        if (key in pendingDrops) return
+        when (val decision = PlaybackProgressPolicy.writeDecision(positionMs, durationMs, markerDurationMs)) {
+            is ProgressWriteDecision.Store -> cached[key] = decision.positionMs
             ProgressWriteDecision.Skip -> Unit
         }
     }
 
     fun clear(uri: String?) {
-        if (uri == null) return
-        cached.remove(uri)
+        val key = uri?.let { mediaKey(it).value } ?: return
+        cached.remove(key)
         // 先从快照移除，避免落盘回调把进度复活
-        lastPersisted = lastPersisted - uri
-        removalVersions[uri] = ++removalSeq
+        lastPersisted = lastPersisted - key
+        removalVersions[key] = ++removalSeq
     }
 
     fun drop(uris: Collection<String>, currentUri: String?) {
-        for (key in uris) {
+        val currentKey = currentUri?.let { mediaKey(it).value }
+        for (uri in uris) {
+            val key = mediaKey(uri).value
             cached.remove(key)
             lastPersisted = lastPersisted - key
-            if (key == currentUri) pendingDrops.add(key)
+            if (key == currentKey) pendingDrops.add(key)
         }
     }
 
     fun retainPending(present: Set<String>) {
-        pendingDrops.retainAll(present)
+        val keys = present.mapTo(HashSet()) { mediaKey(it).value }
+        pendingDrops.retainAll(keys)
     }
 
     fun hasPendingDrops(): Boolean = pendingDrops.isNotEmpty()

@@ -1,0 +1,512 @@
+package io.github.niu0506.player
+
+import android.content.res.ColorStateList
+import android.graphics.Typeface
+import android.os.Build
+import android.view.Gravity
+import android.view.View
+import android.view.ViewGroup
+import android.view.WindowManager
+import android.widget.FrameLayout
+import android.widget.ImageView
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.TextView
+import androidx.annotation.DrawableRes
+import androidx.appcompat.app.AlertDialog
+import androidx.appcompat.app.AppCompatActivity
+import androidx.core.content.ContextCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
+import com.google.android.material.bottomsheet.BottomSheetBehavior
+import com.google.android.material.bottomsheet.BottomSheetDialog
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import java.util.Locale
+import kotlin.math.roundToInt
+
+internal data class SheetOption(
+    val title: String,
+    val subtitle: String? = null,
+    @param:DrawableRes val iconRes: Int? = null,
+    val selected: Boolean = false,
+    val destructive: Boolean = false,
+    val enabled: Boolean = true,
+    val onSelected: (() -> Unit)? = null,
+)
+
+private fun dp(context: android.content.Context, value: Float): Int =
+    (value * context.resources.displayMetrics.density).roundToInt()
+
+/** 墨光底部抽屉构建器：统一把手、圆角、标题、选项行、空态与全屏沉浸处理。 */
+internal class SheetBuilder(private val activity: AppCompatActivity) {
+    val dialog = BottomSheetDialog(activity)
+    val content = LinearLayout(activity).apply {
+        orientation = LinearLayout.VERTICAL
+        layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+        setBackgroundResource(R.drawable.bg_bottom_sheet)
+        setPadding(0, 0, 0, dp(activity, 24f))
+    }
+
+    fun addHandle() {
+        val handle = View(activity)
+        handle.setBackgroundResource(R.drawable.bg_sheet_handle)
+        val lp = LinearLayout.LayoutParams(dp(activity, 32f), dp(activity, 4f)).apply {
+            gravity = Gravity.CENTER_HORIZONTAL
+            topMargin = dp(activity, 11f)
+        }
+        content.addView(handle, lp)
+    }
+
+    fun addTitle(title: String, helper: CharSequence? = null) {
+        val titleView = TextView(activity).apply {
+            text = title
+            textSize = 20f
+            typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+            setTextColor(ContextCompat.getColor(activity, R.color.text_primary))
+            includeFontPadding = false
+        }
+        val lp = LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT,
+        ).apply {
+            leftMargin = dp(activity, 20f)
+            rightMargin = dp(activity, 20f)
+            topMargin = dp(activity, 15f)
+        }
+        content.addView(titleView, lp)
+        if (!helper.isNullOrBlank()) {
+            val helperView = TextView(activity).apply {
+                text = helper
+                textSize = 13f
+                setTextColor(ContextCompat.getColor(activity, R.color.text_secondary))
+                setLineSpacing(0f, 1.15f)
+            }
+            val hlp = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+            ).apply {
+                leftMargin = dp(activity, 20f)
+                rightMargin = dp(activity, 20f)
+                topMargin = dp(activity, 6f)
+                bottomMargin = dp(activity, 8f)
+            }
+            content.addView(helperView, hlp)
+        }
+    }
+
+    fun addNote(text: CharSequence) {
+        val view = TextView(activity).apply {
+            this.text = text
+            textSize = 13f
+            setTextColor(ContextCompat.getColor(activity, R.color.text_secondary))
+            setPadding(dp(activity, 20f), dp(activity, 4f), dp(activity, 20f), dp(activity, 8f))
+            setLineSpacing(0f, 1.15f)
+        }
+        content.addView(view, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT,
+        ))
+    }
+
+    fun addEmptyState(message: String, @DrawableRes iconRes: Int = R.drawable.ic_empty_media) {
+        val box = LinearLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+            setPadding(dp(activity, 24f), dp(activity, 18f), dp(activity, 24f), dp(activity, 24f))
+        }
+        val icon = ImageView(activity).apply {
+            setImageResource(iconRes)
+            layoutParams = LinearLayout.LayoutParams(dp(activity, 76f), dp(activity, 76f))
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+        }
+        box.addView(icon)
+        val tv = TextView(activity).apply {
+            text = message
+            textSize = 14f
+            gravity = Gravity.CENTER
+            setTextColor(ContextCompat.getColor(activity, R.color.text_secondary))
+            setLineSpacing(0f, 1.15f)
+        }
+        box.addView(tv, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.WRAP_CONTENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT,
+        ).apply { topMargin = dp(activity, 14f) })
+        content.addView(box, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT,
+        ))
+    }
+
+    fun addCustom(view: View, topMarginDp: Float = 0f) {
+        val lp = LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT,
+        ).apply { topMargin = dp(activity, topMarginDp) }
+        content.addView(view, lp)
+    }
+
+    /** 添加选项行；点击先收起抽屉，再执行回调（多选等需要自定义）。 */
+    fun addOption(option: SheetOption, autoDismiss: Boolean = true) {
+        val row = LinearLayout(activity).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            minimumHeight = dp(activity, 56f)
+            setPadding(dp(activity, 20f), dp(activity, 9f), dp(activity, 16f), dp(activity, 9f))
+            isClickable = option.enabled
+            isFocusable = option.enabled
+            setBackgroundResource(
+                if (option.selected) R.drawable.bg_sheet_option_selected else R.drawable.bg_sheet_option_ripple
+            )
+            if (!option.enabled) alpha = 0.38f
+        }
+        val contentColor = ContextCompat.getColor(
+            activity,
+            if (option.destructive) R.color.error else R.color.text_primary,
+        )
+        val secondaryColor = ContextCompat.getColor(
+            activity,
+            if (option.destructive) R.color.error else R.color.text_secondary,
+        )
+        if (option.iconRes != null) {
+            val icon = ImageView(activity).apply {
+                setImageResource(option.iconRes)
+                imageTintList = ColorStateList.valueOf(secondaryColor)
+                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+            }
+            val iconLp = LinearLayout.LayoutParams(dp(activity, 24f), dp(activity, 24f)).apply {
+                rightMargin = dp(activity, 14f)
+            }
+            row.addView(icon, iconLp)
+        }
+        val textBox = LinearLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        }
+        val title = TextView(activity).apply {
+            text = option.title
+            textSize = 16f
+            typeface = if (option.selected) Typeface.create("sans-serif-medium", Typeface.NORMAL) else Typeface.create("sans-serif", Typeface.NORMAL)
+            setTextColor(contentColor)
+            includeFontPadding = false
+        }
+        textBox.addView(title)
+        if (!option.subtitle.isNullOrBlank()) {
+            val sub = TextView(activity).apply {
+                text = option.subtitle
+                textSize = 13f
+                setTextColor(secondaryColor)
+                setLineSpacing(0f, 1.15f)
+            }
+            textBox.addView(sub, LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+            ).apply { topMargin = dp(activity, 3f) })
+        }
+        row.addView(textBox)
+        if (option.selected) {
+            val check = ImageView(activity).apply {
+                setImageResource(R.drawable.ic_check)
+                imageTintList = ColorStateList.valueOf(ContextCompat.getColor(activity, R.color.primary))
+                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+            }
+            row.addView(check, LinearLayout.LayoutParams(dp(activity, 20f), dp(activity, 20f)).apply {
+                leftMargin = dp(activity, 10f)
+            })
+        }
+        if (option.enabled) {
+            row.setOnClickListener {
+                if (autoDismiss) dismiss()
+                option.onSelected?.invoke()
+            }
+        }
+        val lp = LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT,
+        ).apply {
+            leftMargin = dp(activity, 11f)
+            rightMargin = dp(activity, 11f)
+            bottomMargin = dp(activity, 2f)
+            topMargin = dp(activity, 2f)
+        }
+        content.addView(row, lp)
+    }
+
+    fun dismiss() {
+        runCatching { dialog.dismiss() }
+    }
+
+    fun show(immersive: Boolean = false): BottomSheetDialog {
+        val scroll = ScrollView(activity).apply {
+            isFillViewport = false
+            overScrollMode = View.OVER_SCROLL_NEVER
+            addView(content, FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.WRAP_CONTENT,
+            ))
+        }
+        dialog.setContentView(scroll)
+        runCatching {
+            dialog.behavior.skipCollapsed = true
+            dialog.behavior.state = BottomSheetBehavior.STATE_EXPANDED
+        }
+        dialog.window?.let { window ->
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                window.attributes = window.attributes.apply {
+                    layoutInDisplayCutoutMode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                        WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+                    } else {
+                        WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+                    }
+                }
+            }
+        }
+        dialog.show()
+        runCatching {
+            dialog.behavior.skipCollapsed = true
+            dialog.behavior.state = BottomSheetBehavior.STATE_EXPANDED
+        }
+        if (immersive) {
+            dialog.window?.let { window ->
+                WindowInsetsControllerCompat(window, window.decorView).apply {
+                    hide(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
+                    systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                }
+            }
+        }
+        return dialog
+    }
+}
+
+internal fun AppCompatActivity.showSpeedSheet(
+    levels: FloatArray,
+    selectedSpeed: Float,
+    immersive: Boolean,
+    onSelected: (Float) -> Unit,
+) {
+    val builder = SheetBuilder(this)
+    builder.addHandle()
+    builder.addTitle(getString(R.string.speed_dialog_title))
+    val grid = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        setPadding(dp(this@showSpeedSheet, 12f), dp(this@showSpeedSheet, 12f), dp(this@showSpeedSheet, 12f), 0)
+    }
+    val chunks = levels.toList().chunked(4)
+    chunks.forEach { rowItems ->
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+        }
+        rowItems.forEach { speed ->
+            val label = if (speed % 1f == 0f) "${speed.toInt()}x" else "${speed}x"
+            val selected = kotlin.math.abs(speed - selectedSpeed) < 0.001f
+            val chip = TextView(this).apply {
+                text = label
+                textSize = 15f
+                gravity = Gravity.CENTER
+                typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+                includeFontPadding = false
+                setTextColor(
+                    ContextCompat.getColor(
+                        this@showSpeedSheet,
+                        if (selected) R.color.on_primary_container else R.color.text_primary,
+                    )
+                )
+                setBackgroundResource(if (selected) R.drawable.bg_chip_selected else R.drawable.bg_chip_unselected)
+                isClickable = true
+                isFocusable = true
+                contentDescription = getString(R.string.speed_dialog_title) + " " + label
+                setOnClickListener {
+                    builder.dismiss()
+                    onSelected(speed)
+                }
+            }
+            val lp = LinearLayout.LayoutParams(0, dp(this, 48f), 1f).apply {
+                leftMargin = dp(this@showSpeedSheet, 4f)
+                rightMargin = dp(this@showSpeedSheet, 4f)
+                topMargin = dp(this@showSpeedSheet, 4f)
+                bottomMargin = dp(this@showSpeedSheet, 4f)
+            }
+            row.addView(chip, lp)
+        }
+        repeat(4 - rowItems.size) {
+            row.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f).apply {
+                leftMargin = dp(this@showSpeedSheet, 4f)
+                rightMargin = dp(this@showSpeedSheet, 4f)
+            })
+        }
+        grid.addView(row)
+    }
+    builder.addCustom(grid)
+    builder.addNote(getString(R.string.speed_sheet_note))
+    builder.show(immersive)
+}
+
+internal fun AppCompatActivity.showSingleChoiceSheet(
+    title: String,
+    options: List<String>,
+    selectedIndex: Int,
+    immersive: Boolean,
+    emptyHint: CharSequence? = null,
+    onSelected: (Int) -> Unit,
+) {
+    val builder = SheetBuilder(this)
+    builder.addHandle()
+    builder.addTitle(title)
+    if (options.isEmpty()) {
+        if (!emptyHint.isNullOrBlank()) builder.addEmptyState(emptyHint.toString())
+    } else {
+        options.forEachIndexed { index, label ->
+            builder.addOption(SheetOption(
+                title = label,
+                selected = index == selectedIndex,
+                onSelected = { onSelected(index) },
+            ))
+        }
+    }
+    builder.show(immersive)
+}
+
+internal fun AppCompatActivity.showSortSheet(
+    current: PlaylistOrderMode,
+    immersive: Boolean,
+    onSelected: (PlaylistOrderMode) -> Unit,
+) {
+    val builder = SheetBuilder(this)
+    builder.addHandle()
+    builder.addTitle(getString(R.string.sort_sheet_title))
+    val modes = if (current == PlaylistOrderMode.MANUAL) {
+        listOf(PlaylistOrderMode.DEFAULT, PlaylistOrderMode.NAME, PlaylistOrderMode.DURATION, PlaylistOrderMode.MANUAL)
+    } else {
+        listOf(PlaylistOrderMode.DEFAULT, PlaylistOrderMode.NAME, PlaylistOrderMode.DURATION)
+    }
+    modes.forEach { mode ->
+        val titleRes = when (mode) {
+            PlaylistOrderMode.DEFAULT -> R.string.sort_default
+            PlaylistOrderMode.NAME -> R.string.sort_name
+            PlaylistOrderMode.DURATION -> R.string.sort_duration
+            PlaylistOrderMode.MANUAL -> R.string.sort_manual
+        }
+        val descRes = when (mode) {
+            PlaylistOrderMode.DEFAULT -> R.string.sort_default_desc
+            PlaylistOrderMode.NAME -> R.string.sort_name_desc
+            PlaylistOrderMode.DURATION -> R.string.sort_duration_desc
+            PlaylistOrderMode.MANUAL -> R.string.sort_manual_desc
+        }
+        builder.addOption(SheetOption(
+            title = getString(titleRes),
+            subtitle = getString(descRes),
+            selected = mode == current,
+            onSelected = { onSelected(mode) },
+        ))
+    }
+    builder.show(immersive)
+}
+
+internal fun AppCompatActivity.showThemeSheet(
+    current: ThemeController.Mode,
+    immersive: Boolean,
+    onSelected: (ThemeController.Mode) -> Unit,
+) {
+    val builder = SheetBuilder(this)
+    builder.addHandle()
+    builder.addTitle(getString(R.string.settings_theme_sheet_title))
+    ThemeController.Mode.entries.forEach { mode ->
+        builder.addOption(SheetOption(
+            title = getString(mode.labelRes),
+            selected = mode == current,
+            onSelected = { onSelected(mode) },
+        ))
+    }
+    builder.show(immersive)
+}
+
+internal fun AppCompatActivity.showItemActionsSheet(
+    item: MediaItemData,
+    kind: MediaKind,
+    progressMs: Long,
+    isMediaStore: Boolean,
+    immersive: Boolean,
+    onPlay: () -> Unit,
+    onMultiSelect: () -> Unit,
+    onDelete: () -> Unit,
+) {
+    val builder = SheetBuilder(this)
+    builder.addHandle()
+    val header = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        setPadding(dp(this@showItemActionsSheet, 20f), dp(this@showItemActionsSheet, 15f), dp(this@showItemActionsSheet, 20f), dp(this@showItemActionsSheet, 10f))
+    }
+    val title = TextView(this).apply {
+        text = item.name
+        textSize = 18f
+        typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+        setTextColor(ContextCompat.getColor(this@showItemActionsSheet, R.color.text_primary))
+        maxLines = 2
+        ellipsize = android.text.TextUtils.TruncateAt.END
+        setLineSpacing(0f, 1.12f)
+    }
+    header.addView(title)
+    val metaText = buildString {
+        append(getString(if (kind == MediaKind.VIDEO) R.string.meta_video else R.string.meta_audio))
+        if (item.duration > 0) append(" · ").append(formatTime(item.duration))
+        if (!isMediaStore) append(" · ").append(getString(R.string.media_external_source))
+    }
+    val meta = TextView(this).apply {
+        text = metaText
+        textSize = 12f
+        typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+        setTextColor(ContextCompat.getColor(this@showItemActionsSheet, R.color.text_secondary))
+        setPadding(0, dp(this@showItemActionsSheet, 5f), 0, 0)
+    }
+    header.addView(meta)
+    builder.addCustom(header)
+
+    val canResume = progressMs > 0 && item.duration > 0 && !PlaybackProgressPolicy.isFinished(progressMs, item.duration)
+    val playLabel = if (canResume) getString(R.string.item_continue_play, formatTime(progressMs)) else getString(R.string.item_play)
+    builder.addOption(SheetOption(
+        title = playLabel,
+        iconRes = R.drawable.ic_play,
+        onSelected = onPlay,
+    ))
+    builder.addOption(SheetOption(
+        title = getString(R.string.item_multi_select),
+        iconRes = R.drawable.ic_library,
+        onSelected = onMultiSelect,
+    ))
+    builder.addOption(SheetOption(
+        title = getString(if (isMediaStore) R.string.item_delete_file else R.string.item_remove_external),
+        iconRes = R.drawable.ic_trash,
+        destructive = true,
+        onSelected = onDelete,
+    ))
+    builder.addOption(SheetOption(
+        title = getString(R.string.cancel),
+        onSelected = null,
+    ))
+    builder.show(immersive)
+}
+
+internal fun AppCompatActivity.showConfirmDialog(
+    title: CharSequence,
+    message: CharSequence,
+    positive: CharSequence,
+    negative: CharSequence = getString(R.string.cancel),
+    destructive: Boolean = false,
+    onConfirm: (() -> Unit)? = null,
+): AlertDialog {
+    val dialog = MaterialAlertDialogBuilder(this)
+        .setTitle(title)
+        .setMessage(message)
+        .setPositiveButton(positive) { _, _ -> onConfirm?.invoke() }
+        .setNegativeButton(negative, null)
+        .create()
+    dialog.setOnShowListener {
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE)?.setTextColor(
+            ContextCompat.getColor(this, if (destructive) R.color.error else R.color.primary)
+        )
+        dialog.getButton(AlertDialog.BUTTON_NEGATIVE)?.setTextColor(
+            ContextCompat.getColor(this, R.color.text_secondary)
+        )
+    }
+    dialog.show()
+    return dialog
+}

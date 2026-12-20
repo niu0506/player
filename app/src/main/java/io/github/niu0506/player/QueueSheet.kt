@@ -1,0 +1,380 @@
+package io.github.niu0506.player
+
+import android.annotation.SuppressLint
+import android.content.res.ColorStateList
+import android.graphics.Typeface
+import android.os.Build
+import android.view.Gravity
+import android.view.LayoutInflater
+import android.view.MotionEvent
+import android.view.View
+import android.view.ViewGroup
+import android.view.WindowManager
+import android.widget.FrameLayout
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.TextView
+import androidx.appcompat.app.AppCompatActivity
+import androidx.core.content.ContextCompat
+import androidx.core.view.ViewCompat
+import androidx.core.view.AccessibilityDelegateCompat
+import androidx.core.view.accessibility.AccessibilityNodeInfoCompat
+import androidx.recyclerview.widget.ItemTouchHelper
+import androidx.recyclerview.widget.LinearLayoutManager
+import androidx.recyclerview.widget.RecyclerView
+import com.google.android.material.bottomsheet.BottomSheetBehavior
+import com.google.android.material.bottomsheet.BottomSheetDialog
+import io.github.niu0506.player.databinding.ItemQueueBinding
+import java.util.Locale
+import kotlin.math.roundToInt
+
+/**
+ * 播放队列底部抽屉：完整权威顺序、当前项高亮、拖拽把手与无障碍上移/下移动作。
+ * 拖拽过程中只改本地副本，松手时一次性提交 (fromIndex, toIndex)；随机播放开启时禁用拖拽。
+ */
+internal fun AppCompatActivity.showQueueSheet(
+    items: List<MediaItemData>,
+    currentUri: String?,
+    shuffleEnabled: Boolean,
+    immersive: Boolean,
+    onPlayItem: (MediaItemData) -> Unit,
+    onMoveCommitted: (fromIndex: Int, toIndex: Int) -> Unit,
+    onGoLibrary: () -> Unit,
+): BottomSheetDialog {
+    val dialog = BottomSheetDialog(this)
+    val density = resources.displayMetrics.density
+    fun dp(v: Float): Int = (v * density).roundToInt()
+    val root = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        setBackgroundResource(R.drawable.bg_bottom_sheet)
+        setPadding(0, 0, 0, dp(20f))
+    }
+    val handle = View(this).apply { setBackgroundResource(R.drawable.bg_sheet_handle) }
+    root.addView(handle, LinearLayout.LayoutParams(dp(32f), dp(4f)).apply {
+        gravity = Gravity.CENTER_HORIZONTAL
+        topMargin = dp(11f)
+    })
+    val header = LinearLayout(this).apply {
+        orientation = LinearLayout.HORIZONTAL
+        gravity = Gravity.CENTER_VERTICAL
+        setPadding(dp(20f), dp(15f), dp(20f), dp(4f))
+    }
+    val title = TextView(this).apply {
+        text = getString(R.string.queue_title)
+        textSize = 20f
+        typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+        setTextColor(ContextCompat.getColor(this@showQueueSheet, R.color.text_primary))
+        includeFontPadding = false
+    }
+    header.addView(title, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+    val count = TextView(this).apply {
+        text = getString(R.string.queue_count, items.size)
+        textSize = 12f
+        typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+        fontFeatureSettings = "tnum"
+        setTextColor(ContextCompat.getColor(this@showQueueSheet, R.color.text_secondary))
+    }
+    header.addView(count)
+    root.addView(header, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+    val helper = TextView(this).apply {
+        text = getString(if (shuffleEnabled) R.string.queue_shuffle_helper else R.string.queue_helper)
+        textSize = 13f
+        setTextColor(ContextCompat.getColor(this@showQueueSheet, R.color.text_secondary))
+        setPadding(dp(20f), 0, dp(20f), dp(9f))
+        setLineSpacing(0f, 1.15f)
+    }
+    root.addView(helper, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+
+    fun configureWindow() {
+        dialog.window?.let { window ->
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                window.attributes = window.attributes.apply {
+                    layoutInDisplayCutoutMode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                        WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+                    } else {
+                        WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+                    }
+                }
+            }
+        }
+    }
+
+    if (items.isEmpty()) {
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+            setPadding(dp(24f), dp(18f), dp(24f), dp(26f))
+        }
+        val icon = android.widget.ImageView(this).apply {
+            setImageResource(R.drawable.ic_empty_media)
+            layoutParams = LinearLayout.LayoutParams(dp(82f), dp(82f))
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+        }
+        box.addView(icon)
+        box.addView(TextView(this).apply {
+            text = getString(R.string.queue_empty_title)
+            textSize = 18f
+            gravity = Gravity.CENTER
+            typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+            setTextColor(ContextCompat.getColor(this@showQueueSheet, R.color.text_primary))
+        }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(16f) })
+        box.addView(TextView(this).apply {
+            text = getString(R.string.queue_empty_body)
+            textSize = 14f
+            gravity = Gravity.CENTER
+            setTextColor(ContextCompat.getColor(this@showQueueSheet, R.color.text_secondary))
+        }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(8f) })
+        val action = TextView(this).apply {
+            text = getString(R.string.queue_empty_action)
+            textSize = 14f
+            gravity = Gravity.CENTER
+            typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+            setTextColor(ContextCompat.getColor(this@showQueueSheet, R.color.on_primary_container))
+            setBackgroundResource(R.drawable.bg_tonal_pill)
+            minHeight = dp(48f)
+            minWidth = dp(48f)
+            setPadding(dp(24f), dp(12f), dp(24f), dp(12f))
+            isClickable = true
+            isFocusable = true
+            setOnClickListener {
+                dialog.dismiss()
+                onGoLibrary()
+            }
+        }
+        box.addView(action, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(22f) })
+        root.addView(box)
+    } else {
+        val adapter = QueueAdapter(
+            items = items.toMutableList(),
+            currentUri = currentUri,
+            shuffleEnabled = shuffleEnabled,
+            onPlayItem = { item ->
+                dialog.dismiss()
+                onPlayItem(item)
+            },
+        )
+        val recycler = RecyclerView(this).apply {
+            layoutManager = LinearLayoutManager(this@showQueueSheet)
+            this.adapter = adapter
+            itemAnimator = null
+            overScrollMode = View.OVER_SCROLL_NEVER
+            clipToPadding = false
+            setPadding(0, dp(2f), 0, dp(8f))
+        }
+        val maxListHeight = (resources.displayMetrics.heightPixels * 0.72f).roundToInt()
+        val desiredHeight = (items.size * dp(56f) + dp(12f)).coerceAtMost(maxListHeight)
+        root.addView(recycler, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, desiredHeight))
+
+        val touchCallback = object : ItemTouchHelper.SimpleCallback(ItemTouchHelper.UP or ItemTouchHelper.DOWN, 0) {
+            private var dragKey: String? = null
+            private var dragFrom: Int = RecyclerView.NO_POSITION
+
+            override fun isLongPressDragEnabled(): Boolean = false
+            override fun isItemViewSwipeEnabled(): Boolean = false
+            override fun onMove(
+                recyclerView: RecyclerView,
+                viewHolder: RecyclerView.ViewHolder,
+                target: RecyclerView.ViewHolder,
+            ): Boolean {
+                if (shuffleEnabled) return false
+                val from = viewHolder.bindingAdapterPosition
+                val to = target.bindingAdapterPosition
+                if (from == RecyclerView.NO_POSITION || to == RecyclerView.NO_POSITION) return false
+                adapter.moveLocal(from, to, refreshRange = false)
+                return true
+            }
+
+            override fun onSwiped(viewHolder: RecyclerView.ViewHolder, direction: Int) = Unit
+
+            override fun onSelectedChanged(viewHolder: RecyclerView.ViewHolder?, actionState: Int) {
+                super.onSelectedChanged(viewHolder, actionState)
+                if (actionState == ItemTouchHelper.ACTION_STATE_DRAG && viewHolder is QueueAdapter.VH) {
+                    val pos = viewHolder.bindingAdapterPosition
+                    if (pos != RecyclerView.NO_POSITION) {
+                        dragFrom = pos
+                        dragKey = adapter.keyAt(pos)
+                        viewHolder.itemView.elevation = dp(6f).toFloat()
+                        viewHolder.itemView.scaleX = 1.02f
+                        viewHolder.itemView.scaleY = 1.02f
+                        viewHolder.itemView.setBackgroundResource(R.drawable.bg_queue_lifted)
+                        viewHolder.binding.qDrag.imageTintList = ColorStateList.valueOf(
+                            ContextCompat.getColor(this@showQueueSheet, R.color.primary)
+                        )
+                        viewHolder.itemView.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
+                    }
+                } else if (actionState == ItemTouchHelper.ACTION_STATE_IDLE) {
+                    val key = dragKey
+                    val from = dragFrom
+                    dragKey = null
+                    dragFrom = RecyclerView.NO_POSITION
+                    if (key != null && from != RecyclerView.NO_POSITION) {
+                        val to = adapter.indexOfKey(key)
+                        if (to != RecyclerView.NO_POSITION && to != from) {
+                            onMoveCommitted(from, to)
+                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                                recycler.performHapticFeedback(android.view.HapticFeedbackConstants.CONFIRM)
+                            }
+                        }
+                        recycler.post { adapter.notifyItemRangeChanged(0, adapter.itemCount) }
+                    }
+                }
+            }
+
+            override fun clearView(recyclerView: RecyclerView, viewHolder: RecyclerView.ViewHolder) {
+                super.clearView(recyclerView, viewHolder)
+                viewHolder.itemView.elevation = 0f
+                viewHolder.itemView.scaleX = 1f
+                viewHolder.itemView.scaleY = 1f
+                val pos = viewHolder.bindingAdapterPosition
+                if (pos != RecyclerView.NO_POSITION) adapter.notifyItemChanged(pos)
+            }
+        }
+        val touchHelper = ItemTouchHelper(touchCallback)
+        touchHelper.attachToRecyclerView(recycler)
+        adapter.startDrag = { holder -> if (!shuffleEnabled) touchHelper.startDrag(holder) }
+        adapter.onAccessibilityMove = { from, to ->
+            if (!shuffleEnabled && to in items.indices) {
+                adapter.moveLocal(from, to)
+                onMoveCommitted(from, to)
+                recycler.announceForAccessibility(getString(R.string.queue_moved_announcement, to + 1, items.size))
+            }
+        }
+    }
+
+    dialog.setContentView(root)
+    configureWindow()
+    dialog.window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING)
+    dialog.show()
+    runCatching {
+        dialog.behavior.skipCollapsed = true
+        dialog.behavior.state = BottomSheetBehavior.STATE_EXPANDED
+    }
+    if (immersive) {
+        dialog.window?.let { window ->
+            ViewCompat.getWindowInsetsController(window.decorView)?.apply {
+                hide(androidx.core.view.WindowInsetsCompat.Type.systemBars() or androidx.core.view.WindowInsetsCompat.Type.displayCutout())
+                systemBarsBehavior = androidx.core.view.WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            }
+        }
+    }
+    return dialog
+}
+
+private class QueueAdapter(
+    private val items: MutableList<MediaItemData>,
+    private val currentUri: String?,
+    private val shuffleEnabled: Boolean,
+    private val onPlayItem: (MediaItemData) -> Unit,
+) : RecyclerView.Adapter<QueueAdapter.VH>() {
+
+    var startDrag: ((RecyclerView.ViewHolder) -> Unit)? = null
+    var onAccessibilityMove: ((from: Int, to: Int) -> Unit)? = null
+
+    private val currentKey = currentUri?.let { mediaKey(it).value }
+
+    fun keyAt(position: Int): String? = items.getOrNull(position)?.let { mediaKey(it.uri).value }
+
+    fun indexOfKey(key: String): Int = items.indexOfFirst { mediaKey(it.uri).value == key }
+
+    /** 仅移动本地副本并发出精确的 notifyItemMoved；提交由拖拽结束时统一完成。 */
+    fun moveLocal(from: Int, to: Int, refreshRange: Boolean = true) {
+        if (from !in items.indices || to !in items.indices) return
+        val moved = items.removeAt(from)
+        items.add(to, moved)
+        notifyItemMoved(from, to)
+        if (refreshRange) notifyItemRangeChanged(0, items.size)
+    }
+
+    override fun getItemCount(): Int = items.size
+
+    override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): VH =
+        VH(ItemQueueBinding.inflate(LayoutInflater.from(parent.context), parent, false))
+
+    override fun onBindViewHolder(holder: VH, position: Int) {
+        holder.bind(items[position], position)
+    }
+
+    inner class VH(val binding: ItemQueueBinding) : RecyclerView.ViewHolder(binding.root) {
+        private fun currentPosition(): Int = bindingAdapterPosition
+        private val a11yDelegate = object : AccessibilityDelegateCompat() {
+            override fun onInitializeAccessibilityNodeInfo(host: View, info: AccessibilityNodeInfoCompat) {
+                super.onInitializeAccessibilityNodeInfo(host, info)
+                val pos = currentPosition()
+                if (pos == RecyclerView.NO_POSITION) return
+                info.addAction(AccessibilityNodeInfoCompat.AccessibilityActionCompat(
+                    R.id.a11y_queue_up, binding.root.context.getString(R.string.queue_move_up)
+                ))
+                info.addAction(AccessibilityNodeInfoCompat.AccessibilityActionCompat(
+                    R.id.a11y_queue_down, binding.root.context.getString(R.string.queue_move_down)
+                ))
+            }
+
+            override fun performAccessibilityAction(host: View, action: Int, args: android.os.Bundle?): Boolean {
+                val pos = currentPosition()
+                if (pos == RecyclerView.NO_POSITION) return super.performAccessibilityAction(host, action, args)
+                return when (action) {
+                    R.id.a11y_queue_up -> {
+                        if (pos > 0) onAccessibilityMove?.invoke(pos, pos - 1); true
+                    }
+                    R.id.a11y_queue_down -> {
+                        if (pos < items.size - 1) onAccessibilityMove?.invoke(pos, pos + 1); true
+                    }
+                    else -> super.performAccessibilityAction(host, action, args)
+                }
+            }
+        }
+
+        init {
+            ViewCompat.setAccessibilityDelegate(binding.qRoot, a11yDelegate)
+            binding.qRoot.setOnClickListener {
+                val pos = currentPosition()
+                val item = items.getOrNull(pos) ?: return@setOnClickListener
+                onPlayItem(item)
+            }
+            binding.qDragTouch.setOnTouchListener { _, event ->
+                if (event.actionMasked == MotionEvent.ACTION_DOWN && !shuffleEnabled) {
+                    startDrag?.invoke(this)
+                    true
+                } else {
+                    !shuffleEnabled
+                }
+            }
+        }
+
+        @SuppressLint("ClickableViewAccessibility")
+        fun bind(item: MediaItemData, position: Int) {
+            val context = binding.root.context
+            val key = mediaKey(item.uri).value
+            val isCurrent = key == currentKey
+            binding.qRoot.setBackgroundResource(
+                if (isCurrent) R.drawable.bg_queue_current else R.drawable.bg_sheet_option_ripple
+            )
+            val contentColor = ContextCompat.getColor(
+                context,
+                if (isCurrent) R.color.on_playback_container else R.color.text_primary,
+            )
+            val secondaryColor = ContextCompat.getColor(
+                context,
+                if (isCurrent) R.color.on_playback_container else R.color.text_tertiary,
+            )
+            binding.qTitle.text = item.name
+            binding.qTitle.setTextColor(contentColor)
+            binding.qTitle.setTypeface(Typeface.create("sans-serif", if (isCurrent) Typeface.BOLD else Typeface.NORMAL))
+            binding.qDuration.text = if (item.duration > 0) formatTime(item.duration) else ""
+            binding.qDuration.setTextColor(secondaryColor)
+            binding.qIndex.text = String.format(Locale.US, "%02d", position + 1)
+            binding.qIndex.setTextColor(secondaryColor)
+            binding.qIndex.visibility = if (isCurrent) View.GONE else View.VISIBLE
+            binding.qBars.visibility = if (isCurrent) View.VISIBLE else View.GONE
+            val handleColor = if (shuffleEnabled) R.color.text_disabled else R.color.outline_strong
+            binding.qDrag.imageTintList = ColorStateList.valueOf(
+                ContextCompat.getColor(context, if (isCurrent && !shuffleEnabled) R.color.on_playback_container else handleColor)
+            )
+            binding.qDragTouch.isEnabled = !shuffleEnabled
+            binding.qDragTouch.alpha = if (shuffleEnabled) 0.35f else 1f
+            binding.qDragTouch.contentDescription = context.getString(R.string.queue_drag_desc, item.name)
+            binding.qRoot.contentDescription = item.name
+            binding.qRoot.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES
+        }
+    }
+}

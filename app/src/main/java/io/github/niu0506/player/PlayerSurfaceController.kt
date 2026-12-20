@@ -1,0 +1,643 @@
+package io.github.niu0506.player
+
+import android.animation.Animator
+import android.animation.AnimatorListenerAdapter
+import android.animation.ValueAnimator
+import android.annotation.SuppressLint
+import android.app.Activity
+import android.app.PictureInPictureParams
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.content.pm.ActivityInfo
+import android.content.res.Configuration
+import android.graphics.Rect
+import android.media.AudioManager
+import android.os.BatteryManager
+import android.os.Build
+import android.os.Handler
+import android.os.Looper
+import android.text.format.DateFormat
+import android.util.Rational
+import android.view.Gravity
+import android.view.View
+import android.view.ViewGroup
+import android.view.WindowManager
+import android.view.animation.PathInterpolator
+import android.widget.FrameLayout
+import androidx.annotation.RequiresApi
+import androidx.appcompat.app.AppCompatActivity
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
+import androidx.core.view.doOnLayout
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.session.MediaController
+import androidx.media3.ui.AspectRatioFrameLayout
+import io.github.niu0506.player.databinding.ActivityMainBinding
+import java.util.Date
+import kotlin.math.roundToInt
+
+/**
+ * 单一播放画面宿主控制器。
+ *
+ * PlayerView 只在根布局中实例化一次；迷你瓦片、播放页舞台、全屏与 PiP 过渡只改变
+ * MaterialCardView 的位置/尺寸/圆角与缩放模式，不把 TextureView 在容器之间来回挂载，
+ * 因而解码与 SurfaceTexture 不重建。竖屏播放页的播放控件由页面直接绑定 MediaController，
+ * 全屏 chrome 由本控制器负责显隐、自动收起与信息刷新。
+ */
+@UnstableApi
+class PlayerSurfaceController(
+    private val activity: AppCompatActivity,
+    private val binding: ActivityMainBinding,
+    private val controllerProvider: () -> MediaController?,
+    private val onImmersiveChanged: () -> Unit,
+) {
+    enum class SurfaceMode { HIDDEN, MINI, EXPANDED, FULLSCREEN }
+
+    var mode: SurfaceMode = SurfaceMode.HIDDEN
+        private set
+    var isFullscreen: Boolean = false
+        private set
+    var isInPipMode: Boolean = false
+        private set
+    private var pipPreparing = false
+
+    val isImmersive: Boolean
+        get() = isFullscreen || isInPipMode || pipPreparing
+
+    private val density = activity.resources.displayMetrics.density
+    private val handler = Handler(Looper.getMainLooper())
+    private var animator: ValueAnimator? = null
+    private var targetRequestId = 0
+    private var chromeVisible = false
+    private var scrubbing = false
+    private var infoTickerRunning = false
+    private var applyingFullscreen = false
+
+    private val expandInterpolator = PathInterpolator(0.05f, 0.7f, 0.1f, 1f)
+    private val collapseInterpolator = PathInterpolator(0.3f, 0f, 0.8f, 0.15f)
+
+    private val autoHideRunnable = Runnable {
+        if (isFullscreen && !isInPipMode && !pipPreparing && !scrubbing) setChromeVisible(false)
+    }
+
+    private val infoTick = object : Runnable {
+        override fun run() {
+            refreshInfoBarContent()
+            if (isFullscreen && chromeVisible && !isInPipMode) {
+                handler.postDelayed(this, INFO_TICK_MS)
+            } else {
+                infoTickerRunning = false
+            }
+        }
+    }
+
+    init {
+        // PlayerView 的 exo_shutter 在未起播/暂停首帧前覆盖 TextureView，默认浅色；
+        // 统一设为媒体黑，避免迷你视频瓦片在浅色主题下出现白块。
+        val mediaBlack = androidx.core.content.ContextCompat.getColor(activity, R.color.media_black)
+        binding.playerCard.setCardBackgroundColor(mediaBlack)
+        binding.playerView.setBackgroundColor(mediaBlack)
+        binding.playerView.setShutterBackgroundColor(mediaBlack)
+        ViewCompat.setOnApplyWindowInsetsListener(binding.root) { view, insets ->
+            val bars = insets.getInsets(
+                WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()
+            )
+            val apply = !isImmersive
+            view.setPadding(
+                if (apply) bars.left else 0,
+                if (apply) bars.top else 0,
+                if (apply) bars.right else 0,
+                if (apply) bars.bottom else 0,
+            )
+            insets
+        }
+    }
+
+    private fun dp(value: Float): Int = (value * density).roundToInt()
+
+    fun animationRunning(): Boolean = animator?.isRunning == true
+
+    /**
+     * 自愈：极少数快速切换时，卡片可见但尚未完成一次有效测量（宽高为 0）。
+     * 若当前不在过渡中且外部非沉浸，下一帧重新对齐当前形态，避免出现空白视频瓦片。
+     */
+    fun ensureValidBounds() {
+        if (isImmersive || animationRunning() || mode == SurfaceMode.HIDDEN) return
+        val lp = binding.playerCard.layoutParams as FrameLayout.LayoutParams
+        if (binding.playerCard.visibility == View.VISIBLE &&
+            (binding.playerCard.width <= 0 || binding.playerCard.height <= 0 || lp.width <= 0 || lp.height <= 0)
+        ) {
+            binding.root.post { if (!isImmersive && mode != SurfaceMode.HIDDEN) alignToCurrentSurface() }
+        }
+    }
+
+    fun release() {
+        handler.removeCallbacksAndMessages(null)
+        cancelAnimator()
+        infoTickerRunning = false
+    }
+
+    private fun requestContentInsets() {
+        ViewCompat.requestApplyInsets(binding.root)
+    }
+
+    // ---------- 根坐标与动画 ----------
+
+    private fun rectOfSlot(slot: View): Rect {
+        val loc = IntArray(2)
+        val rootLoc = IntArray(2)
+        slot.getLocationInWindow(loc)
+        binding.root.getLocationInWindow(rootLoc)
+        val x = loc[0] - (rootLoc[0] + binding.root.paddingLeft)
+        val y = loc[1] - (rootLoc[1] + binding.root.paddingTop)
+        return Rect(x, y, x + slot.width, y + slot.height)
+    }
+
+    private fun miniRect(): Rect {
+        val slot = binding.miniPlayer.miniTileSlot
+        val rect = rectOfSlot(slot)
+        if (slot.width <= 0 || slot.height <= 0) {
+            return Rect(rect.left, rect.top, rect.left + dp(64f), rect.top + dp(40f))
+        }
+        return rect
+    }
+
+    private fun stageRect(): Rect {
+        val slot = binding.nowPlayingPage.npVideoStageSlot
+        val rect = rectOfSlot(slot)
+        if (slot.width <= 0 || slot.height <= 0) {
+            val margin = dp(16f)
+            val width = (binding.root.width - binding.root.paddingLeft - binding.root.paddingRight - margin * 2).coerceAtLeast(1)
+            val height = (width * 9f / 16f).roundToInt()
+            return Rect(margin, rect.top, margin + width, rect.top + height)
+        }
+        return rect
+    }
+
+    private fun fullRect(): Rect = Rect(0, 0, binding.root.width.coerceAtLeast(1), binding.root.height.coerceAtLeast(1))
+
+    private fun cancelAnimator() {
+        animator?.removeAllUpdateListeners()
+        animator?.removeAllListeners()
+        animator?.cancel()
+        animator = null
+    }
+
+    private fun applyCardRect(rect: Rect, radius: Float) {
+        val lp = binding.playerCard.layoutParams as FrameLayout.LayoutParams
+        lp.gravity = Gravity.TOP or Gravity.START
+        lp.width = rect.width().coerceAtLeast(1)
+        lp.height = rect.height().coerceAtLeast(1)
+        lp.leftMargin = rect.left
+        lp.topMargin = rect.top
+        lp.rightMargin = 0
+        lp.bottomMargin = 0
+        binding.playerCard.layoutParams = lp
+        binding.playerCard.radius = radius
+        binding.playerCard.translationX = 0f
+        binding.playerCard.translationY = 0f
+        binding.playerCard.scaleX = 1f
+        binding.playerCard.scaleY = 1f
+    }
+
+    private fun currentRect(): Rect {
+        val lp = binding.playerCard.layoutParams as FrameLayout.LayoutParams
+        val w = lp.width.coerceAtLeast(1)
+        val h = lp.height.coerceAtLeast(1)
+        return Rect(lp.leftMargin, lp.topMargin, lp.leftMargin + w, lp.topMargin + h)
+    }
+
+    private fun animateCardTo(
+        target: Rect,
+        endRadiusPx: Float,
+        durationMs: Long,
+        expanding: Boolean,
+        resizeMode: Int,
+        onEnd: (() -> Unit)? = null,
+    ) {
+        cancelAnimator()
+        binding.playerView.setResizeMode(resizeMode)
+        binding.playerCard.visibility = View.VISIBLE
+        if (durationMs <= 0L || binding.playerCard.width <= 0) {
+            applyCardRect(target, endRadiusPx)
+            onEnd?.invoke()
+            return
+        }
+        val start = currentRect()
+        val startRadius = binding.playerCard.radius
+        val anim = ValueAnimator.ofFloat(0f, 1f).apply {
+            duration = durationMs
+            interpolator = if (expanding) expandInterpolator else collapseInterpolator
+            addUpdateListener { valueAnimator ->
+                val f = valueAnimator.animatedValue as Float
+                val l = lerp(start.left, target.left, f)
+                val t = lerp(start.top, target.top, f)
+                val r = lerp(start.right, target.right, f)
+                val b = lerp(start.bottom, target.bottom, f)
+                applyCardRect(Rect(l, t, r, b), lerpF(startRadius, endRadiusPx, f))
+            }
+            addListener(object : AnimatorListenerAdapter() {
+                private var cancelled = false
+                override fun onAnimationCancel(animation: Animator) {
+                    cancelled = true
+                }
+
+                override fun onAnimationEnd(animation: Animator) {
+                    if (animator === animation) animator = null
+                    if (!cancelled) {
+                        applyCardRect(target, endRadiusPx)
+                        onEnd?.invoke()
+                    }
+                }
+            })
+        }
+        animator = anim
+        anim.start()
+    }
+
+    private fun lerp(a: Int, b: Int, f: Float): Int = (a + (b - a) * f).roundToInt()
+    private fun lerpF(a: Float, b: Float, f: Float): Float = a + (b - a) * f
+
+    // ---------- 普通形态 ----------
+
+    fun hideSurface() {
+        targetRequestId++
+        cancelAnimator()
+        mode = SurfaceMode.HIDDEN
+        binding.playerCard.visibility = View.GONE
+        setChromeVisible(false)
+    }
+
+    /** 折叠为迷你瓦片；从展开/全屏返回时播放 280ms 收起动画。 */
+    fun collapseToMini(animated: Boolean = true) {
+        targetRequestId++
+        val request = targetRequestId
+        val fromExpanded = mode == SurfaceMode.EXPANDED
+        mode = SurfaceMode.MINI
+        setChromeVisible(false)
+        binding.playerView.setResizeMode(AspectRatioFrameLayout.RESIZE_MODE_FIT)
+        binding.miniPlayer.miniTileSlot.doOnLayout { slot ->
+            if (request != targetRequestId || mode != SurfaceMode.MINI || isImmersive) return@doOnLayout
+            val target = miniRect()
+            val duration = if (animated && fromExpanded) 280L else 0L
+            binding.playerCard.visibility = View.VISIBLE
+            animateCardTo(
+                target = target,
+                endRadiusPx = 10f * density,
+                durationMs = duration,
+                expanding = false,
+                resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT,
+            )
+        }
+    }
+
+    /** 从迷你栏/导航展开到播放页舞台；320ms 连续变形。 */
+    fun expandToStage(animated: Boolean = true) {
+        targetRequestId++
+        val request = targetRequestId
+        val hadCard = binding.playerCard.visibility == View.VISIBLE
+        mode = SurfaceMode.EXPANDED
+        setChromeVisible(false)
+        binding.playerView.setResizeMode(AspectRatioFrameLayout.RESIZE_MODE_FIT)
+        binding.nowPlayingPage.npVideoStageSlot.doOnLayout { slot ->
+            if (request != targetRequestId || mode != SurfaceMode.EXPANDED || isImmersive) return@doOnLayout
+            val target = stageRect()
+            val duration = if (animated && hadCard) 320L else 0L
+            animateCardTo(
+                target = target,
+                endRadiusPx = 20f * density,
+                durationMs = duration,
+                expanding = true,
+                resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT,
+            )
+        }
+    }
+
+    /** 已处于播放页时（如切换条目/旋转后）把卡片对齐舞台，不播放长动画。 */
+    fun alignToCurrentSurface() {
+        val request = ++targetRequestId
+        if (isImmersive) {
+            applyImmersiveBounds()
+            return
+        }
+        when (mode) {
+            SurfaceMode.HIDDEN -> Unit
+            SurfaceMode.MINI -> binding.miniPlayer.root.doOnLayout { slot ->
+                if (request != targetRequestId || mode != SurfaceMode.MINI || isImmersive) return@doOnLayout
+                binding.playerCard.visibility = View.VISIBLE
+                cancelAnimator()
+                binding.playerView.setResizeMode(AspectRatioFrameLayout.RESIZE_MODE_FIT)
+                applyCardRect(miniRect(), 10f * density)
+                slot.requestLayout()
+            }
+            SurfaceMode.EXPANDED -> binding.nowPlayingPage.npVideoStageSlot.doOnLayout { slot ->
+                if (request != targetRequestId || mode != SurfaceMode.EXPANDED || isImmersive) return@doOnLayout
+                binding.playerCard.visibility = View.VISIBLE
+                cancelAnimator()
+                binding.playerView.setResizeMode(AspectRatioFrameLayout.RESIZE_MODE_FIT)
+                applyCardRect(stageRect(), 20f * density)
+                slot.requestLayout()
+            }
+            SurfaceMode.FULLSCREEN -> applyImmersiveBounds()
+        }
+    }
+
+    // ---------- 全屏 / PiP ----------
+
+    private fun applyImmersiveBounds() {
+        cancelAnimator()
+        binding.playerCard.visibility = View.VISIBLE
+        if (isInPipMode || pipPreparing) {
+            binding.playerView.setResizeMode(AspectRatioFrameLayout.RESIZE_MODE_ZOOM)
+            applyCardRect(fullRect(), 0f)
+        } else {
+            binding.playerView.setResizeMode(AspectRatioFrameLayout.RESIZE_MODE_FIT)
+            applyCardRect(fullRect(), 0f)
+        }
+    }
+
+    fun setFullscreen(enabled: Boolean) {
+        if (applyingFullscreen) return
+        applyingFullscreen = true
+        try {
+            isFullscreen = enabled
+            if (enabled) {
+                mode = SurfaceMode.FULLSCREEN
+                activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+                hideSystemBars()
+            } else {
+                activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+                showSystemBars()
+                mode = SurfaceMode.EXPANDED
+            }
+            requestContentInsets()
+            onImmersiveChanged()
+            val request = ++targetRequestId
+            binding.root.post {
+                if (request != targetRequestId) return@post
+                if (enabled && isFullscreen) {
+                    binding.playerCard.visibility = View.VISIBLE
+                    chromeVisible = true
+                    setChromeVisible(true)
+                    animateCardTo(fullRect(), 0f, 220L, true, AspectRatioFrameLayout.RESIZE_MODE_FIT) {
+                        if (isFullscreen && chromeVisible) scheduleAutoHide()
+                    }
+                    binding.root.post { if (isFullscreen) applyCardRect(fullRect(), 0f) }
+                } else if (!isFullscreen && !isInPipMode && !pipPreparing) {
+                    setChromeVisible(false)
+                    binding.nowPlayingPage.npVideoStageSlot.doOnLayout { slot ->
+                        if (request != targetRequestId || isFullscreen || isImmersive) return@doOnLayout
+                        binding.playerCard.visibility = View.VISIBLE
+                        binding.playerView.setResizeMode(AspectRatioFrameLayout.RESIZE_MODE_FIT)
+                        animateCardTo(stageRect(), 20f * density, 200L, false, AspectRatioFrameLayout.RESIZE_MODE_FIT)
+                        slot.requestLayout()
+                    }
+                }
+            }
+        } finally {
+            applyingFullscreen = false
+        }
+    }
+
+    private fun hideSystemBars() {
+        WindowInsetsControllerCompat(activity.window, binding.root).apply {
+            hide(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
+            systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        }
+    }
+
+    private fun showSystemBars() {
+        WindowInsetsControllerCompat(activity.window, binding.root)
+            .show(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
+    }
+
+    fun enterPipWhenPlayingVideo(): Boolean {
+        val ctrl = controllerProvider() ?: return false
+        return ctrl.isPlaying && ctrl.hasPlayableVideo() && enterPipMode(showError = false)
+    }
+
+    fun enterPipMode(showError: Boolean = true): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
+            if (showError) activity.snack(R.string.toast_pip_unsupported)
+            return false
+        }
+        val ctrl = controllerProvider()
+        if (ctrl == null || !ctrl.hasPlayableVideo()) return false
+        val wasFullscreen = isFullscreen
+        if (wasFullscreen) setFullscreen(false)
+        pipPreparing = true
+        cancelAnimator()
+        requestContentInsets()
+        setChromeVisible(false)
+        applyImmersiveBounds()
+        onImmersiveChanged()
+        try {
+            val ratio = pipAspectRatio(ctrl.videoSize)
+            if (activity.enterPictureInPictureMode(buildPipParams(ratio, autoEnter = false))) return true
+        } catch (_: Exception) {
+        }
+        pipPreparing = false
+        if (wasFullscreen) {
+            setFullscreen(true)
+        } else {
+            mode = SurfaceMode.EXPANDED
+            requestContentInsets()
+            onImmersiveChanged()
+            binding.root.post { alignToCurrentSurface() }
+        }
+        if (showError) activity.snack(R.string.toast_pip_failed)
+        return false
+    }
+
+    fun onPipModeChanged(inPip: Boolean) {
+        val wasInPip = isInPipMode
+        isInPipMode = inPip
+        if (inPip) {
+            pipPreparing = false
+            mode = SurfaceMode.FULLSCREEN
+            setChromeVisible(false)
+            applyImmersiveBounds()
+            onImmersiveChanged()
+        } else {
+            pipPreparing = false
+            if (!isFullscreen) {
+                showSystemBars()
+                mode = SurfaceMode.EXPANDED
+            }
+            requestContentInsets()
+            onImmersiveChanged()
+            if (wasInPip) {
+                binding.root.post { if (!isInPipMode) alignToCurrentSurface() }
+            }
+        }
+    }
+
+    fun refreshPipParams() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
+        val ctrl = controllerProvider()
+        val autoEnter = ctrl?.isPlaying == true && ctrl.hasPlayableVideo()
+        try {
+            activity.setPictureInPictureParams(
+                buildPipParams(pipAspectRatio(ctrl?.videoSize), autoEnter = autoEnter)
+            )
+        } catch (_: Exception) {
+        }
+    }
+
+    @RequiresApi(Build.VERSION_CODES.O)
+    private fun buildPipParams(ratio: Rational, autoEnter: Boolean): PictureInPictureParams {
+        val builder = PictureInPictureParams.Builder().setAspectRatio(ratio)
+        sourceRectHint()?.let { builder.setSourceRectHint(it) }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            builder.setSeamlessResizeEnabled(true)
+            builder.setAutoEnterEnabled(autoEnter)
+        }
+        return builder.build()
+    }
+
+    private fun sourceRectHint(): Rect? {
+        val card = binding.playerCard
+        if (card.visibility != View.VISIBLE || card.width <= 0 || card.height <= 0) return null
+        val location = IntArray(2)
+        card.getLocationOnScreen(location)
+        return Rect(location[0], location[1], location[0] + card.width, location[1] + card.height)
+    }
+
+    fun onStarted() {
+        if (isFullscreen && !isInPipMode) hideSystemBars()
+        if (isFullscreen && !isInPipMode) {
+            chromeVisible = true
+            setChromeVisible(true)
+        }
+        refreshInfoBarContent()
+        requestContentInsets()
+        binding.root.post { alignToCurrentSurface() }
+    }
+
+    fun onStopped() {
+        handler.removeCallbacks(autoHideRunnable)
+        if (isInPipMode) {
+            controllerProvider()?.pause()
+            isInPipMode = false
+            pipPreparing = false
+            mode = SurfaceMode.EXPANDED
+            requestContentInsets()
+            onImmersiveChanged()
+            binding.root.post { alignToCurrentSurface() }
+        }
+        setChromeVisible(false)
+    }
+
+    fun onConfigurationChanged(newConfig: Configuration) {
+        binding.root.post {
+            if (isImmersive) applyImmersiveBounds() else alignToCurrentSurface()
+        }
+    }
+
+    // ---------- 全屏 chrome ----------
+
+    fun setScrubbing(active: Boolean) {
+        scrubbing = active
+        if (active) {
+            handler.removeCallbacks(autoHideRunnable)
+            if (isFullscreen && chromeVisible) refreshInfoBarContent()
+        } else if (isFullscreen && chromeVisible) {
+            scheduleAutoHide()
+        }
+    }
+
+    fun showChrome() {
+        if (!isFullscreen || isInPipMode || pipPreparing) return
+        setChromeVisible(true)
+        scheduleAutoHide()
+    }
+
+    fun hideChrome() {
+        if (!isFullscreen || isInPipMode) return
+        setChromeVisible(false)
+    }
+
+    fun toggleChrome() {
+        if (!isFullscreen || isInPipMode || pipPreparing) return
+        if (chromeVisible) setChromeVisible(false) else showChrome()
+    }
+
+    fun isChromeVisible(): Boolean = chromeVisible
+
+    private fun setChromeVisible(visible: Boolean) {
+        val show = visible && isFullscreen && !isInPipMode && !pipPreparing
+        chromeVisible = show
+        val visibility = if (show) View.VISIBLE else View.GONE
+        binding.playerChrome.fsTopBar.visibility = visibility
+        binding.playerChrome.fsBottomPanel.visibility = visibility
+        handler.removeCallbacks(autoHideRunnable)
+        if (show) {
+            refreshInfoBarContent()
+            if (!infoTickerRunning) {
+                infoTickerRunning = true
+                handler.postDelayed(infoTick, INFO_TICK_MS)
+            }
+        } else if (infoTickerRunning) {
+            infoTickerRunning = false
+            handler.removeCallbacks(infoTick)
+        }
+    }
+
+    /** 播放状态/缓冲变化时调用：暂停时保留 chrome，播放中重新排自动收起。 */
+    fun onPlaybackStateChanged() {
+        val ctrl = controllerProvider()
+        val buffering = ctrl?.playbackState == androidx.media3.common.Player.STATE_BUFFERING
+        binding.playerChrome.fsBuffering.visibility = if (buffering && isFullscreen) View.VISIBLE else View.GONE
+        if (!isFullscreen || isInPipMode) return
+        if (ctrl?.isPlaying == true) {
+            scheduleAutoHide()
+        } else {
+            handler.removeCallbacks(autoHideRunnable)
+            if (!chromeVisible) {
+                // 通过手势/耳机暂停时若 chrome 刚好已收起，保持收起，单击仍可呼出；
+                // 通过 chrome 按钮暂停时它本来就是可见的，无需额外弹回。
+            }
+        }
+    }
+
+    private fun scheduleAutoHide() {
+        handler.removeCallbacks(autoHideRunnable)
+        if (!isFullscreen || !chromeVisible || scrubbing) return
+        val ctrl = controllerProvider()
+        if (ctrl?.isPlaying == true) {
+            handler.postDelayed(autoHideRunnable, AUTO_HIDE_MS)
+        }
+    }
+
+    fun refreshInfoBarContent() {
+        if (!isFullscreen || isInPipMode) return
+        val ctrl = controllerProvider()
+        val title = ctrl?.currentMediaItem?.mediaMetadata?.title?.toString()?.takeIf { it.isNotBlank() }
+            ?: activity.getString(R.string.now_title_default)
+        binding.playerChrome.fsTitle.text = title
+        binding.playerChrome.fsClock.text = DateFormat.getTimeFormat(activity).format(Date())
+        val percent = batteryPercent()
+        binding.playerChrome.fsBattery.text = if (percent != null) {
+            activity.getString(R.string.fullscreen_battery_percent, percent)
+        } else {
+            ""
+        }
+    }
+
+    @SuppressLint("UnspecifiedRegisterReceiverFlag")
+    private fun batteryPercent(): Int? {
+        val intent = activity.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+            ?: return null
+        val level = intent.getIntExtra(BatteryManager.EXTRA_LEVEL, -1)
+        val scale = intent.getIntExtra(BatteryManager.EXTRA_SCALE, -1)
+        if (level < 0 || scale <= 0) return null
+        return level * 100 / scale
+    }
+
+    private companion object {
+        const val INFO_TICK_MS = 30_000L
+        const val AUTO_HIDE_MS = 3_000L
+    }
+}

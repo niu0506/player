@@ -1,22 +1,45 @@
 <resources>
-    <!-- 应用主题：基于 Material3 深色无标题栏 -->
-    <style name="Theme.Player" parent="Theme.Material3.Dark.NoActionBar">
-        <item name="colorPrimary">@color/accent</item>
-        <item name="colorOnPrimary">#FF17102A</item>
-        <item name="colorSecondary">@color/accent_deep</item>
-        <item name="android:colorBackground">@color/bg_dark</item>
-        <item name="colorSurface">@color/surface_1</item>
-        <!-- 系统栏颜色由 enableEdgeToEdge 统一管理，避免 Android 15+ 上的弃用属性 -->
-        <item name="android:windowBackground">@color/bg_dark</item>
+    <!-- 墨光 DayNight 主题：颜色全部引用语义 token，具体色值由 values / values-night 决定。 -->
+    <style name="Theme.Player" parent="Theme.Material3.DayNight.NoActionBar">
+        <item name="colorPrimary">@color/primary</item>
+        <item name="colorOnPrimary">@color/on_primary</item>
+        <item name="colorPrimaryContainer">@color/primary_container</item>
+        <item name="colorOnPrimaryContainer">@color/on_primary_container</item>
+        <item name="colorSecondary">@color/playback</item>
+        <item name="colorOnSecondary">@color/on_playback</item>
+        <item name="colorSecondaryContainer">@color/playback_container</item>
+        <item name="colorOnSecondaryContainer">@color/on_playback_container</item>
+        <item name="colorTertiary">@color/playback</item>
+        <item name="colorOnTertiary">@color/on_playback</item>
+        <item name="colorSurface">@color/surface</item>
+        <item name="colorOnSurface">@color/text_primary</item>
+        <item name="colorSurfaceVariant">@color/surface_raised</item>
+        <item name="colorOnSurfaceVariant">@color/text_secondary</item>
+        <item name="colorOutline">@color/outline</item>
+        <item name="colorOutlineVariant">@color/outline</item>
+        <item name="colorError">@color/error</item>
+        <item name="colorOnError">@color/on_error</item>
+        <item name="colorErrorContainer">@color/error_container</item>
+        <item name="colorOnErrorContainer">@color/on_error_container</item>
+        <item name="colorSurfaceContainerLowest">@color/surface</item>
+        <item name="colorSurfaceContainerLow">@color/surface_highest</item>
+        <item name="colorSurfaceContainer">@color/surface_highest</item>
+        <item name="colorSurfaceContainerHigh">@color/surface_highest</item>
+        <item name="colorSurfaceContainerHighest">@color/surface_raised</item>
+        <item name="colorSurfaceInverse">@color/text_primary</item>
+        <item name="colorOnSurfaceInverse">@color/bg</item>
+        <item name="android:colorBackground">@color/bg</item>
+        <item name="colorOnBackground">@color/text_primary</item>
+        <item name="android:windowBackground">@color/bg</item>
+        <item name="elevationOverlayEnabled">false</item>
     </style>
 
-    <!-- 倍速 / 音轨 / 字幕的居中面板：窗口只负责遮罩与定位，背景和圆角由卡片提供 -->
-    <style name="Theme.Player.SelectionDialog" parent="Theme.Material3.Dark.Dialog">
+    <!-- 仅旧版 showSelectionPanel 仍引用的对话框主题：保留可用。 -->
+    <style name="Theme.Player.SelectionDialog" parent="Theme.Material3.DayNight.Dialog">
         <item name="android:windowBackground">@android:color/transparent</item>
         <item name="android:windowIsFloating">true</item>
         <item name="android:windowNoTitle">true</item>
-        <item name="android:backgroundDimAmount">0.6</item>
-        <!-- 卡片保持 @color/surface_1 纯色，不叠加 M3 的 elevation 着色 -->
+        <item name="android:backgroundDimAmount">0.5</item>
         <item name="elevationOverlayEnabled">false</item>
     </style>
 </resources>
