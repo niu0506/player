@@ -1,126 +1,342 @@
+<?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- 全屏顶部信息条文字：三处共用同一套字体与阴影，避免逐项重复 -->
-    <style name="FullscreenInfoText">
-        <item name="android:textColor">@color/text_primary</item>
-        <item name="android:textSize">13sp</item>
-        <item name="android:shadowColor">@color/fullscreen_info_shadow</item>
-        <item name="android:shadowDx">0</item>
-        <item name="android:shadowDy">1</item>
-        <item name="android:shadowRadius">3</item>
-    </style>
+    <!--
+      影音盒 · Modern Technology 样式系统
+      ============================================================
+      结构：
+        TextAppearance.Player.*  字阶（8 级），统一文本外观
+        PlayerWidget.*           通用文本/容器样式
+        Widget.Player.*          可复用控件
+      规则：
+        1. 布局里禁止再写 `android:textSize` / `android:fontFamily`，一律用 textAppearance。
+        2. 任何数字场景（时间码、序号、时长、计数）必须带 tnum，避免跳动时宽度抖动。
+        3. 任何尺寸与圆角引用 @dimen，不写字面量。
+    -->
 
-    <!-- 顶部工具栏操作按钮：等宽平分、单行不换行；高度随字体缩放，触控目标不小于 48dp -->
-    <style name="ToolbarActionButton">
-        <item name="android:layout_width">0dp</item>
-        <item name="android:layout_weight">1</item>
-        <item name="android:layout_height">wrap_content</item>
-        <item name="android:minWidth">0dp</item>
-        <item name="android:minHeight">48dp</item>
-        <item name="android:paddingStart">4dp</item>
-        <item name="android:paddingEnd">4dp</item>
-        <item name="android:paddingTop">12dp</item>
-        <item name="android:paddingBottom">12dp</item>
-        <item name="android:insetTop">0dp</item>
-        <item name="android:insetBottom">0dp</item>
-        <item name="android:stateListAnimator">@null</item>
-        <item name="android:background">@drawable/bg_pill_button</item>
-        <item name="android:gravity">center</item>
-        <item name="android:singleLine">true</item>
-        <item name="android:ellipsize">end</item>
-        <item name="android:textAllCaps">false</item>
-        <item name="android:textColor">@color/text_primary</item>
-        <item name="android:textSize">13sp</item>
-    </style>
+    <!-- ==========================================================
+         字阶（8 级）
+         Display  26/34 · 650   页面大标题
+         Title    22/29 · 650   播放页曲名
+         Headline 17/24 · 650   抽屉标题、空态标题
+         Subtitle 15/21 · 550   列表行标题
+         Body     13.5/19 · 450 正文与选项
+         Caption  11.5/15 · 500 元信息、计数
+         Label    10.5 · ls1.15 分区标签（全大写）
+         Mono*    等宽数字签名
+         ========================================================== -->
 
-    <!-- 墨光组件样式：尺寸、字重、色彩全部来自资源 token。 -->
-    <!-- 点号命名的隐式父样式：PlayerWidget.* 默认继承它。 -->
-    <style name="PlayerWidget" />
-
-    <style name="PlayerWidget.Chip">
-        <item name="android:layout_width">wrap_content</item>
-        <item name="android:layout_height">36dp</item>
-        <item name="android:minWidth">56dp</item>
-        <item name="android:paddingStart">14dp</item>
-        <item name="android:paddingEnd">14dp</item>
-        <item name="android:gravity">center</item>
-        <item name="android:singleLine">true</item>
-        <item name="android:textSize">13sp</item>
-        <item name="android:fontFamily">sans-serif-medium</item>
+    <style name="TextAppearance.Player" parent="TextAppearance.Material3.BodyMedium">
         <item name="android:includeFontPadding">false</item>
-        <item name="android:clickable">true</item>
-        <item name="android:focusable">true</item>
     </style>
 
-    <style name="PlayerWidget.ToolChip">
-        <item name="android:layout_width">wrap_content</item>
-        <item name="android:layout_height">40dp</item>
-        <item name="android:paddingStart">12dp</item>
-        <item name="android:paddingEnd">12dp</item>
-        <item name="android:drawablePadding">6dp</item>
-        <item name="android:gravity">center</item>
-        <item name="android:singleLine">true</item>
-        <item name="android:textSize">13sp</item>
+    <style name="TextAppearance.Player.Display">
+        <item name="android:textSize">26sp</item>
+        <item name="android:lineSpacingExtra">8dp</item>
         <item name="android:fontFamily">sans-serif-medium</item>
-        <item name="android:includeFontPadding">false</item>
-        <item name="android:clickable">true</item>
-        <item name="android:focusable">true</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:letterSpacing">-0.012</item>
+        <item name="android:textColor">@color/text_primary</item>
     </style>
 
-    <style name="PlayerWidget.SectionLabel">
-        <item name="android:layout_width">wrap_content</item>
-        <item name="android:layout_height">wrap_content</item>
-        <item name="android:textSize">12sp</item>
+    <style name="TextAppearance.Player.Title">
+        <item name="android:textSize">22sp</item>
+        <item name="android:lineSpacingExtra">7dp</item>
         <item name="android:fontFamily">sans-serif-medium</item>
-        <item name="android:textColor">@color/text_tertiary</item>
-        <item name="android:letterSpacing">0.06</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:letterSpacing">-0.01</item>
+        <item name="android:textColor">@color/text_primary</item>
     </style>
 
-    <style name="PlayerWidget.SettingsTitle">
-        <item name="android:layout_width">match_parent</item>
-        <item name="android:layout_height">wrap_content</item>
-        <item name="android:textSize">16sp</item>
-        <item name="android:lineSpacingExtra">2dp</item>
+    <style name="TextAppearance.Player.Headline">
+        <item name="android:textSize">17sp</item>
+        <item name="android:lineSpacingExtra">7dp</item>
+        <item name="android:fontFamily">sans-serif-medium</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:textColor">@color/text_primary</item>
+    </style>
+
+    <style name="TextAppearance.Player.Subtitle">
+        <item name="android:textSize">15sp</item>
+        <item name="android:lineSpacingExtra">6dp</item>
         <item name="android:fontFamily">sans-serif-medium</item>
         <item name="android:textColor">@color/text_primary</item>
     </style>
 
-    <style name="PlayerWidget.SettingsDesc">
-        <item name="android:layout_width">match_parent</item>
-        <item name="android:layout_height">wrap_content</item>
-        <item name="android:layout_marginTop">2dp</item>
-        <item name="android:textSize">13sp</item>
-        <item name="android:lineSpacingExtra">2dp</item>
+    <style name="TextAppearance.Player.Body">
+        <item name="android:textSize">13.5sp</item>
+        <item name="android:lineSpacingExtra">5.5dp</item>
+        <item name="android:fontFamily">sans-serif</item>
         <item name="android:textColor">@color/text_secondary</item>
     </style>
 
-    <style name="PlayerWidget.SettingsValue">
-        <item name="android:layout_width">wrap_content</item>
-        <item name="android:layout_height">wrap_content</item>
-        <item name="android:textSize">12sp</item>
-        <item name="android:fontFamily">sans-serif-medium</item>
-        <item name="android:textColor">@color/text_tertiary</item>
-        <item name="android:singleLine">true</item>
-    </style>
-
-    <style name="PlayerWidget.RowTitle">
-        <item name="android:layout_width">match_parent</item>
-        <item name="android:layout_height">wrap_content</item>
-        <item name="android:textSize">16sp</item>
+    <style name="TextAppearance.Player.BodyStrong">
+        <item name="android:textSize">13.5sp</item>
+        <item name="android:lineSpacingExtra">5.5dp</item>
         <item name="android:fontFamily">sans-serif-medium</item>
         <item name="android:textColor">@color/text_primary</item>
+    </style>
+
+    <style name="TextAppearance.Player.Caption">
+        <item name="android:textSize">11.5sp</item>
+        <item name="android:lineSpacingExtra">3.5dp</item>
+        <item name="android:fontFamily">sans-serif-medium</item>
+        <item name="android:letterSpacing">0.02</item>
+        <item name="android:textColor">@color/text_secondary</item>
+        <item name="android:fontFeatureSettings">tnum</item>
+    </style>
+
+    <style name="TextAppearance.Player.Label">
+        <item name="android:textSize">10.5sp</item>
+        <item name="android:fontFamily">sans-serif-medium</item>
+        <item name="android:letterSpacing">0.11</item>
+        <item name="android:textColor">@color/text_tertiary</item>
+        <item name="android:textAllCaps">true</item>
+    </style>
+
+    <!-- 底部导航标签：10.5sp，选中/未选中由代码改色 -->
+    <style name="TextAppearance.Player.NavLabel">
+        <item name="android:textSize">10.5sp</item>
+        <item name="android:fontFamily">sans-serif-medium</item>
+        <item name="android:letterSpacing">0.03</item>
+    </style>
+
+    <!-- 声纹牌内部标签：小号技术标签，仅在声纹牌内部使用 -->
+    <style name="TextAppearance.Player.SigilTag">
+        <item name="android:textSize">10.5sp</item>
+        <item name="android:fontFamily">sans-serif-medium</item>
+        <item name="android:letterSpacing">0.11</item>
+        <item name="android:textColor">@color/on_playback_container</item>
+        <item name="android:alpha">0.78</item>
+    </style>
+
+    <style name="TextAppearance.Player.SigilCaption">
+        <item name="android:textSize">9.5sp</item>
+        <item name="android:fontFamily">sans-serif-medium</item>
+        <item name="android:letterSpacing">0.09</item>
+        <item name="android:textColor">@color/on_playback_container</item>
+        <item name="android:alpha">0.72</item>
+    </style>
+
+    <style name="TextAppearance.Player.SigilGlyph">
+        <item name="android:textSize">40sp</item>
+        <item name="android:fontFamily">sans-serif-medium</item>
+        <item name="android:fontFeatureSettings">tnum</item>
+        <item name="android:letterSpacing">-0.04</item>
+        <item name="android:includeFontPadding">false</item>
+        <item name="android:textColor">@color/on_playback_container</item>
+    </style>
+
+    <!-- 等宽数字签名元素：时间码、序号、电量、倍速 -->
+    <style name="TextAppearance.Player.MonoDisplay">
+        <item name="android:textSize">22sp</item>
+        <item name="android:fontFamily">sans-serif-medium</item>
+        <item name="android:letterSpacing">-0.02</item>
+        <item name="android:fontFeatureSettings">tnum</item>
+        <item name="android:textColor">@color/text_primary</item>
+    </style>
+
+    <style name="TextAppearance.Player.MonoCaption">
+        <item name="android:textSize">11sp</item>
+        <item name="android:fontFamily">sans-serif-medium</item>
+        <item name="android:letterSpacing">-0.01</item>
+        <item name="android:fontFeatureSettings">tnum</item>
+        <item name="android:textColor">@color/text_tertiary</item>
+    </style>
+
+    <!-- ==========================================================
+         通用文本样式（布局直接 @style/ 引用）
+         点号命名的隐式父样式：PlayerText.* / Widget.Player.* 依赖它们，不能删除。
+         ========================================================== -->
+
+    <style name="PlayerText" parent="" />
+
+    <style name="Widget.Player" parent="" />
+
+    <!-- 列表行标题：最多两行，第二行省略 -->
+    <style name="PlayerText.RowTitle">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:textAppearance">@style/TextAppearance.Player.Subtitle</item>
         <item name="android:maxLines">2</item>
         <item name="android:ellipsize">end</item>
     </style>
 
-    <style name="PlayerWidget.RowMeta">
+    <!-- 列表行元信息：单行省略，等宽数字 -->
+    <style name="PlayerText.RowMeta">
         <item name="android:layout_width">match_parent</item>
         <item name="android:layout_height">wrap_content</item>
-        <item name="android:layout_marginTop">2dp</item>
-        <item name="android:textSize">12sp</item>
-        <item name="android:fontFamily">sans-serif-medium</item>
-        <item name="android:textColor">@color/text_secondary</item>
+        <item name="android:layout_marginTop">@dimen/space_2</item>
+        <item name="android:textAppearance">@style/TextAppearance.Player.Caption</item>
         <item name="android:singleLine">true</item>
         <item name="android:ellipsize">end</item>
     </style>
-</resources>
 
+    <style name="PlayerText.SettingsTitle">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:textAppearance">@style/TextAppearance.Player.BodyStrong</item>
+        <item name="android:maxLines">2</item>
+        <item name="android:ellipsize">end</item>
+    </style>
+
+    <style name="PlayerText.SettingsDesc">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:layout_marginTop">@dimen/space_2</item>
+        <item name="android:textAppearance">@style/TextAppearance.Player.Caption</item>
+        <item name="android:textColor">@color/text_tertiary</item>
+    </style>
+
+    <style name="PlayerText.SettingsValue">
+        <item name="android:layout_width">wrap_content</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:textAppearance">@style/TextAppearance.Player.MonoCaption</item>
+        <item name="android:textColor">@color/text_tertiary</item>
+        <item name="android:singleLine">true</item>
+    </style>
+
+    <!-- ==========================================================
+         通用控件
+         ========================================================== -->
+
+    <!-- 胶囊 Chip：容器/过滤语义（媒体库筛选） -->
+    <!--
+      注意：父样式必须是空的，不能继承 Widget.Material3.Button.*。
+      Material 的 Button 样式会写入 backgroundTint / android:background，
+      压制本样式里的 android:background，导致 Chip 底色与描边完全不绘制。
+    -->
+    <style name="Widget.Player.Chip" parent="">
+        <item name="android:layout_width">wrap_content</item>
+        <item name="android:layout_height">32dp</item>
+        <item name="android:minWidth">@dimen/touch_min</item>
+        <item name="android:paddingStart">@dimen/space_12</item>
+        <item name="android:paddingEnd">@dimen/space_12</item>
+        <item name="android:gravity">center</item>
+        <item name="android:singleLine">true</item>
+        <item name="android:includeFontPadding">false</item>
+        <item name="android:textSize">12.5sp</item>
+        <item name="android:fontFamily">sans-serif-medium</item>
+        <item name="android:textColor">@color/text_secondary</item>
+        <item name="android:background">@drawable/bg_chip_unselected</item>
+        <item name="android:clickable">true</item>
+        <item name="android:focusable">true</item>
+        <item name="android:textAllCaps">false</item>
+        <item name="android:stateListAnimator">@null</item>
+        <item name="android:insetTop">0dp</item>
+        <item name="android:insetBottom">0dp</item>
+    </style>
+
+    <!-- 工具 Chip：开关语义（播放页工具轨），方角 8dp 与胶囊区分 -->
+    <style name="Widget.Player.ToolChip">
+        <item name="android:layout_width">wrap_content</item>
+        <item name="android:layout_height">@dimen/tool_chip_height</item>
+        <item name="android:minWidth">@dimen/touch_min</item>
+        <item name="android:paddingStart">11dp</item>
+        <item name="android:paddingEnd">11dp</item>
+        <item name="android:drawablePadding">5dp</item>
+        <item name="android:gravity">center</item>
+        <item name="android:singleLine">true</item>
+        <item name="android:includeFontPadding">false</item>
+        <item name="android:textSize">12sp</item>
+        <item name="android:fontFamily">sans-serif-medium</item>
+        <item name="android:fontFeatureSettings">tnum</item>
+        <item name="android:textColor">@color/text_secondary</item>
+        <item name="android:background">@drawable/bg_tool_chip</item>
+        <item name="android:clickable">true</item>
+        <item name="android:focusable">true</item>
+    </style>
+
+    <!-- 扫描按钮：tonal 胶囊，32dp 高（视觉），外围 48dp 触摸区由 padding 撑开 -->
+    <style name="Widget.Player.ScanButton">
+        <item name="android:layout_width">wrap_content</item>
+        <item name="android:layout_height">32dp</item>
+        <item name="android:minWidth">@dimen/touch_min</item>
+        <item name="android:paddingStart">11dp</item>
+        <item name="android:paddingEnd">11dp</item>
+        <item name="android:drawablePadding">@dimen/space_6</item>
+        <item name="android:drawableTint">@color/on_primary_container</item>
+        <item name="android:gravity">center</item>
+        <item name="android:singleLine">true</item>
+        <item name="android:includeFontPadding">false</item>
+        <item name="android:textSize">12.5sp</item>
+        <item name="android:fontFamily">sans-serif-medium</item>
+        <item name="android:letterSpacing">0.01</item>
+        <item name="android:textColor">@color/on_primary_container</item>
+        <item name="android:background">@drawable/bg_tonal_pill</item>
+        <item name="android:clickable">true</item>
+        <item name="android:focusable">true</item>
+        <item name="android:textAllCaps">false</item>
+    </style>
+
+    <!-- 排序按钮：图标 + 当前模式名，激活时变 primary（由代码改色） -->
+    <style name="Widget.Player.SortButton">
+        <item name="android:layout_width">wrap_content</item>
+        <item name="android:layout_height">32dp</item>
+        <item name="android:minWidth">@dimen/touch_min</item>
+        <item name="android:paddingStart">@dimen/space_6</item>
+        <item name="android:paddingEnd">@dimen/space_2</item>
+        <item name="android:drawablePadding">3dp</item>
+        <item name="android:drawableTint">@color/text_tertiary</item>
+        <item name="android:gravity">center</item>
+        <item name="android:singleLine">true</item>
+        <item name="android:includeFontPadding">false</item>
+        <item name="android:textSize">11.5sp</item>
+        <item name="android:fontFamily">sans-serif-medium</item>
+        <item name="android:letterSpacing">0.02</item>
+        <item name="android:textColor">@color/text_tertiary</item>
+        <item name="android:background">?attr/selectableItemBackgroundBorderless</item>
+        <item name="android:clickable">true</item>
+        <item name="android:focusable">true</item>
+        <item name="android:textAllCaps">false</item>
+    </style>
+
+    <!-- 分区标签（设置页 / 列表分组头） -->
+    <style name="PlayerWidget.SectionLabel">
+        <item name="android:layout_width">wrap_content</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:textAppearance">@style/TextAppearance.Player.Label</item>
+    </style>
+
+    <!-- 兼容旧引用：旧布局里的 PlayerWidget.ToolChip / RowTitle 等别名 -->
+    <style name="PlayerWidget" />
+
+    <style name="PlayerWidget.SettingsTitle" parent="PlayerText.SettingsTitle" />
+
+    <style name="PlayerWidget.SettingsDesc" parent="PlayerText.SettingsDesc" />
+
+    <style name="PlayerWidget.SettingsValue" parent="PlayerText.SettingsValue" />
+
+    <style name="PlayerWidget.RowTitle" parent="PlayerText.RowTitle" />
+
+    <style name="PlayerWidget.RowMeta" parent="PlayerText.RowMeta" />
+
+    <style name="PlayerWidget.ToolChip" parent="Widget.Player.ToolChip" />
+
+    <style name="TextAppearance.Player.MediaTitle">
+        <item name="android:textSize">15sp</item>
+        <item name="android:fontFamily">sans-serif-medium</item>
+        <item name="android:textColor">@color/media_text</item>
+    </style>
+
+    <style name="TextAppearance.Player.MediaCaption">
+        <item name="android:textSize">11.5sp</item>
+        <item name="android:fontFamily">sans-serif-medium</item>
+        <item name="android:fontFeatureSettings">tnum</item>
+        <item name="android:textColor">@color/media_text_muted</item>
+    </style>
+
+    <style name="TextAppearance.Player.MediaMono">
+        <item name="android:textSize">12.5sp</item>
+        <item name="android:fontFamily">sans-serif-medium</item>
+        <item name="android:fontFeatureSettings">tnum</item>
+        <item name="android:textColor">@color/media_text</item>
+    </style>
+
+    <style name="TextAppearance.Player.MediaMonoMuted">
+        <item name="android:textSize">12.5sp</item>
+        <item name="android:fontFamily">sans-serif-medium</item>
+        <item name="android:fontFeatureSettings">tnum</item>
+        <item name="android:textColor">@color/media_text_muted</item>
+    </style>
+
+</resources>

@@ -1,2 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle"><solid android:color="@color/surface_raised"/><corners android:radius="12dp"/></shape>
+<!-- 骨架占位块：surface_track 底，圆角 6dp；微光由代码用 alpha 动画驱动 -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+    <solid android:color="@color/surface_track" />
+    <corners android:radius="@dimen/radius_tiny" />
+</shape>

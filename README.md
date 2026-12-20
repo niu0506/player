@@ -1,23 +1,23 @@
 # player（影音盒）
 
-Android 本地音视频播放器：Kotlin + 单 Activity + `MediaSessionService` 前台服务，播放内核为 **Media3 / ExoPlayer**，本地数据用 **Room** 持久化。界面采用 **墨光 INKGLOW** 设计系统（松烟墨/暖纸 + 钨丝琥珀 + 青瓷），支持浅色/深色主题；完整设计规范与视觉板见 [docs/ui-redesign/design-proposal.md](docs/ui-redesign/design-proposal.md)。
+Android 本地音视频播放器：Kotlin + 单 Activity + `MediaSessionService` 前台服务，播放内核为 **Media3 / ExoPlayer**，本地数据用 **Room** 持久化。界面采用 **Modern Technology** 设计系统（冷灰阶分层表面 + 点缀蓝表示可操作 + 青绿表示播放状态），支持浅色/深色主题；历史设计稿与实拍截图见 [docs/ui-redesign/](docs/ui-redesign/)。
 
 - 包名 / applicationId：`io.github.niu0506.player`
 - 应用名：影音盒
 - 最低支持 Android 7.0（API 24）
 
-## 界面与交互（墨光 INKGLOW）
+## 界面与交互（Modern Technology）
 
-- **三目的地底部导航**：`媒体`（默认首页）/ `播放` / `设置`，顶部大标题 + 内容区，底部 64dp 导航；媒体库/设置页有当前媒体时常驻迷你播放栏，播放页不显示迷你栏，全屏/画中画隐藏全部页面 chrome。
-- **主题**：`Theme.Material3.DayNight.NoActionBar`，`values/` 暖纸浅色与 `values-night/` 松烟墨深色使用同名语义 token（`bg`、`surface_raised`、`primary`、`playback`、`error` 等）；设置中可选「跟随系统 / 浅色 / 深色」，持久化在 `appearance` SharedPreferences，由 `ThemeController` 在应用启动与切换时应用到 `AppCompatDelegate`。媒体控件叠在视频上，使用固定深色的 `media_*` chrome，不随浅色主题变浅。
+- **三目的地底部导航**：`媒体`（默认首页）/ `播放` / `设置`，顶部大标题 + 内容区，底部 60dp 导航；媒体库/设置页有当前媒体时常驻迷你播放栏，播放页不显示迷你栏，全屏/画中画隐藏全部页面 chrome。
+- **主题**：`Theme.Material3.DayNight.NoActionBar`，`values/` 冷灰白浅色与 `values-night/` 近黑深色使用同名语义 token（37 对，`bg`、`surface_raised`、`primary`、`playback`、`error` 等）；尺寸统一由 `values/dimens.xml`（4dp 基线 8 档间距、5 档圆角）与 `TextAppearance.Player.*`（8 级字阶）提供；设置中可选「跟随系统 / 浅色 / 深色」，持久化在 `appearance` SharedPreferences，由 `ThemeController` 在应用启动与切换时应用到 `AppCompatDelegate`。媒体控件叠在视频上，使用固定深色的 `media_*` chrome，不随浅色主题变浅。
 - **媒体库**：
   - 大标题「媒体库」+ 项目/文件夹数量、搜索按钮、Tonal 扫描按钮；筛选 Chip（全部 / 视频 / 音频）与排序入口。
-  - 视频行异步加载真实 MediaStore 缩略图（`ContentResolver.loadThumbnail`，低版本 `MediaMetadataRetriever` 回退，采样缩放到最长边 256px、12MB LruCache、失败负缓存、复用校验），失败回退胶片瓦片；音频行使用等宽编号牌。当前项（无论播放或暂停）用青瓷色播放条/均衡条、进度线与进度文案标识；已看完使用青瓷勾 + 文案；进度 2dp 细线；同行为连续列表而非独立卡片。
+  - 视频行异步加载真实 MediaStore 缩略图（`ContentResolver.loadThumbnail`，低版本 `MediaMetadataRetriever` 回退，采样缩放到最长边 256px、12MB LruCache、失败负缓存、复用校验），失败回退胶片瓦片；音频行使用等宽编号牌。当前项（无论播放或暂停）用左侧 2.5dp 青绿指示条 + 向右淡出的渐变底标识；已看完使用青绿勾 + 文案；进度 2dp 细线；行与行之间以 1dp 发丝线分隔（连续列表，非独立卡片）。缩略图 56×40dp / 圆角 7dp。
   - 默认模式按 `folderKey` 显示文件夹分组头（`Movies / 电影 / 科幻` 这样的可读路径）与组内数量；名称/时长/自定义模式为平铺权威顺序。
   - 搜索模式（顶部搜索框、自动聚焦、实时匹配文件名/文件夹、隐藏底部导航与迷你栏、结果附带文件夹路径、空查询/无结果/清除搜索状态）。筛选与搜索不改仓库数据。
   - 排序：`默认（文件夹自然序）`、`按名称（自然序，跨文件夹）`、`按时长（从短到长，跨文件夹，未知时长置后）`、`自定义`（仅在手动排序后出现）。从自定义切回派生排序时确认覆盖；排序结果会作为权威播放列表顺序持久化，正在播放不中断。
   - 单项操作：行尾 `⋮` 打开底部操作抽屉（继续播放/播放、多选、删除文件或移出播放列表）；长按行进入**多选**（底部上下文栏、全选/取消全选、批量删除确认，按设备文件/外部来源分别说明后果）；从右向左滑动露出 dangerContainer 背景与「删除」，松手后行复位并进入确认流程。
-  - 完整状态：首次加载、空库引导扫描、权限被拒绝（再次拒绝后引导系统设置）、手动扫描中、扫描结果/失败横幅（失败可重试）、筛选无结果、搜索无结果、仓库加载失败自动重试提示。
+  - 完整状态：首次加载用骨架屏（与真实行同构的占位 + 1200ms 微光）、空库引导扫描、权限被拒绝（再次拒绝后引导系统设置）、手动扫描中、扫描结果/失败横幅（失败可重试）、筛选无结果、搜索无结果、仓库加载失败自动重试提示。
 - **迷你播放栏**：64dp 高、20dp 圆角、`surfaceRaised` + 1dp 描边；`PlayerSurfaceController` 将全 App 唯一的 `PlayerView` 托管在根级 `MaterialCardView` 中，折叠时把该卡片的 bounds/圆角变形到迷你栏 64×40dp 视频瓦片，播放中实时显示视频画面；音频使用声纹波瓦片。显示标题、状态/时间（播放中、已暂停、缓冲中、播放完毕）、播放/暂停（结束态为重播）、下一项（无下一项禁用）与底部 2dp 青瓷进度线。无当前项时隐藏。
 - **迷你栏 ↔ 播放页**：同一 `PlayerView`/`TextureView` 实例不重挂载，只动画更新位置、尺寸与圆角；展开 320ms Emphasized Decelerate，收起 280ms Emphasized Accelerate，可被后续操作打断。竖屏播放页舞台或全屏/画中画时均保持同一实例；退出到其他页面时视频收起为迷你预览，音频直接隐藏画面宿主。
 - **播放页**：顶栏（收起、文件夹、队列）；视频 16:9 圆角舞台或音频声纹牌（`AudioSigilView` 由 URI+文件名确定性生成静态 9 根竖条，不伪造频谱/封面）；24sp 标题、类型/文件夹元信息、30sp 等宽已播时间码；主播放键 68dp 琥珀圆形；工具轨可横向滚动：随机、循环（顺序/列表循环/单曲循环，状态文字同步）、倍速、音轨、字幕（仅视频）、小窗（仅视频）、全屏（仅视频）；「接下来播放」条打开队列；无当前媒体时播放空态。
@@ -103,28 +103,28 @@ app/src/main/java/io/github/niu0506/player/
 ├── LibraryScanCoordinator.kt  # 应用级扫描用例：查询、缺失判定、对账，不随 Activity 取消
 ├── PlaybackCoordinator.kt     # PlaybackHost/Coordinator 与 LibraryResetCoordinator：
 │                              #   播放副作用端口、错误事件、重置事务边界
-├── PlaybackErrorRecovery.kt   # 播放失败轮次状态机（可脱离 Media3 做 JVM 测试）
-├── PlaybackProgressPolicy.kt  # 统一的完成判定、续播、写入与展示策略
+├── PlaybackPolicy.kt    # 完成判定、续播、写入策略 + 失败轮次状态机 + 媒体类型推导
 ├── PlayerRepository.kt  # 数据层：MediaItemData、MediaKey、MediaStore 扫描器、自然序排序与对账、
 │                        #   Room（playlist / progress / kv）与单一所有权内存状态、缺失文件记录
 ├── PlayerService.kt     # MediaSessionService：ExoPlayer 与 MediaSession 托管、断点续播、
 │                        #   进度落盘（ProgressCache）、错误跳过与事件上报
-├── PlayerUi.kt          # 手势（GestureController）、提示胶囊（HintHost/HintHandle）；
-│                        #   全屏/PiP 已迁至 PlayerSurfaceController，旧 MediaListAdapter 仅保留兼容
-├── ThemeController.kt   # 墨光外观主题偏好：系统/浅色/深色，AppCompatDelegate 应用与持久化
-├── MediaKind.kt         # 展示层媒体类型推导、筛选/搜索/文件夹显示名纯函数
+├── PlayerUi.kt          # 手势（GestureController）、提示条（HintHost/HintHandle）；
+│                        #   全屏/PiP 在 PlayerSurfaceController
+├── PlaylistPolicy.kt    # 播放列表/位置判定纯函数 + 删除路径版本裁决（可单测）
+├── ChromeMetrics.kt     # 外壳尺寸与底部留白计算（导航/迷你栏/多选栏）
+├── ThemeController.kt   # 外观主题偏好：系统/浅色/深色，AppCompatDelegate 应用与持久化
 ├── LibraryAdapter.kt    # 新媒体库适配器：分组/平铺/搜索筛选、多选、进度 payload、缩略图、均衡条
 ├── MediaThumbnails.kt   # 视频缩略图异步采样与 LruCache/负缓存
 ├── PrecisionSeekBar.kt  # 精确拖动进度条：48dp 触摸、吸附、细调 1/4 灵敏度、无障碍 Slider
-├── AudioSigilView.kt    # 音频声纹牌确定性竖条绘制
+├── PlayerViews.kt       # 三个轻量自定义 View：音频声纹牌、比例容器、队列拖拽把手
 ├── PlayerSurfaceController.kt # 根级单 PlayerView 宿主：迷你/舞台/全屏/PiP 变形、全屏 chrome、insets
 ├── ModernSheets.kt      # 底部抽屉构建器：倍速网格、音轨/字幕、排序、主题、单项操作、确认对话框
 ├── QueueSheet.kt        # 播放队列抽屉、拖拽把手与无障碍上移/下移动作
 ├── UpdateStore.kt       # 更新的非界面状态：下载登记、APK 校验与清理，仅依赖应用 Context
 └── UpdateManager.kt     # UpdateChecker + Activity 侧更新交互（下载、授权引导、安装器）+
                          #   PackageReplacedReceiver
-app/src/test/java/io/github/niu0506/player/PlayerTests.kt     # 45 类 245 个既有 JVM 纯逻辑测试
-app/src/test/java/io/github/niu0506/player/RedesignLogicTest.kt # 14 个顺序模式/移动/批量移除/扫描追加测试
+app/src/test/java/io/github/niu0506/player/PlayerTests.kt     # JVM 纯逻辑测试（含顺序模式、队列差分、删除路径等）
+app/src/test/java/io/github/niu0506/player/RedesignLogicTest.kt # 顺序模式/移动/批量移除/扫描追加测试
 app/src/test/java/android/net/FakeUri.kt                   # 测试用的 Uri 替身
 app/src/main/res/        # 布局、样式与图标：控制器 / 提示图标均为 vector 或 shape，
                          #   仅启动图标含 PNG（mipmap-xxxhdpi/ic_launcher.png）
@@ -135,7 +135,7 @@ app/src/main/res/        # 布局、样式与图标：控制器 / 提示图标�
 - **Media3 1.11.1**：`media3-exoplayer` + `media3-ui` + `media3-session`（播放渲染、MediaSession/PiP；应用自有控制层直接绑定 MediaController）
 - **Room 2.8.5**（KSP 2.3.11 编译），三张表 `playlist` / `progress` / `kv`
 - **AndroidX**：AppCompat 1.8.0、RecyclerView 1.4.0、Activity 1.13.0、Core KTX 1.19.1、Lifecycle 2.11.0、Material 1.14.0
-- **kotlinx-coroutines 1.11.0**；视图绑定用 ViewBinding，主题为 Material3 DayNight（墨光 token）
+- **kotlinx-coroutines 1.11.0**；视图绑定用 ViewBinding，主题为 Material3 DayNight（Modern Technology token）
 - **Kotlin**：未声明独立的 Kotlin Gradle 插件，由 AGP 9 内置的 Kotlin 支持编译
 - **测试**：JUnit 4.13.2 + `org.json`
 

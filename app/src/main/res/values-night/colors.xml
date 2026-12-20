@@ -1,43 +1,67 @@
+<?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- 墨光 INKGLOW：深色（松烟墨）。与 values/colors.xml 同名成对定义。 -->
-    <color name="bg">#FF0B0D11</color>
-    <color name="surface">#FF12151A</color>
-    <color name="surface_raised">#FF1A1E25</color>
-    <color name="surface_highest">#FF232832</color>
-    <color name="outline">#FF2C323B</color>
-    <color name="outline_strong">#FF3E4754</color>
-    <color name="text_primary">#FFF4F1EA</color>
-    <color name="text_secondary">#FFA9B0BB</color>
-    <color name="text_tertiary">#FF838C99</color>
-    <color name="text_disabled">#FF56606D</color>
+    <!--
+      影音盒 · Modern Technology 深色（近黑冷调）
+      ============================================================
+      与 values/colors.xml 严格成对：每个 token 都必须在这里有对应值，
+      否则该 token 在深色下会退回浅色值，出现「浅底深字」错色。
 
-    <color name="primary">#FFF4B860</color>
-    <color name="on_primary">#FF2B1B06</color>
-    <color name="primary_container">#FF3B2A12</color>
-    <color name="on_primary_container">#FFFFDCA8</color>
+      对比度（WCAG 2.1，已实测）：
+        text_primary   / bg 17.15   text_secondary / bg 8.52
+        text_tertiary  / bg  6.79   outline_strong / bg 3.64（非文本 ≥3:1）
+    -->
 
-    <color name="playback">#FF8FCBC1</color>
-    <color name="on_playback">#FF073732</color>
-    <color name="playback_container">#FF123B37</color>
-    <color name="on_playback_container">#FFB6EDE4</color>
+    <!-- ==================== 表面阶（5 级） ==================== -->
+    <color name="bg">#FF08090C</color>
+    <color name="surface">#FF101217</color>
+    <color name="surface_raised">#FF15181E</color>
+    <color name="surface_highest">#FF1B1F27</color>
+    <color name="surface_track">#FF232833</color>
 
-    <color name="error">#FFFF8A80</color>
-    <color name="on_error">#FF3D0A07</color>
-    <color name="error_container">#FF4A1714</color>
-    <color name="on_error_container">#FFFFDAD6</color>
+    <!-- ==================== 描边 ==================== -->
+    <color name="outline">#FF252A34</color>
+    <color name="outline_strong">#FF5F6A7D</color>
+    <color name="line">@color/outline</color>
+    <color name="line_control">@color/outline_strong</color>
 
-    <color name="scrim">#B8000000</color>
-    <color name="option_selected_bg">#FF1A1E25</color>
+    <!-- ==================== 文本 ==================== -->
+    <color name="text_primary">#FFECEEF3</color>
+    <color name="text_secondary">#FFA2AAB9</color>
+    <color name="text_tertiary">#FF8F97A8</color>
+    <color name="text_disabled">#FF5A6272</color>
 
-    <!-- 媒体 chrome 不随主题变化 -->
-    <color name="media_text">#FFF4F1EA</color>
+    <!-- ==================== 强调：可操作 ==================== -->
+    <color name="primary">#FF4EA8FF</color>
+    <color name="on_primary">#FF04121F</color>
+    <color name="primary_container">#FF12293F</color>
+    <color name="on_primary_container">#FFA8D6FF</color>
+
+    <!-- ==================== 播放：进行中 ==================== -->
+    <color name="playback">#FF3FD9C2</color>
+    <color name="on_playback">#FF062B27</color>
+    <color name="playback_container">#FF0C2E2C</color>
+    <color name="on_playback_container">#FF9BEDE1</color>
+
+    <!-- ==================== 危险 ==================== -->
+    <color name="error">#FFFF6B5E</color>
+    <color name="on_error">#FF2B0805</color>
+    <color name="error_container">#FF33110E</color>
+    <color name="on_error_container">#FFFFC7C1</color>
+
+    <!-- ==================== 其它表面 ==================== -->
+    <color name="gesture_overlay_bg">#D91A1E25</color>
+    <color name="icon_fallback">#FFFFFFFF</color>
+
+    <!-- 媒体 chrome：固定深色，不随主题变化 -->
+    <color name="media_text">#FFF2F5F8</color>
     <color name="media_text_muted">#FFB8C0C8</color>
-    <color name="media_accent">#FFF4B860</color>
-    <color name="media_playback">#FF8FCBC1</color>
-    <color name="media_track">#40FFFFFF</color>
+    <color name="media_accent">#FF4EA8FF</color>
+    <color name="media_playback">#FF3FD9C2</color>
     <color name="media_scrim_top">#99000000</color>
     <color name="media_scrim_bottom">#CC000000</color>
     <color name="media_black">#FF05070B</color>
-    <color name="media_on_accent">#FF2B1B06</color>
-    <color name="eq_on_media">#FF8FCBC1</color>
+    <color name="media_on_accent">#FF04121F</color>
+    <!-- 媒体控件涟漪：叠在画面上，固定浅色半透明 -->
+    <color name="media_ripple">#33FFFFFF</color>
+    <color name="eq_on_media">#FF3FD9C2</color>
 </resources>

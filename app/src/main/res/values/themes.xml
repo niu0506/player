@@ -1,45 +1,112 @@
+<?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- 墨光 DayNight 主题：颜色全部引用语义 token，具体色值由 values / values-night 决定。 -->
+    <!--
+      影音盒 · Modern Technology 主题
+      ============================================================
+      颜色全部引用语义 token，色值由 values / values-night 决定。
+      elevationOverlayEnabled=false：禁用 Material 自动叠白，保证表面阶色值精确可控。
+    -->
     <style name="Theme.Player" parent="Theme.Material3.DayNight.NoActionBar">
+        <!-- 强调：可操作 -->
         <item name="colorPrimary">@color/primary</item>
         <item name="colorOnPrimary">@color/on_primary</item>
         <item name="colorPrimaryContainer">@color/primary_container</item>
         <item name="colorOnPrimaryContainer">@color/on_primary_container</item>
+        <item name="colorPrimaryInverse">@color/primary</item>
+
+        <!-- 播放：进行中 -->
         <item name="colorSecondary">@color/playback</item>
         <item name="colorOnSecondary">@color/on_playback</item>
         <item name="colorSecondaryContainer">@color/playback_container</item>
         <item name="colorOnSecondaryContainer">@color/on_playback_container</item>
         <item name="colorTertiary">@color/playback</item>
         <item name="colorOnTertiary">@color/on_playback</item>
+        <item name="colorTertiaryContainer">@color/playback_container</item>
+        <item name="colorOnTertiaryContainer">@color/on_playback_container</item>
+
+        <!-- 表面阶：Material 的 5 级容器映射到我们的 5 级表面 -->
         <item name="colorSurface">@color/surface</item>
         <item name="colorOnSurface">@color/text_primary</item>
         <item name="colorSurfaceVariant">@color/surface_raised</item>
         <item name="colorOnSurfaceVariant">@color/text_secondary</item>
-        <item name="colorOutline">@color/outline</item>
-        <item name="colorOutlineVariant">@color/outline</item>
+        <item name="colorSurfaceContainerLowest">@color/bg</item>
+        <item name="colorSurfaceContainerLow">@color/surface</item>
+        <item name="colorSurfaceContainer">@color/surface_raised</item>
+        <item name="colorSurfaceContainerHigh">@color/surface_highest</item>
+        <item name="colorSurfaceContainerHighest">@color/surface_track</item>
+        <item name="colorSurfaceInverse">@color/text_primary</item>
+        <item name="colorOnSurfaceInverse">@color/bg</item>
+        <item name="colorSurfaceBright">@color/surface_raised</item>
+        <item name="colorSurfaceDim">@color/bg</item>
+
+        <!-- 描边 -->
+        <item name="colorOutline">@color/line</item>
+        <item name="colorOutlineVariant">@color/line</item>
+
+        <!-- 危险 -->
         <item name="colorError">@color/error</item>
         <item name="colorOnError">@color/on_error</item>
         <item name="colorErrorContainer">@color/error_container</item>
         <item name="colorOnErrorContainer">@color/on_error_container</item>
-        <item name="colorSurfaceContainerLowest">@color/surface</item>
-        <item name="colorSurfaceContainerLow">@color/surface_highest</item>
-        <item name="colorSurfaceContainer">@color/surface_highest</item>
-        <item name="colorSurfaceContainerHigh">@color/surface_highest</item>
-        <item name="colorSurfaceContainerHighest">@color/surface_raised</item>
-        <item name="colorSurfaceInverse">@color/text_primary</item>
-        <item name="colorOnSurfaceInverse">@color/bg</item>
+
+        <!-- 背景 -->
         <item name="android:colorBackground">@color/bg</item>
         <item name="colorOnBackground">@color/text_primary</item>
         <item name="android:windowBackground">@color/bg</item>
+
+        <!-- 状态与互动 -->
+        <item name="colorControlHighlight">@color/primary_container</item>
+        <item name="colorControlActivated">@color/primary</item>
+        <item name="elevationOverlayEnabled">false</item>
+
+        <!-- 触摸涟漪统一取语义色，避免深色下用默认白雾 -->
+        <item name="android:colorControlHighlight">@color/primary_container</item>
+
+        <!-- 系统栏：内容按浅/深主题自动选取明暗图标 -->
+        <item name="android:windowLightStatusBar">?attr/isLightTheme</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:windowDrawsSystemBarBackgrounds">true</item>
+
+        <!-- 字体缩放不破坏行高 -->
+        <item name="android:lineSpacingMultiplier">1.0</item>
+    </style>
+
+    <!--
+      底部抽屉主题：统一顶部圆角、去阴影、背景取 surface_raised。
+      SheetBuilder 与 QueueSheet 都通过这个 ThemeOverlay 创建对话框。
+    -->
+    <style name="ThemeOverlay.Player.BottomSheet" parent="ThemeOverlay.Material3.BottomSheetDialog">
+        <item name="bottomSheetStyle">@style/Widget.Player.BottomSheet</item>
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:backgroundDimAmount">0.42</item>
         <item name="elevationOverlayEnabled">false</item>
     </style>
 
-    <!-- 仅旧版 showSelectionPanel 仍引用的对话框主题：保留可用。 -->
-    <style name="Theme.Player.SelectionDialog" parent="Theme.Material3.DayNight.Dialog">
-        <item name="android:windowBackground">@android:color/transparent</item>
-        <item name="android:windowIsFloating">true</item>
-        <item name="android:windowNoTitle">true</item>
-        <item name="android:backgroundDimAmount">0.5</item>
+    <style name="Widget.Player.BottomSheet" parent="Widget.Material3.BottomSheet.Modal">
+        <item name="android:background">@drawable/bg_bottom_sheet</item>
+        <item name="backgroundTint">@null</item>
+        <item name="shapeAppearance">@style/ShapeAppearance.Player.Sheet</item>
+    </style>
+
+    <style name="ShapeAppearance.Player.Sheet" parent="">
+        <item name="cornerFamily">rounded</item>
+        <item name="cornerSizeTopLeft">@dimen/radius_xl</item>
+        <item name="cornerSizeTopRight">@dimen/radius_xl</item>
+        <item name="cornerSizeBottomLeft">0dp</item>
+        <item name="cornerSizeBottomRight">0dp</item>
+    </style>
+
+    <!-- 确认对话框：圆角 20dp、表面取 surface_raised、按钮走语义色 -->
+    <style name="ThemeOverlay.Player.Dialog" parent="ThemeOverlay.Material3.MaterialAlertDialog">
+        <item name="shapeAppearanceOverlay">@style/ShapeAppearance.Player.Dialog</item>
+        <item name="colorSurface">@color/surface_raised</item>
         <item name="elevationOverlayEnabled">false</item>
     </style>
+
+    <style name="ShapeAppearance.Player.Dialog" parent="">
+        <item name="cornerFamily">rounded</item>
+        <item name="cornerSize">@dimen/dialog_corner</item>
+    </style>
+
 </resources>

@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 文件夹图标：24 viewport，1.7 描边，与全站图标同一笔画风格 -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:pathData="M3.6,8.2 A2.2,2.2 0 0,1 5.8,6 h3.1 l1.7,2 h7.6 a2.2,2.2 0 0,1 2.2,2.2 v6.6 a2.2,2.2 0 0,1 -2.2,2.2 H5.8 a2.2,2.2 0 0,1 -2.2,-2.2 Z"
+        android:fillColor="@android:color/transparent"
+        android:strokeColor="@color/text_tertiary"
+        android:strokeWidth="1.7"
+        android:strokeLineJoin="round"
+        android:strokeLineCap="round" />
+</vector>

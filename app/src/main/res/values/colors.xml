@@ -1,54 +1,82 @@
+<?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- 墨光 INKGLOW：浅色默认（暖纸）。深色同名覆盖见 values-night/colors.xml。 -->
-    <color name="bg">#FFF4F1EB</color>
-    <color name="surface">#FFFCFAF5</color>
+    <!--
+      影音盒 · Modern Technology 浅色（冷灰白）
+      ============================================================
+      设计规则：
+        primary  = 强调蓝，只给「可操作 / 选中 / 主行动」
+        playback = 青绿，只给「正在播放 / 进度 / 已完成」
+        error    = 珊瑚红，只给「危险 / 破坏性」
+        其余一律中性灰阶，靠「表面明度阶 + 1px 发丝线」建立层级。
+
+      对比度（WCAG 2.1，已实测）：
+        text_primary   / bg 16.94   text_secondary / bg 6.77
+        text_tertiary  / bg  4.92   outline_strong / bg 3.21（非文本 ≥3:1）
+      改色值前必须重跑对比度校验，`text_tertiary` 不得低于 4.5。
+    -->
+
+    <!-- ==================== 表面阶（5 级） ==================== -->
+    <color name="bg">#FFF4F5F8</color>
+    <color name="surface">#FFFCFCFE</color>
     <color name="surface_raised">#FFFFFFFF</color>
-    <color name="surface_highest">#FFFFFFFF</color>
-    <color name="outline">#FFDDD5C7</color>
-    <color name="outline_strong">#FFB8AE9C</color>
-    <color name="text_primary">#FF1B1D21</color>
-    <color name="text_secondary">#FF555C67</color>
-    <color name="text_tertiary">#FF676E79</color>
-    <color name="text_disabled">#FFA6A39A</color>
+    <color name="surface_highest">#FFF0F2F6</color>
+    <!-- 进度轨道 / 骨架屏 / 复选框未选中底 -->
+    <color name="surface_track">#FFE6E9F0</color>
 
-    <color name="primary">#FF8A4D12</color>
+    <!-- ==================== 描边 ==================== -->
+    <!-- 装饰性 1px 发丝线（行分割、导航顶线），不承载语义 -->
+    <color name="outline">#FFDFE3EA</color>
+    <!-- 控件边界（复选框、拖拽把手、输入框），必须 ≥3:1 -->
+    <color name="outline_strong">#FF7E8A9C</color>
+    <!-- 新代码使用的语义别名，与上面两项同值 -->
+    <color name="line">@color/outline</color>
+    <color name="line_control">@color/outline_strong</color>
+
+    <!-- ==================== 文本 ==================== -->
+    <color name="text_primary">#FF111418</color>
+    <color name="text_secondary">#FF4E5666</color>
+    <color name="text_tertiary">#FF626B7C</color>
+    <color name="text_disabled">#FF9AA3B2</color>
+
+    <!-- ==================== 强调：可操作 ==================== -->
+    <color name="primary">#FF1A63E8</color>
     <color name="on_primary">#FFFFFFFF</color>
-    <color name="primary_container">#FFFBE7C6</color>
-    <color name="on_primary_container">#FF3A2308</color>
+    <color name="primary_container">#FFE4EDFD</color>
+    <color name="on_primary_container">#FF12388C</color>
 
-    <color name="playback">#FF1F6A61</color>
+    <!-- ==================== 播放：进行中 ==================== -->
+    <color name="playback">#FF0B7C6E</color>
     <color name="on_playback">#FFFFFFFF</color>
-    <color name="playback_container">#FFC9EBE4</color>
-    <color name="on_playback_container">#FF0B3B35</color>
+    <color name="playback_container">#FFD8EFEC</color>
+    <color name="on_playback_container">#FF08453E</color>
 
-    <color name="error">#FFB3261E</color>
+    <!-- ==================== 危险 ==================== -->
+    <color name="error">#FFC4271F</color>
     <color name="on_error">#FFFFFFFF</color>
-    <color name="error_container">#FFF9DEDC</color>
-    <color name="on_error_container">#FF410E0B</color>
+    <color name="error_container">#FFFCE9E7</color>
+    <color name="on_error_container">#FF5C120D</color>
 
-    <color name="scrim">#66000000</color>
-    <color name="option_selected_bg">#FFF6F0E4</color>
+    <!-- ==================== 其它表面 ==================== -->
+    <!-- 抽屉遮罩：38% 冷黑，浅色下不至于压死内容 -->
+    <!-- 抽屉 / 菜单中被选中项的背景 -->
+    <!-- 手势浮层（音量/亮度/进度）底色：固定深色，叠在视频上，不随主题变化 -->
+    <color name="gesture_overlay_bg">#D91A1E25</color>
+    <!-- 图标兜底白：仅有 tint 缺失风险时使用，正常路径都走 tint -->
+    <color name="icon_fallback">#FFFFFFFF</color>
 
-    <!-- 旧颜色别名：仅用于尚未迁移的旧资源与旧适配器，新代码只使用上方语义 token。 -->
-    <color name="accent">@color/primary</color>
-    <color name="accent_deep">@color/playback</color>
-    <color name="bg_dark">@color/bg</color>
-    <color name="surface_1">@color/surface_raised</color>
-    <color name="surface_2">@color/surface_highest</color>
-    <color name="divider">@color/outline</color>
-    <color name="hint_border">@color/outline</color>
-    <color name="hint_danger">@color/error</color>
-    <color name="fullscreen_info_shadow">#99000000</color>
-
-    <!-- 媒体 chrome：叠在视频上，固定深色，不随主题变化。 -->
-    <color name="media_text">#FFF4F1EA</color>
+    <!--
+      媒体 chrome：叠在视频画面上，固定深色，不随主题变化。
+      这是设计决策而非遗漏 —— 视频是全屏黑场，浅色控件会在画面上消失。
+    -->
+    <color name="media_text">#FFF2F5F8</color>
     <color name="media_text_muted">#FFB8C0C8</color>
-    <color name="media_accent">#FFF4B860</color>
-    <color name="media_playback">#FF8FCBC1</color>
-    <color name="media_track">#40FFFFFF</color>
+    <color name="media_accent">#FF4EA8FF</color>
+    <color name="media_playback">#FF3FD9C2</color>
     <color name="media_scrim_top">#99000000</color>
     <color name="media_scrim_bottom">#CC000000</color>
     <color name="media_black">#FF05070B</color>
-    <color name="media_on_accent">#FF2B1B06</color>
-    <color name="eq_on_media">#FF8FCBC1</color>
+    <color name="media_on_accent">#FF04121F</color>
+    <!-- 媒体控件涟漪：叠在画面上，固定浅色半透明 -->
+    <color name="media_ripple">#33FFFFFF</color>
+    <color name="eq_on_media">#FF3FD9C2</color>
 </resources>

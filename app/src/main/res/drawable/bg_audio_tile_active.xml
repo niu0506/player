@@ -1,2 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle"><solid android:color="@color/playback_container"/><corners android:radius="12dp"/></shape>
+<!-- 音频编号牌 · 当前项：青绿容器底，无描边（用颜色而非边框表达状态） -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+    <solid android:color="@color/playback_container" />
+    <corners android:radius="@dimen/radius_sm" />
+</shape>

@@ -1,2 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
-<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle"><solid android:color="@color/surface_highest"/><corners android:topLeftRadius="28dp" android:topRightRadius="28dp"/></shape>
+<!-- 底部抽屉表面：顶部圆角 20dp，背景取 surface_raised（第 3 级表面） -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+    <solid android:color="@color/surface_raised" />
+    <corners
+        android:topLeftRadius="@dimen/radius_xl"
+        android:topRightRadius="@dimen/radius_xl" />
+</shape>

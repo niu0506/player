@@ -1,0 +1,108 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!--
+      影音盒 · Modern Technology 尺寸系统
+      ============================================================
+      规则：
+        1. 只允许 4dp 基线的 8 档间距（space_2 例外，用于 1px 级微调）。
+        2. 组件高度、圆角、触摸目标全部来自本文件，布局与代码里禁止再写死 dp。
+        3. 名称语义化：space_* 间距 / size_* 尺寸 / radius_* 圆角 / chrome_* 外壳。
+    -->
+
+    <!-- ==================== 间距（4dp grid） ==================== -->
+    <dimen name="space_2">2dp</dimen>
+    <dimen name="space_6">6dp</dimen>
+    <dimen name="space_10">10dp</dimen>
+    <dimen name="space_20">20dp</dimen>
+    <dimen name="space_4">4dp</dimen>
+    <dimen name="space_8">8dp</dimen>
+    <dimen name="space_12">12dp</dimen>
+    <dimen name="space_16">16dp</dimen>
+    <dimen name="space_24">24dp</dimen>
+    <dimen name="space_48">48dp</dimen>
+
+    <!-- 页面与行的水平留白：页面 16dp，卡片内 14dp，密集行 12dp -->
+    <dimen name="gutter_page">16dp</dimen>
+    <dimen name="gutter_card">14dp</dimen>
+
+    <!-- ==================== 圆角（5 档） ==================== -->
+    <!-- 缩略图 / Chip / 小方块 -->
+    <dimen name="radius_sm">7dp</dimen>
+    <!-- 工具 Chip / 分组卡 / 抽屉选项 / 画中画卡片 -->
+    <dimen name="radius_md">12dp</dimen>
+    <!-- 迷你播放栏 / 提示条 / 抽屉顶部 -->
+    <dimen name="radius_lg">16dp</dimen>
+    <!-- 视频舞台 / 设置分组卡 / 底部抽屉 -->
+    <dimen name="radius_xl">20dp</dimen>
+    <!-- 胶囊 / 圆形按钮 -->
+    <dimen name="radius_full">999dp</dimen>
+    <!-- 细进度线 / 骨架块 / 徽标：小于 7dp 的微圆角 -->
+    <dimen name="radius_xs">2dp</dimen>
+    <dimen name="radius_xxs">4dp</dimen>
+    <dimen name="radius_tiny">6dp</dimen>
+
+    <!-- ==================== 触摸目标 ==================== -->
+    <dimen name="touch_min">44dp</dimen>
+    <dimen name="touch_comfortable">48dp</dimen>
+
+    <dimen name="icon_sm">16dp</dimen>
+    <dimen name="icon_md">20dp</dimen>
+    <dimen name="icon_lg">24dp</dimen>
+
+    <!-- ==================== 外壳 Chrome ==================== -->
+    <!-- 底部导航：60dp + 系统手势区 inset -->
+    <dimen name="chrome_nav_height">60dp</dimen>
+    <!-- 迷你播放栏：高度固定，内部文字随字号缩放 -->
+    <dimen name="chrome_mini_height">62dp</dimen>
+    <!-- 迷你栏底边距 = 导航 60 + 间隙 8：XML 与 ChromeMetrics 共用同一口径 -->
+    <dimen name="chrome_mini_bottom_margin">68dp</dimen>
+    <!-- 迷你栏视频瓦片 / 音频瓦片 -->
+    <dimen name="mini_tile_width">64dp</dimen>
+    <dimen name="mini_tile_height">40dp</dimen>
+    <!--
+      迷你栏上下内边距：行高由最高的子元素决定 —— 播放键 44dp 触控区 > 瓦片 40dp。
+      44 + 9*2 = 62dp，正好等于 chrome_mini_height。
+      改这里必须同步 ChromeMetrics.miniHeight，否则底部留白与实际高度不符。
+    -->
+    <dimen name="mini_vertical_padding">9dp</dimen>
+    <!-- 多选上下文栏 -->
+    <dimen name="chrome_context_height">64dp</dimen>
+
+    <!-- ==================== 列表行 ==================== -->
+    <dimen name="row_media_height">68dp</dimen>
+    <dimen name="row_media_thumb_width">56dp</dimen>
+    <dimen name="row_media_thumb_height">40dp</dimen>
+    <dimen name="row_queue_height">54dp</dimen>
+    <dimen name="row_settings_height">62dp</dimen>
+    <dimen name="row_option_height">50dp</dimen>
+    <dimen name="row_group_header_height">34dp</dimen>
+    <!-- 行内细进度线 -->
+    <dimen name="row_progress_height">2dp</dimen>
+    <dimen name="row_progress_max_width">150dp</dimen>
+
+    <!-- ==================== 播放页 ==================== -->
+    <!-- 视频舞台圆角与内边距 -->
+    <dimen name="stage_radius">20dp</dimen>
+    <dimen name="stage_gutter">16dp</dimen>
+    <!-- 主播放键 / 次级按钮 -->
+    <dimen name="transport_play_size">64dp</dimen>
+    <dimen name="transport_side_size">48dp</dimen>
+    <!-- 进度条触摸区高度（PrecisionSeekBar 测量基准） -->
+    <dimen name="seek_touch_height">44dp</dimen>
+    <!-- 播放页顶部工具条 -->
+    <dimen name="np_topbar_height">48dp</dimen>
+    <!-- 工具轨 Chip -->
+    <dimen name="tool_chip_height">34dp</dimen>
+
+    <!-- ==================== 抽屉 / 提示 ==================== -->
+    <dimen name="sheet_handle_width">30dp</dimen>
+    <dimen name="sheet_handle_height">3.5dp</dimen>
+    <dimen name="sheet_handle_top_margin">9dp</dimen>
+    <dimen name="snackbar_min_height">52dp</dimen>
+    <dimen name="dialog_corner">20dp</dimen>
+
+    <!-- ==================== 空态 / 骨架 ==================== -->
+    <dimen name="empty_art_size">84dp</dimen>
+    <dimen name="skeleton_title_height">11dp</dimen>
+    <dimen name="skeleton_meta_height">9dp</dimen>
+</resources>

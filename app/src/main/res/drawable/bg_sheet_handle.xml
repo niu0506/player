@@ -1,2 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
-<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle"><solid android:color="@color/outline_strong"/><corners android:radius="999dp"/></shape>
+<!-- 底部抽屉把手：30×3.5dp 胶囊，控件描边色（≥3:1） -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+    <solid android:color="@color/line_control" />
+    <corners android:radius="@dimen/radius_full" />
+    <size
+        android:width="@dimen/sheet_handle_width"
+        android:height="@dimen/sheet_handle_height" />
+</shape>

@@ -1,2 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle"><solid android:color="#CC05070B"/><corners android:radius="6dp"/></shape>
+<!-- 缩略图上的均衡条徽标：固定媒体黑 + 6dp 圆角 -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+    <solid android:color="#B305070B" />
+    <corners android:radius="@dimen/radius_xxs" />
+</shape>

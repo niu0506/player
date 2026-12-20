@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- RatioFrameLayout：按宽高比测量自身高度 -->
+    <declare-styleable name="RatioFrameLayout">
+        <!-- width / height，例如 16:9 写 1.7778 -->
+        <attr name="aspectRatio" format="float" />
+    </declare-styleable>
+</resources>

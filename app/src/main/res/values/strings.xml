@@ -5,13 +5,9 @@
 
     <string name="scan_local">扫描</string>
     
-    <string name="pip">小窗</string>
     
-    <string name="playlist_title">播放列表</string>
     
-    <string name="check_update">检查更新</string>
     <string name="more">更多</string>
-    <string name="brightness_follow_system">亮度跟随系统</string>
     <string name="reset_local_data">重置本地数据</string>
     <string name="reset_data_message">将删除本地的播放列表、播放进度和缺失文件记录，并重新扫描媒体库。此操作不可撤销。</string>
     <string name="reset_data_confirm">重置</string>
@@ -19,19 +15,14 @@
     <string name="reset_data_failed">重置失败，请稍后重试或清除应用数据</string>
 
     <!-- 播放列表 -->
-    <string name="list_item_index">%1$d</string>
     
-    <string name="list_count">%1$d 个</string>
     
-    <string name="list_count_empty">空</string>
     
-    <string name="list_empty_hint">播放列表还是空的\n点击上方「扫描」导入本地视频和音频</string>
     
     <string name="delete">删除</string>
     
     <string name="undo">撤销</string>
 
-    <string name="playing_indicator">正在播放</string>
     
     <string name="playing_progress">播放中 %1$s</string>
     
@@ -39,11 +30,7 @@
     
     <string name="progress_finished">已看完</string>
 
-    <string name="delete_dialog_title">删除文件</string>
     
-    <string name="delete_dialog_message">确定删除「%1$s」吗？\n文件将从设备中永久删除，播放进度也会被清除。</string>
-
-    <string name="delete_dialog_message_external">确定从播放列表中移除「%1$s」吗？\n该文件来自外部来源，不会删除设备上的原文件。</string>
 
     <!-- 提示信息 -->
     <string name="toast_deleted">已删除</string>
@@ -118,10 +105,7 @@
     <!-- 播放器控制栏无障碍描述 -->
     <string name="player_control_shuffle">随机播放</string>
     <string name="player_control_repeat">循环模式</string>
-    <string name="player_control_fullscreen">全屏</string>
     <string name="player_control_back">退出全屏返回</string>
-    <string name="player_control_more">更多控制</string>
-    <string name="player_control_less">收起控制</string>
     <string name="player_control_previous">上一项</string>
     <string name="player_control_next">下一项</string>
     <string name="player_control_play_pause">播放或暂停</string>
@@ -157,12 +141,8 @@
     <string name="search_clear">清除搜索</string>
     <string name="search_empty_query">输入文件名或文件夹名查找</string>
     <string name="search_no_result">没有找到“%1$s”</string>
-    <string name="search_result_count">找到 %1$d 项</string>
     <string name="action_retry">重试</string>
-    <string name="action_clear">清除</string>
-    <string name="action_cancel">取消</string>
     <string name="scanning">扫描中…</string>
-    <string name="scan_button_desc">扫描本地媒体</string>
     <string name="permission_title">需要媒体访问权限</string>
     <string name="permission_body">授予权限后，才能扫描并播放设备中的音视频。</string>
     <string name="permission_settings_body">媒体权限已被拒绝。请在系统设置中为影音盒开启媒体访问权限后再扫描。</string>
@@ -224,7 +204,6 @@
     <string name="queue_move_up">上移一项</string>
     <string name="queue_move_down">下移一项</string>
     <string name="queue_moved_announcement">已移动到第 %1$d 项，共 %2$d 项</string>
-    <string name="now_playback_announcement">正在播放 %1$s</string>
     <string name="mini_state_buffering">缓冲中…</string>
     <string name="mini_state_playing">播放中</string>
     <string name="mini_state_paused">已暂停</string>
@@ -232,19 +211,16 @@
     <string name="mini_meta">%1$s · %2$s / %3$s</string>
     <string name="now_nextup_label">接下来播放</string>
     <string name="now_tool_shuffle">随机</string>
-    <string name="now_tool_speed">倍速</string>
     <string name="now_tool_pip">小窗</string>
     <string name="now_tool_fullscreen">全屏</string>
     <string name="repeat_order">顺序播放</string>
     <string name="repeat_all">列表循环</string>
     <string name="repeat_one">单曲循环</string>
     <string name="speed_sheet_note">倍速会一直保持到下次修改</string>
-    <string name="speed_value_default">1x</string>
     <string name="audio_sigil_overline">本地音频 · LOCAL</string>
     <string name="audio_sigil_caption">声纹 · 本地音频</string>
     <string name="media_kind_fmt">%1$s · %2$s</string>
     <string name="now_position_total">/ %1$s</string>
-    <string name="selection_scrub_hint">拖动调整进度，远离轨道可细调</string>
 
     <string name="settings_title">设置</string>
     <string name="settings_version">影音盒 · 版本 %1$s</string>
@@ -273,10 +249,6 @@
     <string name="delete_file_title">删除设备文件？</string>
     <string name="delete_file_message">“%1$s”将从设备中永久删除，播放进度也会被清除。此操作无法撤销。</string>
     <string name="delete_file_confirm">删除文件</string>
-    <string name="delete_external_title">移出播放列表？</string>
-    <string name="delete_external_message">仅从影音盒的列表中移除，不会删除设备上的原文件。</string>
     <string name="batch_delete_failed">批量删除失败，请稍后重试</string>
-    <string name="batch_delete_partial_hint">部分文件未删除，已保留在播放列表</string>
-    <string name="update_notes_dialog_cancel">取消</string>
 </resources>
 

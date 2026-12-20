@@ -1,2 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
-<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle"><solid android:color="@color/playback_container"/><corners android:radius="14dp"/></shape>
+<!--
+  队列当前项：playback_container 面板（青绿容器）。
+  为什么不用 surface_highest：深色下 #1B1F27 与抽屉 #15181E 只有 1.08:1，
+  浅色下 #F0F2F6 与 #FFFFFF 只有 1.12:1 —— 纯明度阶在抽屉内不足以分辨。
+  青绿容器靠色相区分，配 on_playback_container 文字（深 10.81:1 / 浅 9.05:1）。
+-->
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+    <solid android:color="@color/playback_container" />
+    <corners android:radius="@dimen/radius_sm" />
+</shape>

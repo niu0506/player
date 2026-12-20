@@ -1,4 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
-<ripple xmlns:android="http://schemas.android.com/apk/res/android" android:color="?attr/colorControlHighlight">
-    <item><shape android:shape="rectangle"><solid android:color="@android:color/transparent"/><corners android:radius="14dp"/></shape></item>
+<!-- 行涟漪：无圆角、无填充，让发丝分隔线成为唯一的行边界 -->
+<ripple xmlns:android="http://schemas.android.com/apk/res/android"
+    android:color="?attr/colorControlHighlight">
+    <item>
+        <shape android:shape="rectangle">
+            <solid android:color="@android:color/transparent" />
+        </shape>
+    </item>
 </ripple>

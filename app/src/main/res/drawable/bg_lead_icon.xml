@@ -1,2 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle"><solid android:color="@color/bg"/><corners android:radius="12dp"/></shape>
+<!-- 设置行引导图标底：surface_highest（比卡片略深一阶），圆角 7dp -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+    <solid android:color="@color/surface_highest" />
+    <corners android:radius="@dimen/radius_sm" />
+</shape>
