@@ -40,6 +40,17 @@ android {
     }
 
     signingConfigs {
+        // 仅本地验证：沙箱内 ~/.android 不可写时，用 workspace 内副本生成 debug 包。
+        // 通过 -PdebugStore=<path> 传入；未传入时走 AGP 默认行为。
+        val debugStore = providers.gradleProperty("debugStore").orNull
+        if (debugStore != null) {
+            create("debugLocal") {
+                storeFile = file(debugStore)
+                storePassword = "android"
+                keyAlias = "androiddebugkey"
+                keyPassword = "android"
+            }
+        }
         create("release") {
             // 签名信息优先级：环境变量 > keystore.properties
             storeFile = System.getenv("KEYSTORE_FILE")?.let { file(it) }
@@ -51,6 +62,9 @@ android {
     }
 
     buildTypes {
+        if (providers.gradleProperty("debugStore").orNull != null) {
+            getByName("debug") { signingConfig = signingConfigs.getByName("debugLocal") }
+        }
         release {
             // 开启混淆与资源压缩
             isMinifyEnabled = true

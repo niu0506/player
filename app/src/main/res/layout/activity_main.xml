@@ -1,4 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!--
+  应用外壳
+  ==========
+  结构：三页常驻（媒体 / 播放 / 设置）+ 底部导航 + 迷你栏 + 多选栏 + 单一播放画面宿主。
+
+  几何规则（唯一事实来源是 @dimen/chrome_*，Kotlin 侧读 ChromeMetrics）：
+    底部导航 60dp，迷你栏 62dp，多选栏 64dp，迷你栏与导航间距 8dp。
+    这些值同时被 PlayerSurfaceController 与 HintMetrics 使用，改一处必须同步改另一处。
+-->
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:id="@+id/root"
@@ -25,18 +34,19 @@
         android:layout_width="match_parent"
         android:layout_height="match_parent" />
 
-    <!-- 底部导航：64dp，root 已消费系统导航栏 inset -->
+    <!--
+      底部导航：60dp 内容高 + root 已消费的系统导航栏 inset。
+      未选中用 text_tertiary，选中用 tonal 指示器 + primary 文字。
+    -->
     <LinearLayout
         android:id="@+id/bottom_navigation"
         android:layout_width="match_parent"
-        android:layout_height="64dp"
+        android:layout_height="@dimen/chrome_nav_height"
         android:layout_gravity="bottom"
         android:orientation="horizontal"
         android:gravity="center_vertical"
-        android:paddingStart="18dp"
-        android:paddingEnd="18dp"
-        android:paddingTop="2dp"
-        android:paddingBottom="6dp"
+        android:paddingStart="@dimen/space_16"
+        android:paddingEnd="@dimen/space_16"
         android:background="@drawable/bg_bottom_nav">
 
         <LinearLayout
@@ -52,14 +62,14 @@
 
             <FrameLayout
                 android:id="@+id/nav_media_icon_wrap"
-                android:layout_width="58dp"
-                android:layout_height="30dp"
+                android:layout_width="56dp"
+                android:layout_height="28dp"
                 android:background="@drawable/bg_nav_indicator">
 
                 <ImageView
                     android:id="@+id/nav_media_icon"
-                    android:layout_width="24dp"
-                    android:layout_height="24dp"
+                    android:layout_width="22dp"
+                    android:layout_height="22dp"
                     android:layout_gravity="center"
                     android:src="@drawable/ic_library"
                     app:tint="@color/on_primary_container"
@@ -72,9 +82,7 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="3dp"
                 android:text="@string/nav_media"
-                android:textSize="12sp"
-                android:fontFamily="sans-serif-medium"
-                android:letterSpacing="0.02"
+                android:textAppearance="@style/TextAppearance.Player.NavLabel"
                 android:textColor="@color/on_primary_container" />
         </LinearLayout>
 
@@ -91,14 +99,14 @@
 
             <FrameLayout
                 android:id="@+id/nav_play_icon_wrap"
-                android:layout_width="58dp"
-                android:layout_height="30dp"
+                android:layout_width="56dp"
+                android:layout_height="28dp"
                 android:background="@android:color/transparent">
 
                 <ImageView
                     android:id="@+id/nav_play_icon"
-                    android:layout_width="24dp"
-                    android:layout_height="24dp"
+                    android:layout_width="22dp"
+                    android:layout_height="22dp"
                     android:layout_gravity="center"
                     android:src="@drawable/ic_play_circle"
                     app:tint="@color/text_tertiary"
@@ -111,9 +119,7 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="3dp"
                 android:text="@string/nav_play"
-                android:textSize="12sp"
-                android:fontFamily="sans-serif-medium"
-                android:letterSpacing="0.02"
+                android:textAppearance="@style/TextAppearance.Player.NavLabel"
                 android:textColor="@color/text_tertiary" />
         </LinearLayout>
 
@@ -130,14 +136,14 @@
 
             <FrameLayout
                 android:id="@+id/nav_settings_icon_wrap"
-                android:layout_width="58dp"
-                android:layout_height="30dp"
+                android:layout_width="56dp"
+                android:layout_height="28dp"
                 android:background="@android:color/transparent">
 
                 <ImageView
                     android:id="@+id/nav_settings_icon"
-                    android:layout_width="24dp"
-                    android:layout_height="24dp"
+                    android:layout_width="22dp"
+                    android:layout_height="22dp"
                     android:layout_gravity="center"
                     android:src="@drawable/ic_tune"
                     app:tint="@color/text_tertiary"
@@ -150,23 +156,24 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="3dp"
                 android:text="@string/nav_settings"
-                android:textSize="12sp"
-                android:fontFamily="sans-serif-medium"
-                android:letterSpacing="0.02"
+                android:textAppearance="@style/TextAppearance.Player.NavLabel"
                 android:textColor="@color/text_tertiary" />
         </LinearLayout>
     </LinearLayout>
 
-    <!-- 设置页 / 媒体页常驻迷你栏；播放页与全屏时不显示 -->
+    <!--
+      迷你播放栏：停靠在导航之上。
+      layout_marginBottom 必须与 ChromeMetrics.miniBottomMargin 一致（navHeight + miniGap）。
+    -->
     <include
         android:id="@+id/mini_player"
         layout="@layout/view_mini_player"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_gravity="bottom"
-        android:layout_marginStart="8dp"
-        android:layout_marginEnd="8dp"
-        android:layout_marginBottom="72dp"
+        android:layout_marginStart="@dimen/space_10"
+        android:layout_marginEnd="@dimen/space_10"
+        android:layout_marginBottom="@dimen/chrome_mini_bottom_margin"
         android:visibility="gone" />
 
     <!-- 多选上下文操作栏：停靠底部，替换导航与迷你栏 -->

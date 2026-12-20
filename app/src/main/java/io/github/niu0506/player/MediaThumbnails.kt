@@ -11,6 +11,8 @@ import android.util.LruCache
 import android.util.Size
 import java.util.Collections
 import java.util.concurrent.Executors
+import androidx.core.net.toUri
+import androidx.core.graphics.scale
 
 /**
  * 视频行缩略图：只读、异步、采样、内存 LruCache，失败记入负缓存避免滚动风暴。
@@ -41,7 +43,7 @@ internal object MediaThumbnails {
         }
         val appContext = context.applicationContext
         executor.execute {
-            val bitmap = runCatching { decode(appContext, Uri.parse(uriString)) }.getOrNull()
+            val bitmap = runCatching { decode(appContext, uriString.toUri()) }.getOrNull()
             if (bitmap != null) {
                 cache.put(key, bitmap)
                 mainHandler.post { onReady(bitmap) }
@@ -74,11 +76,9 @@ internal object MediaThumbnails {
         val maxEdge = maxOf(source.width, source.height)
         if (maxEdge <= MAX_EDGE_PX) return source
         val scale = MAX_EDGE_PX.toFloat() / maxEdge
-        val scaled = Bitmap.createScaledBitmap(
-            source,
+        val scaled = source.scale(
             (source.width * scale).toInt().coerceAtLeast(1),
             (source.height * scale).toInt().coerceAtLeast(1),
-            true,
         )
         if (scaled !== source) source.recycle()
         return scaled

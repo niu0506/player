@@ -1,23 +1,36 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!--
+  迷你播放栏
+  ============
+  高度 62dp（= 瓦片 38dp + 上下各 12dp）。
+  mini_tile_slot 是 PlayerSurfaceController 迷你态动画的终点，
+  改它的尺寸等于改视频画面在迷你栏的显示尺寸 —— 改前先读 PlayerSurfaceController.miniRect()。
+
+  注意：activity_main 里 <include> 的 layout_height 会覆盖本文件根布局高度，
+  因此这里用 minHeight + 精确内容高度保证最终仍是 62dp。
+-->
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
-    android:layout_height="64dp"
-    android:background="@drawable/bg_mini_player"
-    xmlns:app="http://schemas.android.com/apk/res-auto">
+    android:layout_height="wrap_content"
+    android:minHeight="@dimen/chrome_mini_height"
+    android:background="@drawable/bg_mini_player">
 
     <LinearLayout
         android:layout_width="match_parent"
-        android:layout_height="match_parent"
+        android:layout_height="wrap_content"
+        android:minHeight="@dimen/chrome_mini_height"
         android:orientation="horizontal"
         android:gravity="center_vertical"
-        android:paddingStart="11dp"
-        android:paddingEnd="4dp">
+        android:paddingStart="10dp"
+        android:paddingEnd="@dimen/space_4"
+        android:paddingTop="@dimen/mini_vertical_padding"
+        android:paddingBottom="@dimen/mini_vertical_padding">
 
         <FrameLayout
             android:id="@+id/mini_tile_slot"
-            android:layout_width="64dp"
-            android:layout_height="40dp"
-            android:layout_marginStart="0dp"
+            android:layout_width="@dimen/mini_tile_width"
+            android:layout_height="@dimen/mini_tile_height"
             android:importantForAccessibility="no">
 
             <FrameLayout
@@ -28,8 +41,8 @@
                 android:visibility="gone">
 
                 <ImageView
-                    android:layout_width="24dp"
-                    android:layout_height="24dp"
+                    android:layout_width="20dp"
+                    android:layout_height="20dp"
                     android:layout_gravity="center"
                     android:src="@drawable/ic_audio_wave"
                     app:tint="@color/on_playback_container"
@@ -37,66 +50,72 @@
             </FrameLayout>
         </FrameLayout>
 
+        <!-- 文字区整体可点：整条迷你栏除播放键外都能展开播放页 -->
         <LinearLayout
+            android:id="@+id/mini_text_area"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
+            android:minHeight="@dimen/touch_min"
             android:layout_weight="1"
-            android:layout_marginStart="10dp"
-            android:layout_marginEnd="2dp"
-            android:orientation="vertical">
+            android:layout_marginStart="@dimen/space_12"
+            android:layout_marginEnd="@dimen/space_2"
+            android:orientation="vertical"
+            android:gravity="center_vertical"
+            android:background="?attr/selectableItemBackground"
+            android:clickable="true"
+            android:focusable="true">
 
             <TextView
                 android:id="@+id/mini_title"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
+                android:textAppearance="@style/TextAppearance.Player.BodyStrong"
                 android:singleLine="true"
-                android:ellipsize="end"
-                android:textSize="14sp"
-                android:fontFamily="sans-serif-medium"
-                android:textColor="@color/text_primary" />
+                android:ellipsize="end" />
 
             <TextView
                 android:id="@+id/mini_meta"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="2dp"
+                android:layout_marginTop="1dp"
+                android:textAppearance="@style/TextAppearance.Player.MonoCaption"
+                android:textColor="@color/playback"
                 android:singleLine="true"
-                android:ellipsize="end"
-                android:textSize="12sp"
-                android:fontFamily="sans-serif-medium"
-                android:fontFeatureSettings="tnum"
-                android:textColor="@color/text_secondary" />
+                android:ellipsize="end" />
         </LinearLayout>
 
         <ImageButton
             android:id="@+id/mini_play_pause"
-            android:layout_width="48dp"
-            android:layout_height="48dp"
+            android:layout_width="@dimen/touch_min"
+            android:layout_height="@dimen/touch_min"
             android:background="?attr/selectableItemBackgroundBorderless"
             android:src="@drawable/ic_pause"
-            app:tint="@color/primary"
+            app:tint="@color/text_primary"
             android:scaleType="centerInside"
+            android:padding="11dp"
             android:contentDescription="@string/now_pause_desc" />
 
         <ImageButton
             android:id="@+id/mini_next"
-            android:layout_width="48dp"
-            android:layout_height="48dp"
+            android:layout_width="@dimen/touch_min"
+            android:layout_height="@dimen/touch_min"
             android:background="?attr/selectableItemBackgroundBorderless"
             android:src="@drawable/ic_next"
-            app:tint="@color/text_primary"
+            app:tint="@color/text_secondary"
             android:scaleType="centerInside"
+            android:padding="12dp"
             android:contentDescription="@string/now_next_desc" />
     </LinearLayout>
 
+    <!-- 进度线：内缩 12dp 与圆角对齐，贴在底边 -->
     <ProgressBar
         android:id="@+id/mini_progress"
         style="?android:attr/progressBarStyleHorizontal"
         android:layout_width="match_parent"
-        android:layout_height="2dp"
+        android:layout_height="@dimen/row_progress_height"
         android:layout_gravity="bottom"
-        android:layout_marginStart="20dp"
-        android:layout_marginEnd="20dp"
+        android:layout_marginStart="@dimen/space_12"
+        android:layout_marginEnd="@dimen/space_12"
         android:max="1000"
         android:progressDrawable="@drawable/progress_mini" />
 </FrameLayout>

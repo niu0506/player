@@ -4,7 +4,7 @@
     android:layout_height="match_parent"
     android:orientation="vertical"
     android:background="@color/bg"
-    android:paddingBottom="64dp"
+    android:paddingBottom="@dimen/chrome_nav_height"
     xmlns:app="http://schemas.android.com/apk/res-auto">
 
     <!-- 多选上下文顶栏：长按行或从操作抽屉进入多选时替换普通头部 -->
@@ -35,9 +35,7 @@
             android:layout_weight="1"
             android:layout_marginStart="2dp"
             android:singleLine="true"
-            android:textSize="20sp"
-            android:fontFamily="sans-serif-medium"
-            android:textColor="@color/text_primary" />
+            android:textAppearance="@style/TextAppearance.Player.Headline" />
 
         <TextView
             android:id="@+id/btn_select_all"
@@ -52,7 +50,7 @@
             android:focusable="true"
             android:singleLine="true"
             android:text="@string/selection_all"
-            android:textSize="14sp"
+            android:textSize="12.5sp"
             android:fontFamily="sans-serif-medium"
             android:textColor="@color/primary" />
     </LinearLayout>
@@ -95,7 +93,7 @@
             android:hint="@string/search_hint"
             android:textColorHint="@color/text_tertiary"
             android:textColor="@color/text_primary"
-            android:textSize="14sp"
+            android:textSize="13.5sp"
             android:fontFamily="sans-serif"
             android:singleLine="true"
             android:inputType="text"
@@ -121,9 +119,9 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:orientation="vertical"
-        android:paddingStart="16dp"
-        android:paddingEnd="16dp"
-        android:paddingTop="6dp">
+        android:paddingStart="@dimen/gutter_page"
+        android:paddingEnd="@dimen/gutter_page"
+        android:paddingTop="@dimen/space_4">
 
         <LinearLayout
             android:layout_width="match_parent"
@@ -138,17 +136,12 @@
                 android:layout_weight="1"
                 android:singleLine="true"
                 android:text="@string/library_title"
-                android:textSize="28sp"
-                android:fontFamily="sans-serif"
-                android:textStyle="bold"
-                android:letterSpacing="-0.01"
-                android:includeFontPadding="false"
-                android:textColor="@color/text_primary" />
+                android:textAppearance="@style/TextAppearance.Player.Display" />
 
             <ImageButton
                 android:id="@+id/btn_search"
-                android:layout_width="48dp"
-                android:layout_height="48dp"
+                android:layout_width="@dimen/touch_min"
+                android:layout_height="@dimen/touch_min"
                 android:background="?attr/selectableItemBackgroundBorderless"
                 android:src="@drawable/ic_search"
                 app:tint="@color/text_secondary"
@@ -157,38 +150,19 @@
 
             <TextView
                 android:id="@+id/btn_scan"
-                android:layout_width="wrap_content"
-                android:layout_height="48dp"
-                android:minWidth="48dp"
-                android:layout_marginStart="2dp"
-                android:background="@drawable/bg_tonal_pill"
+                style="@style/Widget.Player.ScanButton"
+                android:layout_marginStart="@dimen/space_4"
                 android:drawableStart="@drawable/ic_scan"
-                android:drawablePadding="6dp"
-                android:drawableTint="@color/on_primary_container"
-                android:paddingStart="12dp"
-                android:paddingEnd="13dp"
-                android:gravity="center"
-                android:clickable="true"
-                android:focusable="true"
-                android:singleLine="true"
-                android:text="@string/scan_local"
-                android:textSize="14sp"
-                android:fontFamily="sans-serif-medium"
-                android:includeFontPadding="false"
-                android:textColor="@color/on_primary_container" />
+                android:text="@string/scan_local" />
         </LinearLayout>
 
         <TextView
             android:id="@+id/tv_count"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginTop="2dp"
+            android:layout_marginTop="1dp"
             android:singleLine="true"
-            android:textSize="12sp"
-            android:fontFamily="sans-serif-medium"
-            android:letterSpacing="0.02"
-            android:fontFeatureSettings="tnum"
-            android:textColor="@color/text_tertiary" />
+            android:textAppearance="@style/TextAppearance.Player.MonoCaption" />
 
         <LinearLayout
             android:layout_width="match_parent"
@@ -212,50 +186,31 @@
 
                     <TextView
                         android:id="@+id/chip_all"
-                        style="@style/PlayerWidget.Chip"
-                        android:layout_marginEnd="8dp"
-                        android:background="@drawable/bg_chip_selected"
+                        style="@style/Widget.Player.Chip"
+                        android:layout_marginEnd="@dimen/space_8"
+                        android:background="@drawable/bg_chip_selected_solid"
                         android:text="@string/filter_all"
-                        android:textColor="@color/on_primary_container" />
+                        android:textColor="@color/on_primary" />
 
                     <TextView
                         android:id="@+id/chip_video"
-                        style="@style/PlayerWidget.Chip"
-                        android:layout_marginEnd="8dp"
-                        android:background="@drawable/bg_chip_unselected"
-                        android:text="@string/filter_video"
-                        android:textColor="@color/text_secondary" />
+                        style="@style/Widget.Player.Chip"
+                        android:layout_marginEnd="@dimen/space_8"
+                        android:text="@string/filter_video" />
 
                     <TextView
                         android:id="@+id/chip_audio"
-                        style="@style/PlayerWidget.Chip"
-                        android:layout_marginEnd="8dp"
-                        android:background="@drawable/bg_chip_unselected"
-                        android:text="@string/filter_audio"
-                        android:textColor="@color/text_secondary" />
+                        style="@style/Widget.Player.Chip"
+                        android:text="@string/filter_audio" />
                 </LinearLayout>
             </HorizontalScrollView>
 
             <TextView
                 android:id="@+id/btn_sort"
-                android:layout_width="wrap_content"
-                android:layout_height="48dp"
-                android:layout_marginStart="4dp"
-                android:minWidth="48dp"
-                android:background="?attr/selectableItemBackgroundBorderless"
+                style="@style/Widget.Player.SortButton"
+                android:layout_marginStart="@dimen/space_4"
                 android:drawableStart="@drawable/ic_sort"
-                android:drawablePadding="4dp"
-                android:drawableTint="@color/text_secondary"
-                android:paddingStart="6dp"
-                android:paddingEnd="2dp"
-                android:gravity="center"
-                android:clickable="true"
-                android:focusable="true"
-                android:singleLine="true"
-                android:text="@string/sort_default"
-                android:textSize="12sp"
-                android:fontFamily="sans-serif-medium"
-                android:textColor="@color/text_secondary" />
+                android:text="@string/sort_default" />
         </LinearLayout>
     </LinearLayout>
 
@@ -305,8 +260,7 @@
             android:layout_weight="1"
             android:paddingTop="8dp"
             android:paddingBottom="8dp"
-            android:textSize="13sp"
-            android:lineSpacingExtra="2dp"
+            android:textAppearance="@style/TextAppearance.Player.Caption"
             android:textColor="@color/text_primary" />
 
         <TextView
@@ -321,7 +275,7 @@
             android:clickable="true"
             android:focusable="true"
             android:singleLine="true"
-            android:textSize="14sp"
+            android:textSize="12.5sp"
             android:fontFamily="sans-serif-medium"
             android:textColor="@color/primary"
             android:visibility="gone" />
@@ -343,6 +297,26 @@
             android:paddingBottom="16dp"
             android:overScrollMode="never"
             android:scrollbars="none" />
+
+        <!-- 骨架屏：首次加载时替代居中转圈，结构与真实行同构 -->
+        <LinearLayout
+            android:id="@+id/library_skeleton"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:orientation="vertical"
+            android:paddingTop="@dimen/space_8"
+            android:visibility="gone"
+            android:importantForAccessibility="noHideDescendants">
+
+            <include layout="@layout/item_skeleton_row" />
+            <include layout="@layout/item_skeleton_row" />
+            <include layout="@layout/item_skeleton_row" />
+            <include layout="@layout/item_skeleton_row" />
+            <include layout="@layout/item_skeleton_row" />
+            <include layout="@layout/item_skeleton_row" />
+            <include layout="@layout/item_skeleton_row" />
+            <include layout="@layout/item_skeleton_row" />
+        </LinearLayout>
 
         <LinearLayout
             android:id="@+id/library_state"
@@ -377,9 +351,7 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="18dp"
                 android:gravity="center"
-                android:textSize="20sp"
-                android:fontFamily="sans-serif-medium"
-                android:textColor="@color/text_primary" />
+                android:textAppearance="@style/TextAppearance.Player.Headline" />
 
             <TextView
                 android:id="@+id/state_body"
@@ -387,26 +359,12 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="8dp"
                 android:gravity="center"
-                android:textSize="14sp"
-                android:lineSpacingExtra="3dp"
-                android:textColor="@color/text_secondary" />
+                android:textAppearance="@style/TextAppearance.Player.Body" />
 
             <TextView
                 android:id="@+id/state_action"
-                android:layout_width="wrap_content"
-                android:layout_height="48dp"
-                android:layout_marginTop="22dp"
-                android:minWidth="48dp"
-                android:paddingStart="24dp"
-                android:paddingEnd="24dp"
-                android:gravity="center"
-                android:background="@drawable/bg_tonal_pill"
-                android:clickable="true"
-                android:focusable="true"
-                android:singleLine="true"
-                android:textSize="14sp"
-                android:fontFamily="sans-serif-medium"
-                android:textColor="@color/on_primary_container"
+                style="@style/Widget.Player.ScanButton"
+                android:layout_marginTop="@dimen/space_24"
                 android:visibility="gone" />
         </LinearLayout>
     </FrameLayout>

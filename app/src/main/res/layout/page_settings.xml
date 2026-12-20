@@ -4,7 +4,7 @@
     android:layout_height="match_parent"
     android:orientation="vertical"
     android:background="@color/bg"
-    android:paddingBottom="64dp"
+    android:paddingBottom="@dimen/chrome_nav_height"
     android:visibility="gone"
     xmlns:app="http://schemas.android.com/apk/res-auto">
 
@@ -19,9 +19,9 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:orientation="vertical"
-            android:paddingStart="16dp"
-            android:paddingEnd="16dp"
-            android:paddingBottom="20dp">
+            android:paddingStart="@dimen/gutter_page"
+            android:paddingEnd="@dimen/gutter_page"
+            android:paddingBottom="@dimen/space_20">
 
             <LinearLayout
                 android:layout_width="match_parent"
@@ -34,35 +34,27 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:text="@string/settings_title"
-                    android:textSize="28sp"
-                    android:fontFamily="sans-serif"
-                    android:textStyle="bold"
-                    android:letterSpacing="-0.01"
-                    android:includeFontPadding="false"
-                    android:textColor="@color/text_primary" />
+                    android:textAppearance="@style/TextAppearance.Player.Display" />
 
                 <TextView
                     android:id="@+id/tv_settings_version"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="4dp"
+                    android:layout_marginTop="@dimen/space_2"
                     android:singleLine="true"
-                    android:textSize="12sp"
-                    android:fontFamily="sans-serif-medium"
-                    android:letterSpacing="0.03"
-                    android:textColor="@color/text_tertiary" />
+                    android:textAppearance="@style/TextAppearance.Player.MonoCaption" />
             </LinearLayout>
 
             <TextView
                 style="@style/PlayerWidget.SectionLabel"
                 android:layout_marginStart="4dp"
-                android:layout_marginTop="19dp"
+                android:layout_marginTop="@dimen/space_20"
                 android:text="@string/settings_appearance" />
 
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="8dp"
+                android:layout_marginTop="@dimen/space_8"
                 android:orientation="vertical"
                 android:background="@drawable/bg_settings_group">
 
@@ -70,25 +62,25 @@
                     android:id="@+id/setting_theme"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:minHeight="66dp"
+                    android:minHeight="@dimen/row_settings_height"
                     android:orientation="horizontal"
                     android:gravity="center_vertical"
-                    android:paddingStart="16dp"
-                    android:paddingEnd="10dp"
-                    android:paddingTop="11dp"
-                    android:paddingBottom="11dp"
+                    android:paddingStart="@dimen/gutter_page"
+                    android:paddingEnd="@dimen/space_10"
+                    android:paddingTop="@dimen/space_8"
+                    android:paddingBottom="@dimen/space_8"
                     android:background="?attr/selectableItemBackground"
                     android:clickable="true"
                     android:focusable="true">
 
                     <FrameLayout
-                        android:layout_width="34dp"
-                        android:layout_height="34dp"
+                        android:layout_width="28dp"
+                        android:layout_height="28dp"
                         android:background="@drawable/bg_lead_icon">
 
                         <ImageView
-                            android:layout_width="20dp"
-                            android:layout_height="20dp"
+                            android:layout_width="16dp"
+                            android:layout_height="16dp"
                             android:layout_gravity="center"
                             android:src="@drawable/ic_theme"
                             app:tint="@color/text_secondary"
@@ -99,7 +91,7 @@
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
                         android:layout_weight="1"
-                        android:layout_marginStart="13dp"
+                        android:layout_marginStart="@dimen/space_12"
                         android:orientation="vertical">
 
                         <TextView
@@ -128,13 +120,13 @@
             <TextView
                 style="@style/PlayerWidget.SectionLabel"
                 android:layout_marginStart="4dp"
-                android:layout_marginTop="19dp"
+                android:layout_marginTop="@dimen/space_20"
                 android:text="@string/settings_playback" />
 
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="8dp"
+                android:layout_marginTop="@dimen/space_8"
                 android:orientation="vertical"
                 android:background="@drawable/bg_settings_group">
 
@@ -142,25 +134,25 @@
                     android:id="@+id/setting_brightness"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:minHeight="66dp"
+                    android:minHeight="@dimen/row_settings_height"
                     android:orientation="horizontal"
                     android:gravity="center_vertical"
-                    android:paddingStart="16dp"
-                    android:paddingEnd="10dp"
-                    android:paddingTop="11dp"
-                    android:paddingBottom="11dp"
+                    android:paddingStart="@dimen/gutter_page"
+                    android:paddingEnd="@dimen/space_10"
+                    android:paddingTop="@dimen/space_8"
+                    android:paddingBottom="@dimen/space_8"
                     android:background="?attr/selectableItemBackground"
                     android:clickable="true"
                     android:focusable="true">
 
                     <FrameLayout
-                        android:layout_width="34dp"
-                        android:layout_height="34dp"
+                        android:layout_width="28dp"
+                        android:layout_height="28dp"
                         android:background="@drawable/bg_lead_icon">
 
                         <ImageView
-                            android:layout_width="20dp"
-                            android:layout_height="20dp"
+                            android:layout_width="16dp"
+                            android:layout_height="16dp"
                             android:layout_gravity="center"
                             android:src="@drawable/ic_sun"
                             app:tint="@color/text_secondary"
@@ -171,7 +163,7 @@
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
                         android:layout_weight="1"
-                        android:layout_marginStart="13dp"
+                        android:layout_marginStart="@dimen/space_12"
                         android:orientation="vertical">
 
                         <TextView
@@ -200,13 +192,13 @@
             <TextView
                 style="@style/PlayerWidget.SectionLabel"
                 android:layout_marginStart="4dp"
-                android:layout_marginTop="19dp"
+                android:layout_marginTop="@dimen/space_20"
                 android:text="@string/settings_data" />
 
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="8dp"
+                android:layout_marginTop="@dimen/space_8"
                 android:orientation="vertical"
                 android:background="@drawable/bg_settings_group">
 
@@ -214,25 +206,25 @@
                     android:id="@+id/setting_reset"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:minHeight="66dp"
+                    android:minHeight="@dimen/row_settings_height"
                     android:orientation="horizontal"
                     android:gravity="center_vertical"
-                    android:paddingStart="16dp"
-                    android:paddingEnd="10dp"
-                    android:paddingTop="11dp"
-                    android:paddingBottom="11dp"
+                    android:paddingStart="@dimen/gutter_page"
+                    android:paddingEnd="@dimen/space_10"
+                    android:paddingTop="@dimen/space_8"
+                    android:paddingBottom="@dimen/space_8"
                     android:background="?attr/selectableItemBackground"
                     android:clickable="true"
                     android:focusable="true">
 
                     <FrameLayout
-                        android:layout_width="34dp"
-                        android:layout_height="34dp"
+                        android:layout_width="28dp"
+                        android:layout_height="28dp"
                         android:background="@drawable/bg_lead_icon_danger">
 
                         <ImageView
-                            android:layout_width="20dp"
-                            android:layout_height="20dp"
+                            android:layout_width="16dp"
+                            android:layout_height="16dp"
                             android:layout_gravity="center"
                             android:src="@drawable/ic_trash"
                             app:tint="@color/error"
@@ -243,7 +235,7 @@
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
                         android:layout_weight="1"
-                        android:layout_marginStart="13dp"
+                        android:layout_marginStart="@dimen/space_12"
                         android:orientation="vertical">
 
                         <TextView
@@ -269,13 +261,13 @@
             <TextView
                 style="@style/PlayerWidget.SectionLabel"
                 android:layout_marginStart="4dp"
-                android:layout_marginTop="19dp"
+                android:layout_marginTop="@dimen/space_20"
                 android:text="@string/settings_about" />
 
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="8dp"
+                android:layout_marginTop="@dimen/space_8"
                 android:orientation="vertical"
                 android:background="@drawable/bg_settings_group">
 
@@ -283,25 +275,25 @@
                     android:id="@+id/setting_update"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:minHeight="66dp"
+                    android:minHeight="@dimen/row_settings_height"
                     android:orientation="horizontal"
                     android:gravity="center_vertical"
-                    android:paddingStart="16dp"
-                    android:paddingEnd="10dp"
-                    android:paddingTop="11dp"
-                    android:paddingBottom="11dp"
+                    android:paddingStart="@dimen/gutter_page"
+                    android:paddingEnd="@dimen/space_10"
+                    android:paddingTop="@dimen/space_8"
+                    android:paddingBottom="@dimen/space_8"
                     android:background="?attr/selectableItemBackground"
                     android:clickable="true"
                     android:focusable="true">
 
                     <FrameLayout
-                        android:layout_width="34dp"
-                        android:layout_height="34dp"
+                        android:layout_width="28dp"
+                        android:layout_height="28dp"
                         android:background="@drawable/bg_lead_icon">
 
                         <ImageView
-                            android:layout_width="20dp"
-                            android:layout_height="20dp"
+                            android:layout_width="16dp"
+                            android:layout_height="16dp"
                             android:layout_gravity="center"
                             android:src="@drawable/ic_refresh"
                             app:tint="@color/text_secondary"
@@ -312,7 +304,7 @@
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
                         android:layout_weight="1"
-                        android:layout_marginStart="13dp"
+                        android:layout_marginStart="@dimen/space_12"
                         android:orientation="vertical">
 
                         <TextView

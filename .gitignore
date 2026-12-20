@@ -27,3 +27,10 @@ keystore/
 keystore.properties
 *.keystore
 *.jks
+# 本地模拟器与构建临时目录（仅本机验证用）
+.emulator/
+.emulator-avd/
+.emulator-tmp/
+.emulator-home/
+.fakehome/
+.android-debug/

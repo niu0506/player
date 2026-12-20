@@ -4,15 +4,11 @@ import android.animation.Animator
 import android.animation.AnimatorListenerAdapter
 import android.animation.ValueAnimator
 import android.annotation.SuppressLint
-import android.app.Activity
 import android.app.PictureInPictureParams
-import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.ActivityInfo
-import android.content.res.Configuration
 import android.graphics.Rect
-import android.media.AudioManager
 import android.os.BatteryManager
 import android.os.Build
 import android.os.Handler
@@ -21,8 +17,6 @@ import android.text.format.DateFormat
 import android.util.Rational
 import android.view.Gravity
 import android.view.View
-import android.view.ViewGroup
-import android.view.WindowManager
 import android.view.animation.PathInterpolator
 import android.widget.FrameLayout
 import androidx.annotation.RequiresApi
@@ -37,6 +31,7 @@ import androidx.media3.ui.AspectRatioFrameLayout
 import io.github.niu0506.player.databinding.ActivityMainBinding
 import java.util.Date
 import kotlin.math.roundToInt
+import androidx.core.view.isVisible
 
 /**
  * 单一播放画面宿主控制器。
@@ -126,7 +121,7 @@ class PlayerSurfaceController(
     fun ensureValidBounds() {
         if (isImmersive || animationRunning() || mode == SurfaceMode.HIDDEN) return
         val lp = binding.playerCard.layoutParams as FrameLayout.LayoutParams
-        if (binding.playerCard.visibility == View.VISIBLE &&
+        if (binding.playerCard.isVisible &&
             (binding.playerCard.width <= 0 || binding.playerCard.height <= 0 || lp.width <= 0 || lp.height <= 0)
         ) {
             binding.root.post { if (!isImmersive && mode != SurfaceMode.HIDDEN) alignToCurrentSurface() }
@@ -232,11 +227,12 @@ class PlayerSurfaceController(
             interpolator = if (expanding) expandInterpolator else collapseInterpolator
             addUpdateListener { valueAnimator ->
                 val f = valueAnimator.animatedValue as Float
-                val l = lerp(start.left, target.left, f)
-                val t = lerp(start.top, target.top, f)
-                val r = lerp(start.right, target.right, f)
-                val b = lerp(start.bottom, target.bottom, f)
-                applyCardRect(Rect(l, t, r, b), lerpF(startRadius, endRadiusPx, f))
+                // 逐帧在起止矩形之间插值，得到当前帧的位置与圆角
+                val l = interpolateInt(start.left, target.left, f)
+                val t = interpolateInt(start.top, target.top, f)
+                val r = interpolateInt(start.right, target.right, f)
+                val b = interpolateInt(start.bottom, target.bottom, f)
+                applyCardRect(Rect(l, t, r, b), interpolateFloat(startRadius, endRadiusPx, f))
             }
             addListener(object : AnimatorListenerAdapter() {
                 private var cancelled = false
@@ -257,8 +253,13 @@ class PlayerSurfaceController(
         anim.start()
     }
 
-    private fun lerp(a: Int, b: Int, f: Float): Int = (a + (b - a) * f).roundToInt()
-    private fun lerpF(a: Float, b: Float, f: Float): Float = a + (b - a) * f
+    /** 线性插值（整数）：以 [fraction] 在 [from] 与 [to] 之间取值。 */
+    private fun interpolateInt(from: Int, to: Int, fraction: Float): Int =
+        (from + (to - from) * fraction).roundToInt()
+
+    /** 线性插值（浮点）：用于圆角半径过渡。 */
+    private fun interpolateFloat(from: Float, to: Float, fraction: Float): Float =
+        from + (to - from) * fraction
 
     // ---------- 普通形态 ----------
 
@@ -278,7 +279,7 @@ class PlayerSurfaceController(
         mode = SurfaceMode.MINI
         setChromeVisible(false)
         binding.playerView.setResizeMode(AspectRatioFrameLayout.RESIZE_MODE_FIT)
-        binding.miniPlayer.miniTileSlot.doOnLayout { slot ->
+        binding.miniPlayer.miniTileSlot.doOnLayout {
             if (request != targetRequestId || mode != SurfaceMode.MINI || isImmersive) return@doOnLayout
             val target = miniRect()
             val duration = if (animated && fromExpanded) 280L else 0L
@@ -297,11 +298,11 @@ class PlayerSurfaceController(
     fun expandToStage(animated: Boolean = true) {
         targetRequestId++
         val request = targetRequestId
-        val hadCard = binding.playerCard.visibility == View.VISIBLE
+        val hadCard = binding.playerCard.isVisible
         mode = SurfaceMode.EXPANDED
         setChromeVisible(false)
         binding.playerView.setResizeMode(AspectRatioFrameLayout.RESIZE_MODE_FIT)
-        binding.nowPlayingPage.npVideoStageSlot.doOnLayout { slot ->
+        binding.nowPlayingPage.npVideoStageSlot.doOnLayout {
             if (request != targetRequestId || mode != SurfaceMode.EXPANDED || isImmersive) return@doOnLayout
             val target = stageRect()
             val duration = if (animated && hadCard) 320L else 0L
@@ -530,7 +531,7 @@ class PlayerSurfaceController(
         setChromeVisible(false)
     }
 
-    fun onConfigurationChanged(newConfig: Configuration) {
+    fun onConfigurationChanged() {
         binding.root.post {
             if (isImmersive) applyImmersiveBounds() else alignToCurrentSurface()
         }
@@ -554,17 +555,12 @@ class PlayerSurfaceController(
         scheduleAutoHide()
     }
 
-    fun hideChrome() {
-        if (!isFullscreen || isInPipMode) return
-        setChromeVisible(false)
-    }
 
     fun toggleChrome() {
         if (!isFullscreen || isInPipMode || pipPreparing) return
         if (chromeVisible) setChromeVisible(false) else showChrome()
     }
 
-    fun isChromeVisible(): Boolean = chromeVisible
 
     private fun setChromeVisible(visible: Boolean) {
         val show = visible && isFullscreen && !isInPipMode && !pipPreparing
@@ -594,11 +590,10 @@ class PlayerSurfaceController(
         if (ctrl?.isPlaying == true) {
             scheduleAutoHide()
         } else {
+            // 暂停：取消自动收起，并保持 chrome 当前显隐状态。
+            // 手势/耳机暂停时若它已收起就保持收起（单击仍可呼出），
+            // 用 chrome 按钮暂停时它本来可见，不做额外弹回。
             handler.removeCallbacks(autoHideRunnable)
-            if (!chromeVisible) {
-                // 通过手势/耳机暂停时若 chrome 刚好已收起，保持收起，单击仍可呼出；
-                // 通过 chrome 按钮暂停时它本来就是可见的，无需额外弹回。
-            }
         }
     }
 

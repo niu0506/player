@@ -35,9 +35,7 @@
             android:layout_marginStart="2dp"
             android:singleLine="true"
             android:ellipsize="end"
-            android:textSize="16sp"
-            android:fontFamily="sans-serif-medium"
-            android:textColor="@color/media_text" />
+            android:textAppearance="@style/TextAppearance.Player.MediaTitle" />
 
         <TextView
             android:id="@+id/fs_clock"
@@ -45,9 +43,7 @@
             android:layout_height="wrap_content"
             android:layout_marginStart="8dp"
             android:singleLine="true"
-            android:textSize="12sp"
-            android:fontFamily="sans-serif-medium"
-            android:textColor="@color/media_text_muted" />
+            android:textAppearance="@style/TextAppearance.Player.MediaCaption" />
 
         <TextView
             android:id="@+id/fs_battery"
@@ -55,10 +51,7 @@
             android:layout_height="wrap_content"
             android:layout_marginStart="6dp"
             android:singleLine="true"
-            android:textSize="12sp"
-            android:fontFamily="sans-serif-medium"
-            android:fontFeatureSettings="tnum"
-            android:textColor="@color/media_text_muted" />
+            android:textAppearance="@style/TextAppearance.Player.MediaCaption" />
     </LinearLayout>
 
     <ProgressBar
@@ -81,8 +74,7 @@
         android:paddingBottom="10dp"
         android:background="@drawable/bg_gesture_overlay"
         android:gravity="center"
-        android:textColor="@color/media_text"
-        android:textSize="15sp"
+        android:textAppearance="@style/TextAppearance.Player.MediaTitle"
         android:fontFamily="sans-serif-medium"
         android:lineSpacingExtra="3dp"
         android:visibility="gone" />
@@ -111,10 +103,7 @@
                 android:layout_height="wrap_content"
                 android:minWidth="42dp"
                 android:singleLine="true"
-                android:textSize="13sp"
-                android:fontFamily="sans-serif-medium"
-                android:fontFeatureSettings="tnum"
-                android:textColor="@color/media_text" />
+                android:textAppearance="@style/TextAppearance.Player.MediaMono" />
 
             <io.github.niu0506.player.PrecisionSeekBar
                 android:id="@+id/fs_seek"
@@ -131,10 +120,7 @@
                 android:minWidth="42dp"
                 android:gravity="end"
                 android:singleLine="true"
-                android:textSize="13sp"
-                android:fontFamily="sans-serif-medium"
-                android:fontFeatureSettings="tnum"
-                android:textColor="@color/media_text_muted" />
+                android:textAppearance="@style/TextAppearance.Player.MediaMonoMuted" />
         </LinearLayout>
 
         <LinearLayout
@@ -227,10 +213,7 @@
                     android:focusable="true"
                     android:singleLine="true"
                     android:text="@string/speed_default_label"
-                    android:textSize="13sp"
-                    android:fontFamily="sans-serif-medium"
-                    android:fontFeatureSettings="tnum"
-                    android:textColor="@color/media_text" />
+                    android:textAppearance="@style/TextAppearance.Player.MediaMono" />
 
                 <ImageButton
                     android:id="@+id/fs_audio"

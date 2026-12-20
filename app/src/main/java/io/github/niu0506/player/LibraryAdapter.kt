@@ -7,6 +7,7 @@ import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import androidx.core.content.ContextCompat
+import androidx.core.widget.TextViewCompat
 import androidx.recyclerview.widget.DiffUtil
 import androidx.recyclerview.widget.RecyclerView
 import io.github.niu0506.player.databinding.ItemLibraryHeaderBinding
@@ -72,23 +73,7 @@ internal class LibraryAdapter(
         val oldEntries = ArrayList(entries)
         diffJob = diffScope.launch {
             val myJob = coroutineContext[Job]
-            val diff = DiffUtil.calculateDiff(object : DiffUtil.Callback() {
-                override fun getOldListSize(): Int = oldEntries.size
-                override fun getNewListSize(): Int = newEntries.size
-                override fun areItemsTheSame(oldItemPosition: Int, newItemPosition: Int): Boolean {
-                    val old = oldEntries[oldItemPosition]
-                    val new = newEntries[newItemPosition]
-                    return when {
-                        old is LibraryEntry.Header && new is LibraryEntry.Header -> old.folderKey == new.folderKey
-                        old is LibraryEntry.Media && new is LibraryEntry.Media ->
-                            mediaKey(old.item.uri) == mediaKey(new.item.uri)
-                        else -> false
-                    }
-                }
-
-                override fun areContentsTheSame(oldItemPosition: Int, newItemPosition: Int): Boolean =
-                    oldEntries[oldItemPosition] == newEntries[newItemPosition]
-            })
+            val diff = DiffUtil.calculateDiff(diffCallback(oldEntries, newEntries))
             withContext(Dispatchers.Main) {
                 if (myJob?.isActive != true) return@withContext
                 entries.clear()
@@ -96,6 +81,31 @@ internal class LibraryAdapter(
                 diff.dispatchUpdatesTo(this@LibraryAdapter)
             }
         }
+    }
+
+    /**
+     * 通用差分回调：submitList（后台线程）与 updateItem（主线程）共用。
+     * 身份按「分组键 / 媒体 key」判定，内容按 data class 相等性判定。
+     */
+    private fun diffCallback(
+        oldEntries: List<LibraryEntry>,
+        newEntries: List<LibraryEntry>,
+    ) = object : DiffUtil.Callback() {
+        override fun getOldListSize(): Int = oldEntries.size
+        override fun getNewListSize(): Int = newEntries.size
+
+        override fun areItemsTheSame(oldItemPosition: Int, newItemPosition: Int): Boolean {
+            // 以 old 为 when 主题，配合 smart cast 直接比较，避免重复写 `old is X && ...`
+            return when (val old = oldEntries[oldItemPosition]) {
+                is LibraryEntry.Header -> (newEntries[newItemPosition] as? LibraryEntry.Header)
+                    ?.folderKey == old.folderKey
+                is LibraryEntry.Media -> (newEntries[newItemPosition] as? LibraryEntry.Media)
+                    ?.let { mediaKey(it.item.uri) == mediaKey(old.item.uri) } == true
+            }
+        }
+
+        override fun areContentsTheSame(oldItemPosition: Int, newItemPosition: Int): Boolean =
+            oldEntries[oldItemPosition] == newEntries[newItemPosition]
     }
 
     private fun buildEntries(list: List<MediaItemData>): List<LibraryEntry> {
@@ -124,18 +134,30 @@ internal class LibraryAdapter(
         return result
     }
 
-    /** 单条时长回填等场景的局部更新；差分进行中返回 false 让调用方整表提交。 */
+    /**
+     * 单条时长回填等场景的局部更新；差分进行中返回 false 让调用方整表提交。
+     *
+     * 与 [submitList] 共用同一个 DiffUtil 回调，只派发精确的增删改事件：
+     * 不使用整表刷新，因为那会让 RecyclerView 重绑全部可见行、丢弃 ViewHolder 复用，
+     * 列表越长代价越大（扫描目录时可能上千行）。
+     *
+     * 该路径的回调在主线程同步执行：单条内容变化，差分规模为 O(列表长度)，
+     * 相比一次全量重绑仍然便宜得多。
+     */
     fun updateItem(item: MediaItemData): Boolean {
         if (isDiffing) return false
         val index = rawPlaylist.indexOfFirst { mediaKey(it.uri) == mediaKey(item.uri) }
         if (index < 0) return false
         if (rawPlaylist[index] == item) return true
         rawPlaylist = rawPlaylist.toMutableList().also { it[index] = item }
+
+        // 条目结构（分组/筛选/搜索）可能因该条内容变化而改变，交给 DiffUtil 算出精确增删改。
         val newEntries = buildEntries(rawPlaylist)
         diffJob?.cancel()
+        val diff = DiffUtil.calculateDiff(diffCallback(entries, newEntries))
         entries.clear()
         entries.addAll(newEntries)
-        notifyDataSetChanged()
+        diff.dispatchUpdatesTo(this)
         return true
     }
 
@@ -173,10 +195,6 @@ internal class LibraryAdapter(
         if (itemCount > 0) notifyItemRangeChanged(0, itemCount)
     }
 
-    fun selectedItems(): List<MediaItemData> {
-        if (selectedKeys.isEmpty()) return emptyList()
-        return rawPlaylist.filter { mediaKey(it.uri).value in selectedKeys }
-    }
 
     fun allVisibleKeys(): Set<String> =
         entries.filterIsInstance<LibraryEntry.Media>().mapTo(LinkedHashSet()) { mediaKey(it.item.uri).value }
@@ -213,7 +231,7 @@ internal class LibraryAdapter(
             }
             is MediaVH -> {
                 val entry = entries.getOrNull(position) as? LibraryEntry.Media ?: return
-                bindMedia(holder, entry)
+                bindMedia(holder, entry, position)
             }
         }
     }
@@ -221,13 +239,14 @@ internal class LibraryAdapter(
     override fun onBindViewHolder(holder: RecyclerView.ViewHolder, position: Int, payloads: MutableList<Any>) {
         if (holder is MediaVH && payloads.isNotEmpty() && payloads.all { it === progressPayload }) {
             val entry = entries.getOrNull(position) as? LibraryEntry.Media ?: return
+            // 进度快路径只更新元信息与进度条，不动缩略图与均衡器动画
             bindMeta(holder, entry)
             return
         }
         super.onBindViewHolder(holder, position, payloads)
     }
 
-    private fun bindMedia(holder: MediaVH, entry: LibraryEntry.Media) {
+    private fun bindMedia(holder: MediaVH, entry: LibraryEntry.Media, position: Int) {
         val b = holder.binding
         val context = holder.itemView.context
         val item = entry.item
@@ -238,7 +257,18 @@ internal class LibraryAdapter(
         val playingNow = active && isPlaying
 
         b.rowRoot.isSelected = selected
-        b.rowRoot.setBackgroundResource(if (selected) R.drawable.bg_row_selected else R.drawable.bg_row_ripple)
+        b.rowRoot.setBackgroundResource(
+            when {
+                selected -> R.drawable.bg_row_selected
+                active -> R.drawable.bg_row_current
+                else -> R.drawable.bg_row_ripple
+            }
+        )
+        // 当前项（播放或暂停）：左侧青绿指示条 + 渐变底，只强调这一行
+        b.curIndicator.visibility = if (active && !selected) View.VISIBLE else View.GONE
+        // 分组内首行不画分隔线，让分组头成为视觉起点
+        val isFirstInGroup = position > 0 && entries.getOrNull(position - 1) !is LibraryEntry.Media
+        b.topHairline.visibility = if (isFirstInGroup) View.INVISIBLE else View.VISIBLE
         b.tvName.text = item.name
         b.btnMore.visibility = if (selectionMode) View.GONE else View.VISIBLE
         b.btnMore.contentDescription = context.getString(R.string.item_more_desc, item.name)
@@ -366,7 +396,7 @@ internal class LibraryAdapter(
         if (iconRes != 0) {
             b.tvMeta.setCompoundDrawablesRelativeWithIntrinsicBounds(iconRes, 0, 0, 0)
             b.tvMeta.compoundDrawablePadding = (4 * context.resources.displayMetrics.density).toInt()
-            b.tvMeta.compoundDrawableTintList = ColorStateList.valueOf(color)
+            TextViewCompat.setCompoundDrawableTintList(b.tvMeta, ColorStateList.valueOf(color))
         } else {
             b.tvMeta.setCompoundDrawablesRelativeWithIntrinsicBounds(0, 0, 0, 0)
         }

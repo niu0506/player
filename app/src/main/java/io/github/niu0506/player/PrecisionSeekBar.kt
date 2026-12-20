@@ -78,7 +78,6 @@ class PrecisionSeekBar @JvmOverloads constructor(
         if (changed) invalidate()
     }
 
-    fun getTargetPositionMs(): Long = if (dragging) targetMs else positionMs
 
     val isDragging: Boolean
         get() = dragging

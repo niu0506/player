@@ -34,8 +34,6 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -63,11 +61,6 @@ internal fun mediaKey(uri: Uri): MediaKey = mediaKey(uri.toString())
 
 internal fun mediaKey(uri: String): MediaKey =
     MediaKey(uri.substringBefore('?').trimEnd('/'))
-
-/** 兼容旧调用方的字符串形式；新代码优先使用 [MediaKey]。 */
-fun normalizeUri(uri: Uri): String = mediaKey(uri).value
-
-fun normalizeUri(uri: String): String = mediaKey(uri).value
 
 internal fun scanDisplayNameOrFallback(raw: String?, fallback: String): String =
     if (raw.isNullOrBlank()) fallback else raw
@@ -930,9 +923,6 @@ object PlayerRepository {
 
     private val playlistUpdates = MutableStateFlow<List<MediaItemData>>(emptyList())
 
-    /** 播放列表的只读观察入口；写入统一经本对象的原子命令完成。 */
-    val playlistFlow: StateFlow<List<MediaItemData>> = playlistUpdates.asStateFlow()
-
     @Volatile
     private var progressState: Map<String, Long> = emptyMap()
 
@@ -975,7 +965,6 @@ object PlayerRepository {
     /** 当前权威排序模式；UI 展示排序名称与分组时读取。 */
     fun getPlaylistOrderMode(): PlaylistOrderMode = orderModeState
 
-    fun isLoaded(): Boolean = loadSucceeded
 
     /** 清空内存状态；调用方需持有 [stateLock]。 */
     private fun clearMemoryStateLocked() {

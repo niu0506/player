@@ -12,6 +12,7 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import androidx.annotation.DimenRes
 import androidx.annotation.DrawableRes
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
@@ -21,7 +22,6 @@ import androidx.core.view.WindowInsetsControllerCompat
 import com.google.android.material.bottomsheet.BottomSheetBehavior
 import com.google.android.material.bottomsheet.BottomSheetDialog
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
-import java.util.Locale
 import kotlin.math.roundToInt
 
 internal data class SheetOption(
@@ -37,22 +37,29 @@ internal data class SheetOption(
 private fun dp(context: android.content.Context, value: Float): Int =
     (value * context.resources.displayMetrics.density).roundToInt()
 
+/** 从 dimens.xml 读取像素值；抽屉所有尺寸都走这里，禁止再写字面量。 */
+private fun dimen(context: android.content.Context, @DimenRes id: Int): Int =
+    context.resources.getDimensionPixelSize(id)
+
 /** 墨光底部抽屉构建器：统一把手、圆角、标题、选项行、空态与全屏沉浸处理。 */
 internal class SheetBuilder(private val activity: AppCompatActivity) {
-    val dialog = BottomSheetDialog(activity)
+    val dialog = BottomSheetDialog(activity, R.style.ThemeOverlay_Player_BottomSheet)
     val content = LinearLayout(activity).apply {
         orientation = LinearLayout.VERTICAL
         layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
         setBackgroundResource(R.drawable.bg_bottom_sheet)
-        setPadding(0, 0, 0, dp(activity, 24f))
+        setPadding(0, 0, 0, dimen(activity, R.dimen.space_24))
     }
 
     fun addHandle() {
         val handle = View(activity)
         handle.setBackgroundResource(R.drawable.bg_sheet_handle)
-        val lp = LinearLayout.LayoutParams(dp(activity, 32f), dp(activity, 4f)).apply {
+        val lp = LinearLayout.LayoutParams(
+            dimen(activity, R.dimen.sheet_handle_width),
+            dimen(activity, R.dimen.sheet_handle_height),
+        ).apply {
             gravity = Gravity.CENTER_HORIZONTAL
-            topMargin = dp(activity, 11f)
+            topMargin = dimen(activity, R.dimen.sheet_handle_top_margin)
         }
         content.addView(handle, lp)
     }
@@ -60,35 +67,31 @@ internal class SheetBuilder(private val activity: AppCompatActivity) {
     fun addTitle(title: String, helper: CharSequence? = null) {
         val titleView = TextView(activity).apply {
             text = title
-            textSize = 20f
-            typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
-            setTextColor(ContextCompat.getColor(activity, R.color.text_primary))
-            includeFontPadding = false
+            setTextAppearance(R.style.TextAppearance_Player_Headline)
         }
         val lp = LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT,
             LinearLayout.LayoutParams.WRAP_CONTENT,
         ).apply {
-            leftMargin = dp(activity, 20f)
-            rightMargin = dp(activity, 20f)
-            topMargin = dp(activity, 15f)
+            leftMargin = dimen(activity, R.dimen.space_20)
+            rightMargin = dimen(activity, R.dimen.space_20)
+            topMargin = dimen(activity, R.dimen.space_12)
         }
         content.addView(titleView, lp)
         if (!helper.isNullOrBlank()) {
             val helperView = TextView(activity).apply {
                 text = helper
-                textSize = 13f
-                setTextColor(ContextCompat.getColor(activity, R.color.text_secondary))
-                setLineSpacing(0f, 1.15f)
+                setTextAppearance(R.style.TextAppearance_Player_Body)
+                setTextColor(ContextCompat.getColor(activity, R.color.text_tertiary))
             }
             val hlp = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT,
             ).apply {
-                leftMargin = dp(activity, 20f)
-                rightMargin = dp(activity, 20f)
-                topMargin = dp(activity, 6f)
-                bottomMargin = dp(activity, 8f)
+                leftMargin = dimen(activity, R.dimen.space_20)
+                rightMargin = dimen(activity, R.dimen.space_20)
+                topMargin = dimen(activity, R.dimen.space_6)
+                bottomMargin = dimen(activity, R.dimen.space_8)
             }
             content.addView(helperView, hlp)
         }
@@ -97,10 +100,13 @@ internal class SheetBuilder(private val activity: AppCompatActivity) {
     fun addNote(text: CharSequence) {
         val view = TextView(activity).apply {
             this.text = text
-            textSize = 13f
-            setTextColor(ContextCompat.getColor(activity, R.color.text_secondary))
-            setPadding(dp(activity, 20f), dp(activity, 4f), dp(activity, 20f), dp(activity, 8f))
-            setLineSpacing(0f, 1.15f)
+            setTextAppearance(R.style.TextAppearance_Player_Body)
+            setPadding(
+                dimen(activity, R.dimen.space_20),
+                dimen(activity, R.dimen.space_4),
+                dimen(activity, R.dimen.space_20),
+                dimen(activity, R.dimen.space_8),
+            )
         }
         content.addView(view, LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT,
@@ -112,25 +118,32 @@ internal class SheetBuilder(private val activity: AppCompatActivity) {
         val box = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
-            setPadding(dp(activity, 24f), dp(activity, 18f), dp(activity, 24f), dp(activity, 24f))
+            setPadding(
+                dimen(activity, R.dimen.space_24),
+                dimen(activity, R.dimen.space_16),
+                dimen(activity, R.dimen.space_24),
+                dimen(activity, R.dimen.space_24),
+            )
         }
         val icon = ImageView(activity).apply {
             setImageResource(iconRes)
-            layoutParams = LinearLayout.LayoutParams(dp(activity, 76f), dp(activity, 76f))
+            layoutParams = LinearLayout.LayoutParams(
+                dimen(activity, R.dimen.empty_art_size),
+                dimen(activity, R.dimen.empty_art_size),
+            )
             importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
         }
         box.addView(icon)
         val tv = TextView(activity).apply {
             text = message
-            textSize = 14f
+            setTextAppearance(R.style.TextAppearance_Player_Body)
             gravity = Gravity.CENTER
-            setTextColor(ContextCompat.getColor(activity, R.color.text_secondary))
-            setLineSpacing(0f, 1.15f)
+            setTextColor(ContextCompat.getColor(activity, R.color.text_tertiary))
         }
         box.addView(tv, LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.WRAP_CONTENT,
             LinearLayout.LayoutParams.WRAP_CONTENT,
-        ).apply { topMargin = dp(activity, 14f) })
+        ).apply { topMargin = dimen(activity, R.dimen.space_12) })
         content.addView(box, LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT,
             LinearLayout.LayoutParams.WRAP_CONTENT,
@@ -141,7 +154,7 @@ internal class SheetBuilder(private val activity: AppCompatActivity) {
         val lp = LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT,
             LinearLayout.LayoutParams.WRAP_CONTENT,
-        ).apply { topMargin = dp(activity, topMarginDp) }
+        ).apply { topMargin = dp(activity, topMarginDp) }   // 调用方语义值，保留 dp 换算
         content.addView(view, lp)
     }
 
@@ -150,8 +163,13 @@ internal class SheetBuilder(private val activity: AppCompatActivity) {
         val row = LinearLayout(activity).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            minimumHeight = dp(activity, 56f)
-            setPadding(dp(activity, 20f), dp(activity, 9f), dp(activity, 16f), dp(activity, 9f))
+            minimumHeight = dimen(activity, R.dimen.row_option_height)
+            setPadding(
+                dimen(activity, R.dimen.space_20),
+                dimen(activity, R.dimen.space_8),
+                dimen(activity, R.dimen.space_16),
+                dimen(activity, R.dimen.space_8),
+            )
             isClickable = option.enabled
             isFocusable = option.enabled
             setBackgroundResource(
@@ -173,9 +191,10 @@ internal class SheetBuilder(private val activity: AppCompatActivity) {
                 imageTintList = ColorStateList.valueOf(secondaryColor)
                 importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
             }
-            val iconLp = LinearLayout.LayoutParams(dp(activity, 24f), dp(activity, 24f)).apply {
-                rightMargin = dp(activity, 14f)
-            }
+            val iconLp = LinearLayout.LayoutParams(
+                dimen(activity, R.dimen.icon_lg),
+                dimen(activity, R.dimen.icon_lg),
+            ).apply { rightMargin = dimen(activity, R.dimen.space_12) }
             row.addView(icon, iconLp)
         }
         val textBox = LinearLayout(activity).apply {
@@ -184,23 +203,23 @@ internal class SheetBuilder(private val activity: AppCompatActivity) {
         }
         val title = TextView(activity).apply {
             text = option.title
-            textSize = 16f
-            typeface = if (option.selected) Typeface.create("sans-serif-medium", Typeface.NORMAL) else Typeface.create("sans-serif", Typeface.NORMAL)
+            setTextAppearance(
+                if (option.selected) R.style.TextAppearance_Player_BodyStrong
+                else R.style.TextAppearance_Player_Body
+            )
             setTextColor(contentColor)
-            includeFontPadding = false
         }
         textBox.addView(title)
         if (!option.subtitle.isNullOrBlank()) {
             val sub = TextView(activity).apply {
                 text = option.subtitle
-                textSize = 13f
+                setTextAppearance(R.style.TextAppearance_Player_Caption)
                 setTextColor(secondaryColor)
-                setLineSpacing(0f, 1.15f)
             }
             textBox.addView(sub, LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT,
-            ).apply { topMargin = dp(activity, 3f) })
+            ).apply { topMargin = dimen(activity, R.dimen.space_2) })
         }
         row.addView(textBox)
         if (option.selected) {
@@ -209,9 +228,10 @@ internal class SheetBuilder(private val activity: AppCompatActivity) {
                 imageTintList = ColorStateList.valueOf(ContextCompat.getColor(activity, R.color.primary))
                 importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
             }
-            row.addView(check, LinearLayout.LayoutParams(dp(activity, 20f), dp(activity, 20f)).apply {
-                leftMargin = dp(activity, 10f)
-            })
+            row.addView(check, LinearLayout.LayoutParams(
+                dimen(activity, R.dimen.icon_md),
+                dimen(activity, R.dimen.icon_md),
+            ).apply { leftMargin = dimen(activity, R.dimen.space_8) })
         }
         if (option.enabled) {
             row.setOnClickListener {
@@ -223,10 +243,10 @@ internal class SheetBuilder(private val activity: AppCompatActivity) {
             LinearLayout.LayoutParams.MATCH_PARENT,
             LinearLayout.LayoutParams.WRAP_CONTENT,
         ).apply {
-            leftMargin = dp(activity, 11f)
-            rightMargin = dp(activity, 11f)
-            bottomMargin = dp(activity, 2f)
-            topMargin = dp(activity, 2f)
+            leftMargin = dimen(activity, R.dimen.space_8)
+            rightMargin = dimen(activity, R.dimen.space_8)
+            bottomMargin = dimen(activity, R.dimen.space_2)
+            topMargin = dimen(activity, R.dimen.space_2)
         }
         content.addView(row, lp)
     }
@@ -288,7 +308,8 @@ internal fun AppCompatActivity.showSpeedSheet(
     builder.addTitle(getString(R.string.speed_dialog_title))
     val grid = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL
-        setPadding(dp(this@showSpeedSheet, 12f), dp(this@showSpeedSheet, 12f), dp(this@showSpeedSheet, 12f), 0)
+        val pad = dimen(this@showSpeedSheet, R.dimen.space_12)
+        setPadding(pad, pad, pad, 0)
     }
     val chunks = levels.toList().chunked(4)
     chunks.forEach { rowItems ->
@@ -300,17 +321,17 @@ internal fun AppCompatActivity.showSpeedSheet(
             val selected = kotlin.math.abs(speed - selectedSpeed) < 0.001f
             val chip = TextView(this).apply {
                 text = label
-                textSize = 15f
+                setTextAppearance(R.style.TextAppearance_Player_BodyStrong)
                 gravity = Gravity.CENTER
-                typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
-                includeFontPadding = false
                 setTextColor(
                     ContextCompat.getColor(
                         this@showSpeedSheet,
-                        if (selected) R.color.on_primary_container else R.color.text_primary,
+                        if (selected) R.color.on_primary_container else R.color.text_secondary,
                     )
                 )
-                setBackgroundResource(if (selected) R.drawable.bg_chip_selected else R.drawable.bg_chip_unselected)
+                setBackgroundResource(
+                    if (selected) R.drawable.bg_tool_chip_selected else R.drawable.bg_tool_chip
+                )
                 isClickable = true
                 isFocusable = true
                 contentDescription = getString(R.string.speed_dialog_title) + " " + label
@@ -319,18 +340,24 @@ internal fun AppCompatActivity.showSpeedSheet(
                     onSelected(speed)
                 }
             }
-            val lp = LinearLayout.LayoutParams(0, dp(this, 48f), 1f).apply {
-                leftMargin = dp(this@showSpeedSheet, 4f)
-                rightMargin = dp(this@showSpeedSheet, 4f)
-                topMargin = dp(this@showSpeedSheet, 4f)
-                bottomMargin = dp(this@showSpeedSheet, 4f)
+            val gap = dimen(this@showSpeedSheet, R.dimen.space_4)
+            val lp = LinearLayout.LayoutParams(
+                0,
+                dimen(this@showSpeedSheet, R.dimen.touch_comfortable),
+                1f,
+            ).apply {
+                leftMargin = gap
+                rightMargin = gap
+                topMargin = gap
+                bottomMargin = gap
             }
             row.addView(chip, lp)
         }
         repeat(4 - rowItems.size) {
+            val gap = dimen(this@showSpeedSheet, R.dimen.space_4)
             row.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f).apply {
-                leftMargin = dp(this@showSpeedSheet, 4f)
-                rightMargin = dp(this@showSpeedSheet, 4f)
+                leftMargin = gap
+                rightMargin = gap
             })
         }
         grid.addView(row)
@@ -433,7 +460,12 @@ internal fun AppCompatActivity.showItemActionsSheet(
     builder.addHandle()
     val header = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL
-        setPadding(dp(this@showItemActionsSheet, 20f), dp(this@showItemActionsSheet, 15f), dp(this@showItemActionsSheet, 20f), dp(this@showItemActionsSheet, 10f))
+        setPadding(
+            dimen(this@showItemActionsSheet, R.dimen.space_20),
+            dimen(this@showItemActionsSheet, R.dimen.space_12),
+            dimen(this@showItemActionsSheet, R.dimen.space_20),
+            dimen(this@showItemActionsSheet, R.dimen.space_8),
+        )
     }
     val title = TextView(this).apply {
         text = item.name
@@ -455,7 +487,7 @@ internal fun AppCompatActivity.showItemActionsSheet(
         textSize = 12f
         typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
         setTextColor(ContextCompat.getColor(this@showItemActionsSheet, R.color.text_secondary))
-        setPadding(0, dp(this@showItemActionsSheet, 5f), 0, 0)
+        setPadding(0, dimen(this@showItemActionsSheet, R.dimen.space_4), 0, 0)
     }
     header.addView(meta)
     builder.addCustom(header)
@@ -493,7 +525,7 @@ internal fun AppCompatActivity.showConfirmDialog(
     destructive: Boolean = false,
     onConfirm: (() -> Unit)? = null,
 ): AlertDialog {
-    val dialog = MaterialAlertDialogBuilder(this)
+    val dialog = MaterialAlertDialogBuilder(this, R.style.ThemeOverlay_Player_Dialog)
         .setTitle(title)
         .setMessage(message)
         .setPositiveButton(positive) { _, _ -> onConfirm?.invoke() }

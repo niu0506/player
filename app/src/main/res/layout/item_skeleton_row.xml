@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 骨架构行：与 item_library_media 同构（56×40 瓦片 + 主/次文字条） -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="@dimen/row_media_height"
+    android:orientation="horizontal"
+    android:gravity="center_vertical"
+    android:paddingStart="@dimen/gutter_page"
+    android:paddingEnd="@dimen/gutter_page">
+
+    <View
+        android:layout_width="@dimen/row_media_thumb_width"
+        android:layout_height="@dimen/row_media_thumb_height"
+        android:background="@drawable/bg_skeleton" />
+
+    <LinearLayout
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_weight="1"
+        android:layout_marginStart="@dimen/space_12"
+        android:orientation="vertical">
+
+        <View
+            android:layout_width="match_parent"
+            android:layout_height="@dimen/skeleton_title_height"
+            android:layout_marginEnd="@dimen/space_48"
+            android:background="@drawable/bg_skeleton" />
+
+        <View
+            android:layout_width="120dp"
+            android:layout_height="@dimen/skeleton_meta_height"
+            android:layout_marginTop="@dimen/space_8"
+            android:background="@drawable/bg_skeleton" />
+    </LinearLayout>
+</LinearLayout>

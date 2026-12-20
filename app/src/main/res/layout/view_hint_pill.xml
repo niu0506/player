@@ -1,24 +1,33 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!--
+  提示条（Snackbar）
+  ==================
+  悬浮面板：minHeight 52dp、圆角 10dp、surface_raised + 发丝描边。
+  操作区是独立的 36dp 文字按钮（原实现点击区不足 48dp，这里用 minHeight 44dp 撑开）。
+
+  语义色由代码按 HintKind 注入：
+    INFO    → primary
+    SUCCESS → playback
+    ERROR   → error（整条换成 error_container 底）
+-->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="wrap_content"
     android:layout_height="wrap_content"
-    android:minHeight="56dp"
+    android:minHeight="@dimen/snackbar_min_height"
     android:orientation="horizontal"
     android:gravity="center_vertical"
     android:background="@drawable/bg_hint_pill"
     android:elevation="6dp"
-    android:paddingStart="16dp"
-    android:paddingEnd="6dp"
-    android:paddingTop="4dp"
-    android:paddingBottom="4dp"
+    android:paddingStart="@dimen/space_12"
+    android:paddingEnd="@dimen/space_4"
     android:clickable="true"
     android:focusable="true">
 
     <ImageView
         android:id="@+id/iv_hint_icon"
-        android:layout_width="20dp"
-        android:layout_height="20dp"
-        android:layout_marginEnd="10dp"
+        android:layout_width="@dimen/icon_sm"
+        android:layout_height="@dimen/icon_sm"
+        android:layout_marginEnd="@dimen/space_10"
         android:importantForAccessibility="no"
         android:src="@drawable/ic_hint_info" />
 
@@ -29,26 +38,25 @@
         android:maxWidth="268dp"
         android:maxLines="2"
         android:ellipsize="end"
-        android:textColor="@color/text_primary"
-        android:textSize="14sp"
-        android:lineSpacingExtra="2dp"
-        android:fontFamily="sans-serif" />
+        android:textAppearance="@style/TextAppearance.Player.Body"
+        android:textColor="@color/text_primary" />
 
     <TextView
         android:id="@+id/tv_hint_action"
         android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:minWidth="48dp"
-        android:minHeight="48dp"
-        android:layout_marginStart="4dp"
-        android:paddingStart="12dp"
-        android:paddingEnd="12dp"
+        android:layout_height="@dimen/touch_min"
+        android:minWidth="@dimen/touch_min"
+        android:layout_marginStart="@dimen/space_4"
+        android:paddingStart="@dimen/space_12"
+        android:paddingEnd="@dimen/space_12"
         android:gravity="center"
         android:background="?attr/selectableItemBackgroundBorderless"
         android:clickable="true"
         android:focusable="true"
-        android:textColor="@color/primary"
-        android:textSize="14sp"
+        android:singleLine="true"
+        android:textSize="12.5sp"
         android:fontFamily="sans-serif-medium"
+        android:letterSpacing="0.02"
+        android:textColor="@color/primary"
         android:visibility="gone" />
 </LinearLayout>

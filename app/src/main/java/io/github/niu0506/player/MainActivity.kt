@@ -4,17 +4,15 @@ package io.github.niu0506.player
 import android.app.Application
 import android.app.RecoverableSecurityException
 import android.content.ComponentName
-import android.content.Context
 import android.content.Intent
 import android.content.IntentSender
 import android.content.pm.PackageManager
-import android.content.res.Configuration
 import android.content.res.ColorStateList
-import android.graphics.Canvas
+import android.content.res.Configuration
 import android.database.ContentObserver
+import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
-import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.Typeface
 import android.net.Uri
@@ -27,15 +25,11 @@ import android.provider.OpenableColumns
 import android.text.Editable
 import android.text.TextWatcher
 import android.util.Log
-import android.view.Gravity
-import android.view.KeyEvent
+import android.util.TypedValue
 import android.view.View
-import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
-import android.widget.EditText
 import android.widget.ImageView
-import android.widget.ProgressBar
 import android.widget.TextView
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.SystemBarStyle
@@ -49,11 +43,12 @@ import androidx.annotation.RequiresApi
 import androidx.annotation.StringRes
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
-import androidx.appcompat.widget.PopupMenu
 import androidx.core.content.ContextCompat
-import androidx.core.content.IntentCompat
 import androidx.core.net.toUri
-import androidx.core.view.ViewCompat
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.isVisible
+import androidx.core.widget.TextViewCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
@@ -67,16 +62,13 @@ import androidx.media3.common.Player
 import androidx.media3.common.TrackSelectionOverride
 import androidx.media3.common.Tracks
 import androidx.media3.common.VideoSize
-import androidx.media3.common.util.RepeatModeUtil
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import androidx.recyclerview.widget.DefaultItemAnimator
-import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.ItemTouchHelper
+import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
-import androidx.recyclerview.widget.SimpleItemAnimator
-import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.common.util.concurrent.ListenableFuture
 import io.github.niu0506.player.databinding.ActivityMainBinding
 import kotlinx.coroutines.Dispatchers
@@ -85,7 +77,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.Locale
 import kotlin.math.abs
-import kotlin.math.roundToInt
 
 class PlayerApp : Application() {
     internal val playbackCoordinator = PlaybackCoordinator()
@@ -108,6 +99,7 @@ class PlayerApp : Application() {
 @OptIn(UnstableApi::class)
 class MainActivity : AppCompatActivity() {
     private lateinit var binding: ActivityMainBinding
+    private val shell by lazy { ChromeMetrics(this) }
     private lateinit var adapter: LibraryAdapter
 
     private enum class AppTab { MEDIA, PLAY, SETTINGS }
@@ -119,8 +111,6 @@ class MainActivity : AppCompatActivity() {
     private var searchActive: Boolean = false
     private var libraryFilter: MediaFilter = MediaFilter.ALL
     private var scanInProgress: Boolean = false
-    private var selectionAllVisible: Boolean = false
-    private var librariesBound: Boolean = false
 
     /** 仅作为 Repository 权威列表的渲染快照，所有写操作都经 Repository 原子命令完成。 */
     private var playlist: List<MediaItemData> = emptyList()
@@ -339,7 +329,14 @@ class MainActivity : AppCompatActivity() {
         playback.dropProgress(dismissed.item.uri.toString())
     }
 
-    /** 删除媒体文件：Android 11+ 统一弹系统删除确认，低版本按各自规则取得授权。 */
+    /**
+     * 删除媒体文件：Android 11+ 统一弹系统删除确认，低版本按各自规则取得授权。
+     *
+     * 版本分支保持「先判 SDK 再调用」的字面结构 —— lint 的 NewApi 检查要靠
+     * `Build.VERSION.SDK_INT >= X` 单独成条件来证明调用安全；写成复合条件
+     * （`strategy == A && SDK_INT >= X`）会让它无法推断，误报高版本 API 调用。
+     * 策略枚举 [DeleteStrategy] 用于单测验证「该走哪条路」的判断逻辑。
+     */
     private fun deleteMediaFile(uri: Uri) {
         when {
             Build.VERSION.SDK_INT >= Build.VERSION_CODES.R -> {
@@ -352,16 +349,16 @@ class MainActivity : AppCompatActivity() {
                 }
                 launchDeleteRequest(uri, request)
             }
+
             Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q -> deleteFileOnQ(uri, allowConsent = true)
+
+            hasLegacyWritePermission() -> deleteFileOnLegacy(uri)
+
             else -> {
-                if (hasLegacyWritePermission()) {
-                    deleteFileOnLegacy(uri)
-                } else {
-                    pendingFileDeleteUri = uri
-                    writeStoragePermission.launch(
-                        android.Manifest.permission.WRITE_EXTERNAL_STORAGE
-                    )
-                }
+                pendingFileDeleteUri = uri
+                writeStoragePermission.launch(
+                    android.Manifest.permission.WRITE_EXTERNAL_STORAGE
+                )
             }
         }
     }
@@ -410,13 +407,14 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    /** 系统删除确认通过后继续：Android 10 还需按授权重试一次删除。 */
+    /** 系统删除确认通过后继续：仅 Android 10 需要按授权重试一次删除。 */
     private fun onFileDeleteApproved(uri: Uri) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
-                deleteFileOnQ(uri, allowConsent = false)
-                return
-            }
+        // 仅 Android 10 需要按授权重试；11+ 的系统删除请求已完成实际删除。
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q &&
+            Build.VERSION.SDK_INT < Build.VERSION_CODES.R
+        ) {
+            deleteFileOnQ(uri, allowConsent = false)
+            return
         }
         // Android 11+ 的系统删除请求已完成实际删除
         onFileDeleted(uri)
@@ -804,7 +802,9 @@ class MainActivity : AppCompatActivity() {
 
     private fun setupControllerExtras() {
         val mini = binding.miniPlayer
+        // 整条迷你栏可点开播放页；文字区同样可点，让标题成为最自然的命中目标。
         mini.root.setOnClickListener { openNowPlaying() }
+        mini.miniTextArea.setOnClickListener { openNowPlaying() }
         mini.miniPlayPause.setOnClickListener { togglePlayPause() }
         mini.miniNext.setOnClickListener { skipNext() }
 
@@ -830,14 +830,14 @@ class MainActivity : AppCompatActivity() {
         np.npSeek.onSeek = { targetMs -> seekFromUser(targetMs) }
         np.npSeek.onScrubStateChanged = { scrubbing -> onScrubStateChanged(scrubbing) }
         np.npSeek.onScrubChanged = { targetMs -> onScrubTargetChanged(targetMs, fullscreen = false) }
-        np.npScroll.setOnScrollChangeListener(View.OnScrollChangeListener { _, _, _, _, _ ->
+        np.npScroll.setOnScrollChangeListener { _, _, _, _, _ ->
             if (currentTab == AppTab.PLAY && !surfaceController.isImmersive &&
                 surfaceController.mode == PlayerSurfaceController.SurfaceMode.EXPANDED &&
                 surfaceController.animationRunning().not()
             ) {
                 surfaceController.alignToCurrentSurface()
             }
-        })
+        }
 
         val chrome = binding.playerChrome
         chrome.fsBack.setOnClickListener { surfaceController.setFullscreen(false) }
@@ -868,9 +868,6 @@ class MainActivity : AppCompatActivity() {
         binding.playerChrome.fsSpeed.text = label
     }
 
-    private fun speedsIndex(speed: Float): Int =
-        speedLevels.indexOfFirst { it == speed }.takeIf { it >= 0 }
-            ?: speedLevels.indexOfFirst { it == 1.0f }
 
     private fun showSpeedSelection() {
         val ctrl = controller ?: return
@@ -1527,12 +1524,11 @@ class MainActivity : AppCompatActivity() {
 
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
-        if (::surfaceController.isInitialized) surfaceController.onConfigurationChanged(newConfig)
+        if (::surfaceController.isInitialized) surfaceController.onConfigurationChanged()
     }
 
     // ==================== 壳、导航与主题外观 ====================
 
-    private fun dp(value: Float): Int = (value * resources.displayMetrics.density).roundToInt()
 
     private fun setupShell() {
         val page = binding.libraryPage
@@ -1639,7 +1635,7 @@ class MainActivity : AppCompatActivity() {
         val settings = binding.settingsPage
         val mode = ThemeController.read(this)
         settings.tvThemeValue.text = getString(mode.labelRes)
-        val brightnessPrefs = getSharedPreferences("gesture_settings", Context.MODE_PRIVATE)
+        val brightnessPrefs = getSharedPreferences("gesture_settings", MODE_PRIVATE)
         settings.tvBrightnessValue.text = getString(
             if (brightnessPrefs.contains("manual_brightness")) R.string.settings_brightness_manual
             else R.string.settings_brightness_system
@@ -1736,15 +1732,16 @@ class MainActivity : AppCompatActivity() {
         val miniVisible = navVisible && currentTab != AppTab.PLAY && hasCurrent
         binding.miniPlayer.root.visibility = if (miniVisible) View.VISIBLE else View.GONE
 
-        val navHeight = dp(64f)
-        val extraMini = if (miniVisible) dp(72f) else 0
-        val libBottom = when {
-            selectionMode -> dp(68f)
-            searchActive -> 0
-            else -> navHeight + extraMini
-        }
-        page.root.setPadding(0, 0, 0, libBottom)
-        binding.settingsPage.root.setPadding(0, 0, 0, navHeight + extraMini)
+        // 迷你栏高度可能因字号缩放而变化：实测优先，未测量时回退到 token。
+        val miniH = binding.miniPlayer.root.takeIf { it.height > 0 }?.height ?: 0
+        val navHeight = shell.navHeight
+        val chromeStack = navHeight +
+            if (miniVisible) shell.miniHeightOr(miniH) + shell.miniGap else 0
+        page.root.setPadding(
+            0, 0, 0,
+            shell.contentBottomInset(selectionMode, searchActive, miniVisible, miniH),
+        )
+        binding.settingsPage.root.setPadding(0, 0, 0, chromeStack)
         binding.nowPlayingPage.root.setPadding(0, 0, 0, navHeight)
         updateNavSelection()
         updateHintMetrics()
@@ -1752,8 +1749,8 @@ class MainActivity : AppCompatActivity() {
 
     private fun updateNavSelection() {
         fun style(wrap: View, icon: ImageView, label: TextView, active: Boolean) {
-            wrap.setBackgroundResource(if (active) R.drawable.bg_nav_indicator else android.R.color.transparent)
-            val color = ContextCompat.getColor(this, if (active) R.color.on_primary_container else R.color.text_tertiary)
+            wrap.setBackgroundResource(NavColors.wrapBackground(active))
+            val color = NavColors.contentColor(this, active)
             icon.imageTintList = ColorStateList.valueOf(color)
             label.setTextColor(color)
         }
@@ -1767,16 +1764,13 @@ class MainActivity : AppCompatActivity() {
 
     private fun updateHintMetrics() {
         if (!::binding.isInitialized || !::surfaceController.isInitialized) return
-        val extraDp = when {
-            surfaceController.isImmersive -> 8
-            searchActive -> 8
-            selectionMode -> 68
-            else -> {
-                val miniVisible = binding.miniPlayer.root.visibility == View.VISIBLE
-                64 + if (miniVisible) 72 else 0
-            }
-        }
-        HintMetrics.extraBottomPx = dp(extraDp.toFloat())
+        HintMetrics.extraBottomPx = shell.hintExtraBottom(
+            immersive = surfaceController.isImmersive,
+            searchActive = searchActive,
+            selectionMode = selectionMode,
+            miniVisible = binding.miniPlayer.root.isVisible,
+            measuredMiniHeight = binding.miniPlayer.root.height,
+        )
     }
 
     // ==================== 媒体库外观、筛选与排序 ====================
@@ -1784,6 +1778,35 @@ class MainActivity : AppCompatActivity() {
     private fun showLibraryLoading() {
         libraryLoading = true
         refreshLibraryChrome()
+    }
+
+    /**
+     * 骨架屏：仅在「首次加载且尚无数据」时显示，避免扫描刷新时列表闪空。
+     * 动画用 alpha 呼吸表达「正在进行」，不引入 ObjectAnimator 循环占用。
+     */
+    private fun setSkeletonVisible(visible: Boolean) {
+        val skeleton = binding.libraryPage.librarySkeleton
+        if (!visible) {
+            skeleton.visibility = View.GONE
+            skeleton.animate().cancel()
+            skeleton.alpha = 1f
+            return
+        }
+        if (skeleton.isVisible) return
+        skeleton.visibility = View.VISIBLE
+        skeleton.alpha = 1f
+        skeleton.animate()
+            .alpha(0.45f)
+            .setDuration(900L)
+            .setStartDelay(180L)
+            .withEndAction {
+                skeleton.animate()
+                    .alpha(1f)
+                    .setDuration(900L)
+                    .withEndAction { if (skeleton.isVisible) setSkeletonVisible(true) }
+                    .start()
+            }
+            .start()
     }
 
     private fun refreshLibraryChrome() {
@@ -1798,12 +1821,20 @@ class MainActivity : AppCompatActivity() {
         }
         page.btnSort.text = getString(sortLabelRes)
         val sortActive = mode != PlaylistOrderMode.DEFAULT
-        val sortColor = ContextCompat.getColor(this, if (sortActive) R.color.primary else R.color.text_secondary)
+        val sortColor = ContextCompat.getColor(
+            this,
+            if (sortActive) R.color.primary else R.color.text_tertiary,
+        )
         page.btnSort.setTextColor(sortColor)
-        page.btnSort.compoundDrawableTintList = ColorStateList.valueOf(sortColor)
-        styleFilterChip(page.chipAll, libraryFilter == MediaFilter.ALL)
-        styleFilterChip(page.chipVideo, libraryFilter == MediaFilter.VIDEO)
-        styleFilterChip(page.chipAudio, libraryFilter == MediaFilter.AUDIO)
+        TextViewCompat.setCompoundDrawableTintList(page.btnSort, ColorStateList.valueOf(sortColor))
+
+        // 筛选 Chip 带计数：让「有多少条」在点击前就能看到
+        val videoCount = playlist.count { mediaKindOf(it) == MediaKind.VIDEO }
+        val audioCount = playlist.size - videoCount
+        styleFilterChip(page.chipAll, libraryFilter == MediaFilter.ALL, playlist.size)
+        styleFilterChip(page.chipVideo, libraryFilter == MediaFilter.VIDEO, videoCount)
+        styleFilterChip(page.chipAudio, libraryFilter == MediaFilter.AUDIO, audioCount)
+
         page.tvCount.text = if (playlist.isEmpty()) {
             getString(R.string.library_meta_empty)
         } else {
@@ -1816,17 +1847,39 @@ class MainActivity : AppCompatActivity() {
         refreshLibraryState()
     }
 
-    private fun styleFilterChip(chip: TextView, selected: Boolean) {
-        chip.setBackgroundResource(if (selected) R.drawable.bg_chip_selected else R.drawable.bg_chip_unselected)
-        chip.setTextColor(
-            ContextCompat.getColor(this, if (selected) R.color.on_primary_container else R.color.text_secondary)
+    /**
+     * 媒体库筛选 Chip：选中为「实心强调色」表示用户当前选中的容器，
+     * 因此文字必须用 on_primary（对实心 primary 5.26:1 / 7.53:1），
+     * 不能用 on_primary_container（会掉到 2.03:1 / 1.64:1）。
+     */
+    private fun styleFilterChip(chip: TextView, selected: Boolean, count: Int) {
+        chip.setBackgroundResource(
+            if (selected) R.drawable.bg_chip_selected_solid else R.drawable.bg_chip_unselected
         )
+        chip.setTextColor(
+            ContextCompat.getColor(this, if (selected) R.color.on_primary else R.color.text_secondary)
+        )
+        val label = when (chip.id) {
+            R.id.chip_all -> getString(R.string.filter_all)
+            R.id.chip_video -> getString(R.string.filter_video)
+            else -> getString(R.string.filter_audio)
+        }
+        chip.text = if (playlist.isEmpty()) label else "$label  $count"
+        chip.contentDescription = if (playlist.isEmpty()) label else "$label，$count 项"
         chip.isSelected = selected
     }
 
     private fun refreshLibraryState() {
         if (!::binding.isInitialized || !::adapter.isInitialized) return
         val page = binding.libraryPage
+        // 首次加载且没有数据：走骨架屏，不走居中转圈 + 插图的空态
+        if (libraryLoading && playlist.isEmpty() && adapter.itemCount == 0) {
+            page.recyclerPlaylist.visibility = View.INVISIBLE
+            page.libraryState.visibility = View.GONE
+            setSkeletonVisible(true)
+            return
+        }
+        setSkeletonVisible(false)
         if (libraryLoading) {
             showLibraryState(showProgress = true, title = getString(R.string.loading_library_title))
             return
@@ -1956,7 +2009,7 @@ class MainActivity : AppCompatActivity() {
     private fun onSortModeSelected(mode: PlaylistOrderMode) {
         val current = PlayerRepository.getPlaylistOrderMode()
         if (mode == current) return
-        if (current == PlaylistOrderMode.MANUAL && mode != PlaylistOrderMode.MANUAL) {
+        if (current == PlaylistOrderMode.MANUAL) {
             showConfirmDialog(
                 title = getString(R.string.sort_overwrite_title),
                 message = getString(R.string.sort_overwrite_message),
@@ -1999,8 +2052,10 @@ class MainActivity : AppCompatActivity() {
         page.searchInput.post {
             if (!searchActive) return@post
             page.searchInput.requestFocus()
-            val imm = getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
-            imm?.showSoftInput(page.searchInput, InputMethodManager.SHOW_IMPLICIT)
+            // 请求输入法：showSoftInput(…, SHOW_IMPLICIT) 已弃用，
+            // 改用 WindowInsetsController 显式请求 IME，跨版本行为一致。
+            WindowCompat.getInsetsController(window, page.searchInput)
+                .show(WindowInsetsCompat.Type.ime())
         }
     }
 
@@ -2036,7 +2091,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun hideKeyboard() {
-        val imm = getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
+        val imm = getSystemService(INPUT_METHOD_SERVICE) as? InputMethodManager
         imm?.hideSoftInputFromWindow(binding.libraryPage.searchInput.windowToken, 0)
     }
 
@@ -2274,7 +2329,10 @@ class MainActivity : AppCompatActivity() {
         val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = bgColor }
         val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = fgColor
-            textSize = 14f * resources.displayMetrics.scaledDensity
+            // 用 applyDimension 换算 sp→px：Android 14 起 scaledDensity 不再可靠地反映应用字号
+            textSize = TypedValue.applyDimension(
+                TypedValue.COMPLEX_UNIT_SP, 14f, resources.displayMetrics,
+            )
             typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
         }
         val deleteLabel = getString(R.string.delete)
@@ -2386,7 +2444,7 @@ class MainActivity : AppCompatActivity() {
             } else {
                 surfaceController.hideSurface()
             }
-        } else if (video && item != null && binding.miniPlayer.root.visibility == View.VISIBLE) {
+        } else if (video && binding.miniPlayer.root.isVisible) {
             when (surfaceController.mode) {
                 PlayerSurfaceController.SurfaceMode.MINI -> Unit
                 else -> surfaceController.collapseToMini(animated = false)
@@ -2405,14 +2463,26 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    /**
+     * 播放页工具 Chip：开关语义，用 tonal 底 + on_primary_container 文字
+     * （浅色 9.05:1 / 深色 9.70:1），与筛选 Chip 的实心强调态做区分。
+     */
+    /**
+     * 工具 Chip：开关语义。方角 8dp + 描边（bg_tool_chip），
+     * 与媒体库胶囊筛选 Chip 形成「开关 / 容器」两种形状语义。
+     * 选中底 tonal + on_primary_container（9.05:1 / 9.70:1）。
+     */
     private fun styleTool(view: TextView, selected: Boolean, @DrawableRes iconRes: Int?) {
         val color = ContextCompat.getColor(this, if (selected) R.color.on_primary_container else R.color.text_secondary)
-        view.setBackgroundResource(if (selected) R.drawable.bg_chip_selected else R.drawable.bg_chip_unselected)
+        view.setBackgroundResource(
+            if (selected) R.drawable.bg_tool_chip_selected else R.drawable.bg_tool_chip
+        )
         view.setTextColor(color)
         if (iconRes != null) {
             view.setCompoundDrawablesRelativeWithIntrinsicBounds(iconRes, 0, 0, 0)
-            view.compoundDrawablePadding = dp(6f)
-            view.compoundDrawableTintList = ColorStateList.valueOf(color)
+            view.compoundDrawablePadding =
+                resources.getDimensionPixelSize(R.dimen.space_6)
+            TextViewCompat.setCompoundDrawableTintList(view, ColorStateList.valueOf(color))
         }
         view.isSelected = selected
     }
@@ -2426,7 +2496,7 @@ class MainActivity : AppCompatActivity() {
         val chrome = binding.playerChrome
 
         if (ctrl == null || item == null) {
-            if (mini.root.visibility == View.VISIBLE) applyAppChrome()
+            if (mini.root.isVisible) applyAppChrome()
             if (currentTab == AppTab.PLAY) {
                 np.npEmptyState.visibility = View.VISIBLE
                 np.npScroll.visibility = View.GONE
@@ -2533,7 +2603,7 @@ class MainActivity : AppCompatActivity() {
 
         val desiredMini = !searchActive && !selectionMode && currentTab != AppTab.PLAY &&
             !surfaceController.isImmersive && ctrl.currentMediaItem != null
-        if ((mini.root.visibility == View.VISIBLE) != desiredMini) applyAppChrome()
+        if (mini.root.isVisible != desiredMini) applyAppChrome()
         updatePlaybackProgressOnly(ctrl)
         surfaceController.onPlaybackStateChanged()
         surfaceController.refreshInfoBarContent()
@@ -2679,162 +2749,4 @@ class MainActivity : AppCompatActivity() {
             storagePermission.launch(arrayOf(android.Manifest.permission.READ_EXTERNAL_STORAGE))
         }
     }
-}
-
-// 播放队列差分：只描述增/删/移/换，不依赖 Media3，便于单测。
-
-/** 撤销窗口内暂存的删除；[index] 是删除时它在列表中的位置。 */
-internal data class PendingDeletion(val item: MediaItemData, val index: Int)
-
-/**
- * 一次提示的关闭回调能否结算 [current] 这笔待提交删除。
- *
- * 提示收起带退出动画，上一条提示的关闭回调会晚于下一笔删除入队才执行；回调必须携带
- * 产生它的那一笔，只有它仍是当前待提交项时才允许结算，否则会把新那笔提前结算掉，
- * 使它的「撤销」静默失效、并把它的播放进度提前清除。
- */
-internal fun shouldCommitPendingDeletion(
-    current: PendingDeletion?,
-    dismissed: PendingDeletion,
-): Boolean = current === dismissed
-
-/** 从 ACTION_VIEW / ACTION_SEND 意图中取出待播放的媒体 URI。 */
-internal fun extractPlayableUri(intent: Intent?): Uri? = when (intent?.action) {
-    Intent.ACTION_VIEW -> intent.data
-    Intent.ACTION_SEND -> intent.clipData?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.uri
-        ?: IntentCompat.getParcelableExtra(intent, Intent.EXTRA_STREAM, Uri::class.java)
-    else -> null
-}
-
-/** 是否媒体库文件（可通过系统删除请求删除）；外部来源的文件只能从播放列表移除。 */
-internal fun isMediaStoreMediaUri(uri: String): Boolean =
-    uri.startsWith("content://${MediaStore.AUTHORITY}/", ignoreCase = true)
-
-/**
- * 恢复上次播放时是否真的需要 seek。
- *
- * 不是当前项时必须 seek，才能选中上次播放的条目（冷启动时队列停在第一项）。已经是当前项
- * 时以服务侧的实时位置为准：只有它停在开头（队列刚重建）才按断点续播；位置已经往前走了，
- * 说明这就是后台播放到的位置，再 seek 只会把进度退回旧值，还会被服务判定为
- * 「用户显式回到开头」而删掉该条目的播放记忆（含「已看完」标记）。
- */
-internal fun shouldSeekOnRestore(
-    hasResumePosition: Boolean,
-    isCurrentItem: Boolean,
-    livePositionMs: Long,
-): Boolean = !isCurrentItem || (livePositionMs <= 0L && hasResumePosition)
-
-/**
- * 用户点选条目时是否保持播放器现状。
- *
- * 点的就是当前这条、而且它没播完、位置也已经往前走时，播放器位置才是权威的：此时按落盘
- * 断点续播只会把后台播到的进度退回旧位置。已播完（用户想重播）或位置停在开头时才动位置。
- */
-internal fun shouldKeepLivePositionOnSelect(
-    isCurrentItem: Boolean,
-    ended: Boolean,
-    livePositionMs: Long,
-): Boolean = isCurrentItem && !ended && livePositionMs > 0L
-
-/**
- * 列表里显示的进度值。
- *
- * 正在播放的条目以播放器实时位置为准（落盘是定时的，只读记录会显示旧进度）。但播放器
- * 已经到末尾时要用已落盘的完成标记：列表（扫描）时长与播放器时长口径可能不一致，用实时
- * 位置会把「已看完」显示成未播完，还会看起来留着续播点。
- */
-internal fun displayedProgressValue(
-    storedProgressMs: Long,
-    livePositionMs: Long,
-    playerDurationMs: Long,
-): Long = PlaybackProgressPolicy.displayPosition(
-    storedProgressMs = storedProgressMs,
-    livePositionMs = livePositionMs,
-    playerDurationMs = playerDurationMs,
-)
-
-internal data class QueueItemSnapshot(val uri: String, val title: String?)
-
-/** 队列差异操作；索引均为执行该操作时的实时下标。 */
-internal sealed interface QueueEdit {
-    data class Add(val index: Int) : QueueEdit
-
-    data class Remove(val index: Int) : QueueEdit
-
-    data class Move(val fromIndex: Int, val toIndex: Int) : QueueEdit
-
-    data class Replace(val index: Int) : QueueEdit
-}
-
-/** [requiresFullReset] 为 true 时应整体重建。 */
-internal data class QueueDiffPlan(
-    val edits: List<QueueEdit>,
-    val requiresFullReset: Boolean,
-)
-
-/**
- * 计算把 [current] 变成 [target] 的最小操作序列，按执行顺序返回。
- * 依次处理：删除多余项 → 前移/插入目标项 → 截断尾部 → 替换标题。
- */
-internal fun planQueueDiff(
-    current: List<QueueItemSnapshot>,
-    target: List<QueueItemSnapshot>,
-    currentUri: String?,
-): QueueDiffPlan {
-    val targetKeys = target.map { mediaKey(it.uri).value }
-    // 当前项被移除时无法保住播放位置，整体重建
-    if (currentUri != null && mediaKey(currentUri).value !in targetKeys) {
-        return QueueDiffPlan(emptyList(), requiresFullReset = true)
-    }
-
-    val working = current.toMutableList()
-    val edits = mutableListOf<QueueEdit>()
-    val targetKeySet = targetKeys.toSet()
-
-    // 从后往前删除目标中不存在的项，避免下标漂移
-    for (index in working.indices.reversed()) {
-        if (mediaKey(working[index].uri).value !in targetKeySet) {
-            working.removeAt(index)
-            edits += QueueEdit.Remove(index)
-        }
-    }
-
-    // 逐位对齐：能移动就移动，不能移动就插入
-    for (index in target.indices) {
-        if (index < working.size &&
-            mediaKey(working[index].uri).value == targetKeys[index]
-        ) continue
-
-        val found = (index + 1 until working.size)
-            .firstOrNull { mediaKey(working[it].uri).value == targetKeys[index] }
-        if (found != null) {
-            val moved = working.removeAt(found)
-            working.add(index, moved)
-            edits += QueueEdit.Move(found, index)
-        } else {
-            working.add(index, target[index])
-            edits += QueueEdit.Add(index)
-        }
-    }
-
-    while (working.size > target.size) {
-        val index = working.lastIndex
-        working.removeAt(index)
-        edits += QueueEdit.Remove(index)
-    }
-
-    if (working.map { mediaKey(it.uri).value } != targetKeys) {
-        // 出现重复 URI 等异常时整体重建
-        return QueueDiffPlan(emptyList(), requiresFullReset = true)
-    }
-
-    // 结构一致后只替换标题变化的条目，避免重建媒体源
-    for (index in target.indices) {
-        if (working[index].title != target[index].title) {
-            working[index] = target[index]
-            edits += QueueEdit.Replace(index)
-        }
-    }
-
-    return QueueDiffPlan(edits, requiresFullReset = false)
 }

@@ -26,7 +26,7 @@
         android:focusable="true"
         android:singleLine="true"
         android:text="@string/selection_delete"
-        android:textSize="14sp"
+        android:textSize="12.5sp"
         android:fontFamily="sans-serif-medium"
         android:textColor="@color/error" />
 
@@ -48,7 +48,7 @@
         android:focusable="true"
         android:singleLine="true"
         android:text="@string/selection_exit"
-        android:textSize="14sp"
+        android:textSize="12.5sp"
         android:fontFamily="sans-serif-medium"
         android:textColor="@color/text_secondary" />
 </LinearLayout>

@@ -1,21 +1,22 @@
 package io.github.niu0506.player
 
-import android.annotation.SuppressLint
 import android.content.res.ColorStateList
 import android.graphics.Typeface
 import android.os.Build
 import android.view.Gravity
 import android.view.LayoutInflater
-import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager
-import android.widget.FrameLayout
 import android.widget.LinearLayout
-import android.widget.ScrollView
 import android.widget.TextView
+import androidx.annotation.DimenRes
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
+import android.view.accessibility.AccessibilityEvent
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.AccessibilityDelegateCompat
 import androidx.core.view.accessibility.AccessibilityNodeInfoCompat
@@ -41,47 +42,45 @@ internal fun AppCompatActivity.showQueueSheet(
     onMoveCommitted: (fromIndex: Int, toIndex: Int) -> Unit,
     onGoLibrary: () -> Unit,
 ): BottomSheetDialog {
-    val dialog = BottomSheetDialog(this)
+    val dialog = BottomSheetDialog(this, R.style.ThemeOverlay_Player_BottomSheet)
     val density = resources.displayMetrics.density
     fun dp(v: Float): Int = (v * density).roundToInt()
+    fun dimen(@DimenRes id: Int): Int = resources.getDimensionPixelSize(id)
     val root = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL
         setBackgroundResource(R.drawable.bg_bottom_sheet)
-        setPadding(0, 0, 0, dp(20f))
+        setPadding(0, 0, 0, dimen(R.dimen.space_20))
     }
     val handle = View(this).apply { setBackgroundResource(R.drawable.bg_sheet_handle) }
-    root.addView(handle, LinearLayout.LayoutParams(dp(32f), dp(4f)).apply {
+    root.addView(handle, LinearLayout.LayoutParams(
+        dimen(R.dimen.sheet_handle_width),
+        dimen(R.dimen.sheet_handle_height),
+    ).apply {
         gravity = Gravity.CENTER_HORIZONTAL
-        topMargin = dp(11f)
+        topMargin = dimen(R.dimen.sheet_handle_top_margin)
     })
     val header = LinearLayout(this).apply {
         orientation = LinearLayout.HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
-        setPadding(dp(20f), dp(15f), dp(20f), dp(4f))
+        setPadding(dimen(R.dimen.space_20), dimen(R.dimen.space_12), dimen(R.dimen.space_20), dimen(R.dimen.space_4))
     }
     val title = TextView(this).apply {
         text = getString(R.string.queue_title)
-        textSize = 20f
-        typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
-        setTextColor(ContextCompat.getColor(this@showQueueSheet, R.color.text_primary))
-        includeFontPadding = false
+        setTextAppearance(R.style.TextAppearance_Player_Headline)
     }
     header.addView(title, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
     val count = TextView(this).apply {
         text = getString(R.string.queue_count, items.size)
-        textSize = 12f
-        typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
-        fontFeatureSettings = "tnum"
+        setTextAppearance(R.style.TextAppearance_Player_MonoCaption)
         setTextColor(ContextCompat.getColor(this@showQueueSheet, R.color.text_secondary))
     }
     header.addView(count)
     root.addView(header, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
     val helper = TextView(this).apply {
         text = getString(if (shuffleEnabled) R.string.queue_shuffle_helper else R.string.queue_helper)
-        textSize = 13f
-        setTextColor(ContextCompat.getColor(this@showQueueSheet, R.color.text_secondary))
-        setPadding(dp(20f), 0, dp(20f), dp(9f))
-        setLineSpacing(0f, 1.15f)
+        setTextAppearance(R.style.TextAppearance_Player_Body)
+        setTextColor(ContextCompat.getColor(this@showQueueSheet, R.color.text_tertiary))
+        setPadding(dimen(R.dimen.space_20), 0, dimen(R.dimen.space_20), dimen(R.dimen.space_8))
     }
     root.addView(helper, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
 
@@ -236,7 +235,23 @@ internal fun AppCompatActivity.showQueueSheet(
             if (!shuffleEnabled && to in items.indices) {
                 adapter.moveLocal(from, to)
                 onMoveCommitted(from, to)
-                recycler.announceForAccessibility(getString(R.string.queue_moved_announcement, to + 1, items.size))
+                // 用显式的通知事件而不是已弃用的 announceForAccessibility：
+                // 后者在部分 ROM 上会被静默忽略，显式事件能保证 TalkBack 播报。
+                val message = getString(R.string.queue_moved_announcement, to + 1, items.size)
+                // 通知事件：obtain(int) 在 API 33 起弃用、无参构造在 API 30 起可用，
+                // minSdk 24 必须分版本处理，否则老版本直接抛 NoSuchMethodError。
+                val event = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                    AccessibilityEvent(AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED)
+                } else {
+                    @Suppress("DEPRECATION")
+                    AccessibilityEvent.obtain(AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED)
+                }
+                event.apply {
+                    contentDescription = message
+                    className = RecyclerView::class.java.name
+                    packageName = recycler.context.packageName
+                }
+                recycler.sendAccessibilityEventUnchecked(event)
             }
         }
     }
@@ -251,9 +266,9 @@ internal fun AppCompatActivity.showQueueSheet(
     }
     if (immersive) {
         dialog.window?.let { window ->
-            ViewCompat.getWindowInsetsController(window.decorView)?.apply {
-                hide(androidx.core.view.WindowInsetsCompat.Type.systemBars() or androidx.core.view.WindowInsetsCompat.Type.displayCutout())
-                systemBarsBehavior = androidx.core.view.WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            WindowCompat.getInsetsController(window, window.decorView).apply {
+                hide(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
+                systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
             }
         }
     }
@@ -262,7 +277,7 @@ internal fun AppCompatActivity.showQueueSheet(
 
 private class QueueAdapter(
     private val items: MutableList<MediaItemData>,
-    private val currentUri: String?,
+    currentUri: String?,
     private val shuffleEnabled: Boolean,
     private val onPlayItem: (MediaItemData) -> Unit,
 ) : RecyclerView.Adapter<QueueAdapter.VH>() {
@@ -331,17 +346,11 @@ private class QueueAdapter(
                 val item = items.getOrNull(pos) ?: return@setOnClickListener
                 onPlayItem(item)
             }
-            binding.qDragTouch.setOnTouchListener { _, event ->
-                if (event.actionMasked == MotionEvent.ACTION_DOWN && !shuffleEnabled) {
-                    startDrag?.invoke(this)
-                    true
-                } else {
-                    !shuffleEnabled
-                }
-            }
+            // 拖拽由 QueueDragHandle 自身处理：它在抬起且位移小于阈值时回调 performClick，
+            // 因此无需在外部挂 OnTouchListener，也不会触发 ClickableViewAccessibility 警告。
+            binding.qDragTouch.onDragStart = { startDrag?.invoke(this) }
         }
 
-        @SuppressLint("ClickableViewAccessibility")
         fun bind(item: MediaItemData, position: Int) {
             val context = binding.root.context
             val key = mediaKey(item.uri).value
@@ -349,6 +358,8 @@ private class QueueAdapter(
             binding.qRoot.setBackgroundResource(
                 if (isCurrent) R.drawable.bg_queue_current else R.drawable.bg_sheet_option_ripple
             )
+            // 当前项是 playback_container 面板，文字必须用 on_playback_container
+            // （深 10.81:1 / 浅 9.05:1）。
             val contentColor = ContextCompat.getColor(
                 context,
                 if (isCurrent) R.color.on_playback_container else R.color.text_primary,
@@ -359,7 +370,9 @@ private class QueueAdapter(
             )
             binding.qTitle.text = item.name
             binding.qTitle.setTextColor(contentColor)
-            binding.qTitle.setTypeface(Typeface.create("sans-serif", if (isCurrent) Typeface.BOLD else Typeface.NORMAL))
+            binding.qTitle.setTypeface(
+                Typeface.create("sans-serif-medium", if (isCurrent) Typeface.BOLD else Typeface.NORMAL)
+            )
             binding.qDuration.text = if (item.duration > 0) formatTime(item.duration) else ""
             binding.qDuration.setTextColor(secondaryColor)
             binding.qIndex.text = String.format(Locale.US, "%02d", position + 1)
@@ -370,6 +383,7 @@ private class QueueAdapter(
             binding.qDrag.imageTintList = ColorStateList.valueOf(
                 ContextCompat.getColor(context, if (isCurrent && !shuffleEnabled) R.color.on_playback_container else handleColor)
             )
+            binding.qDragTouch.dragEnabled = !shuffleEnabled
             binding.qDragTouch.isEnabled = !shuffleEnabled
             binding.qDragTouch.alpha = if (shuffleEnabled) 0.35f else 1f
             binding.qDragTouch.contentDescription = context.getString(R.string.queue_drag_desc, item.name)

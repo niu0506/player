@@ -1,22 +1,29 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!--
+  播放队列行
+  ===========
+  行高 54dp，序号列 20dp（等宽数字）自成一条「暗河」，分隔线从序号之后起笔。
+  当前项：surface_highest 面板 + 青绿时长，不做高饱和填充。
+  拖拽把手 44dp 触控区（原 34dp 高，不达标）。
+-->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
     android:id="@+id/q_root"
     android:layout_width="match_parent"
-    android:layout_height="56dp"
-    android:layout_marginStart="10dp"
-    android:layout_marginEnd="10dp"
+    android:layout_height="@dimen/row_queue_height"
+    android:layout_marginStart="@dimen/space_8"
+    android:layout_marginEnd="@dimen/space_8"
     android:orientation="horizontal"
     android:gravity="center_vertical"
-    android:paddingStart="10dp"
-    android:paddingEnd="2dp"
+    android:paddingStart="@dimen/space_8"
+    android:paddingEnd="0dp"
     android:background="@drawable/bg_sheet_option_ripple"
     android:clickable="true"
-    android:focusable="true"
-    xmlns:app="http://schemas.android.com/apk/res-auto">
+    android:focusable="true">
 
     <FrameLayout
-        android:layout_width="26dp"
-        android:layout_height="24dp"
+        android:layout_width="20dp"
+        android:layout_height="@dimen/touch_min"
         android:importantForAccessibility="no">
 
         <TextView
@@ -24,36 +31,33 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_gravity="center"
-            android:includeFontPadding="false"
-            android:textSize="12sp"
-            android:fontFamily="sans-serif-medium"
-            android:fontFeatureSettings="tnum"
+            android:textAppearance="@style/TextAppearance.Player.MonoCaption"
             android:textColor="@color/text_tertiary" />
 
         <LinearLayout
             android:id="@+id/q_bars"
             android:layout_width="wrap_content"
-            android:layout_height="15dp"
+            android:layout_height="13dp"
             android:layout_gravity="center"
             android:orientation="horizontal"
             android:gravity="center"
             android:visibility="gone">
 
             <View
-                android:layout_width="3dp"
-                android:layout_height="7dp"
+                android:layout_width="2.5dp"
+                android:layout_height="6dp"
                 android:background="@color/playback" />
 
             <View
-                android:layout_width="3dp"
-                android:layout_height="14dp"
-                android:layout_marginStart="2.5dp"
+                android:layout_width="2.5dp"
+                android:layout_height="12dp"
+                android:layout_marginStart="2dp"
                 android:background="@color/playback" />
 
             <View
-                android:layout_width="3dp"
-                android:layout_height="10dp"
-                android:layout_marginStart="2.5dp"
+                android:layout_width="2.5dp"
+                android:layout_height="9dp"
+                android:layout_marginStart="2dp"
                 android:background="@color/playback" />
         </LinearLayout>
     </FrameLayout>
@@ -63,36 +67,32 @@
         android:layout_width="0dp"
         android:layout_height="wrap_content"
         android:layout_weight="1"
-        android:layout_marginStart="10dp"
-        android:layout_marginEnd="8dp"
+        android:layout_marginStart="@dimen/space_10"
+        android:layout_marginEnd="@dimen/space_8"
+        android:textAppearance="@style/TextAppearance.Player.Body"
+        android:textColor="@color/text_secondary"
         android:singleLine="true"
-        android:ellipsize="end"
-        android:textSize="15sp"
-        android:fontFamily="sans-serif"
-        android:textColor="@color/text_primary" />
+        android:ellipsize="end" />
 
     <TextView
         android:id="@+id/q_duration"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:singleLine="true"
-        android:textSize="12sp"
-        android:fontFamily="sans-serif-medium"
-        android:fontFeatureSettings="tnum"
-        android:textColor="@color/text_tertiary" />
+        android:textAppearance="@style/TextAppearance.Player.MonoCaption"
+        android:singleLine="true" />
 
-    <FrameLayout
+    <io.github.niu0506.player.QueueDragHandle
         android:id="@+id/q_drag_touch"
-        android:layout_width="46dp"
-        android:layout_height="48dp">
+        android:layout_width="@dimen/touch_min"
+        android:layout_height="@dimen/touch_min">
 
         <ImageView
             android:id="@+id/q_drag"
-            android:layout_width="22dp"
-            android:layout_height="22dp"
+            android:layout_width="18dp"
+            android:layout_height="18dp"
             android:layout_gravity="center"
             android:src="@drawable/ic_drag"
-            app:tint="@color/outline_strong"
+            app:tint="@color/text_tertiary"
             android:importantForAccessibility="no" />
-    </FrameLayout>
+    </io.github.niu0506.player.QueueDragHandle>
 </LinearLayout>

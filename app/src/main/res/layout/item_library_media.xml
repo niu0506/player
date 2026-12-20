@@ -1,181 +1,213 @@
 <?xml version="1.0" encoding="utf-8"?>
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<!--
+  媒体库行
+  =========
+  行高 68dp，横向铺满，靠 1dp 发丝线分隔（不再是一行一张圆角卡片）。
+  线由 top_hairline 承担，首行/分组首行由适配器隐藏，形成「分组内的连续列表」。
+
+  当前项（播放或暂停）标识：
+    · 左侧 2.5dp 青绿竖条 cur_indicator
+    · 背景从 playback_container 向右淡出（bg_row_current）
+  不再整行高饱和填充 —— 只让「这一行」被强调，而不是把它变成另一个组件。
+
+  瓦片 56×40dp 圆角 7dp：视频真实缩略图 / 音频等宽编号牌。
+-->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
     android:id="@+id/row_root"
     android:layout_width="match_parent"
-    android:layout_height="wrap_content"
-    android:layout_marginStart="8dp"
-    android:layout_marginEnd="8dp"
-    android:minHeight="72dp"
-    android:orientation="horizontal"
-    android:gravity="center_vertical"
-    android:paddingStart="8dp"
-    android:paddingEnd="0dp"
-    android:paddingTop="9dp"
-    android:paddingBottom="9dp"
+    android:layout_height="@dimen/row_media_height"
     android:background="@drawable/bg_row_ripple"
     android:clickable="true"
-    android:focusable="true"
-    xmlns:app="http://schemas.android.com/apk/res-auto">
+    android:focusable="true">
 
-    <FrameLayout
-        android:layout_width="64dp"
+    <!-- 分组内的分隔线：从文字左边距起笔，延伸到屏幕右缘 -->
+    <View
+        android:id="@+id/top_hairline"
+        android:layout_width="match_parent"
+        android:layout_height="1dp"
+        android:layout_gravity="top"
+        android:layout_marginStart="@dimen/gutter_page"
+        android:background="@color/line" />
+
+    <!-- 当前项指示条：贴左缘，上下各留 8dp -->
+    <View
+        android:id="@+id/cur_indicator"
+        android:layout_width="2.5dp"
         android:layout_height="44dp"
-        android:importantForAccessibility="no">
+        android:layout_gravity="start|center_vertical"
+        android:background="@color/playback"
+        android:visibility="gone" />
 
-        <ImageView
-            android:id="@+id/tile_placeholder"
-            android:layout_width="match_parent"
-            android:layout_height="match_parent"
-            android:padding="13dp"
-            android:background="@drawable/bg_video_placeholder"
-            android:scaleType="centerInside"
-            android:src="@drawable/ic_film"
-            android:importantForAccessibility="no" />
-
-        <ImageView
-            android:id="@+id/iv_thumb"
-            android:layout_width="match_parent"
-            android:layout_height="match_parent"
-            android:background="@drawable/bg_video_placeholder"
-            android:scaleType="centerCrop"
-            android:visibility="gone"
-            android:importantForAccessibility="no" />
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:orientation="horizontal"
+        android:gravity="center_vertical"
+        android:paddingStart="@dimen/gutter_page"
+        android:paddingEnd="@dimen/space_4">
 
         <FrameLayout
-            android:id="@+id/audio_tile"
-            android:layout_width="match_parent"
-            android:layout_height="match_parent"
-            android:background="@drawable/bg_audio_tile"
-            android:visibility="gone">
+            android:layout_width="@dimen/row_media_thumb_width"
+            android:layout_height="@dimen/row_media_thumb_height"
+            android:importantForAccessibility="no">
 
-            <TextView
-                android:id="@+id/tv_audio_index"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_gravity="center"
-                android:includeFontPadding="false"
-                android:textSize="13sp"
-                android:fontFamily="sans-serif-medium"
-                android:fontFeatureSettings="tnum"
-                android:textColor="@color/text_tertiary" />
+            <!-- 视频：真实缩略图，失败降级胶片瓦片 -->
+            <ImageView
+                android:id="@+id/tile_placeholder"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:padding="12dp"
+                android:background="@drawable/bg_video_placeholder"
+                android:scaleType="centerInside"
+                android:src="@drawable/ic_film"
+                android:importantForAccessibility="no" />
 
+            <ImageView
+                android:id="@+id/iv_thumb"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:background="@drawable/bg_video_placeholder"
+                android:scaleType="centerCrop"
+                android:visibility="gone"
+                android:importantForAccessibility="no" />
+
+            <!-- 音频：等宽编号牌 -->
+            <FrameLayout
+                android:id="@+id/audio_tile"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:background="@drawable/bg_audio_tile"
+                android:visibility="gone">
+
+                <TextView
+                    android:id="@+id/tv_audio_index"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_gravity="center"
+                    android:textAppearance="@style/TextAppearance.Player.MonoCaption"
+                    android:textColor="@color/text_tertiary" />
+
+                <LinearLayout
+                    android:id="@+id/audio_eq"
+                    android:layout_width="wrap_content"
+                    android:layout_height="13dp"
+                    android:layout_gravity="center"
+                    android:orientation="horizontal"
+                    android:gravity="center"
+                    android:visibility="gone">
+
+                    <View
+                        android:id="@+id/audio_bar1"
+                        android:layout_width="2.5dp"
+                        android:layout_height="6dp"
+                        android:background="@color/playback" />
+
+                    <View
+                        android:id="@+id/audio_bar2"
+                        android:layout_width="2.5dp"
+                        android:layout_height="12dp"
+                        android:layout_marginStart="2dp"
+                        android:background="@color/playback" />
+
+                    <View
+                        android:id="@+id/audio_bar3"
+                        android:layout_width="2.5dp"
+                        android:layout_height="9dp"
+                        android:layout_marginStart="2dp"
+                        android:background="@color/playback" />
+                </LinearLayout>
+            </FrameLayout>
+
+            <!-- 视频瓦片左下角的「正在播放」均衡条徽标 -->
             <LinearLayout
-                android:id="@+id/audio_eq"
+                android:id="@+id/playing_badge"
                 android:layout_width="wrap_content"
-                android:layout_height="15dp"
-                android:layout_gravity="center"
+                android:layout_height="16dp"
+                android:layout_gravity="bottom|start"
+                android:layout_marginStart="4dp"
+                android:layout_marginBottom="4dp"
+                android:paddingStart="4dp"
+                android:paddingEnd="4dp"
                 android:orientation="horizontal"
                 android:gravity="center"
+                android:background="@drawable/bg_eq_badge"
                 android:visibility="gone">
 
                 <View
-                    android:id="@+id/audio_bar1"
-                    android:layout_width="3dp"
-                    android:layout_height="7dp"
-                    android:background="@color/playback" />
+                    android:id="@+id/eq_bar1"
+                    android:layout_width="2dp"
+                    android:layout_height="5dp"
+                    android:background="@color/eq_on_media" />
 
                 <View
-                    android:id="@+id/audio_bar2"
-                    android:layout_width="3dp"
-                    android:layout_height="13dp"
-                    android:layout_marginStart="2.5dp"
-                    android:background="@color/playback" />
-
-                <View
-                    android:id="@+id/audio_bar3"
-                    android:layout_width="3dp"
+                    android:id="@+id/eq_bar2"
+                    android:layout_width="2dp"
                     android:layout_height="9dp"
-                    android:layout_marginStart="2.5dp"
-                    android:background="@color/playback" />
+                    android:layout_marginStart="1.5dp"
+                    android:background="@color/eq_on_media" />
+
+                <View
+                    android:id="@+id/eq_bar3"
+                    android:layout_width="2dp"
+                    android:layout_height="7dp"
+                    android:layout_marginStart="1.5dp"
+                    android:background="@color/eq_on_media" />
             </LinearLayout>
         </FrameLayout>
 
         <LinearLayout
-            android:id="@+id/playing_badge"
-            android:layout_width="wrap_content"
-            android:layout_height="18dp"
-            android:layout_gravity="bottom|start"
-            android:layout_marginStart="5dp"
-            android:layout_marginBottom="5dp"
-            android:paddingStart="6dp"
-            android:paddingEnd="6dp"
-            android:orientation="horizontal"
-            android:gravity="center"
-            android:background="@drawable/bg_eq_badge"
-            android:visibility="gone">
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:layout_marginStart="@dimen/space_12"
+            android:layout_marginEnd="@dimen/space_4"
+            android:orientation="vertical">
 
-            <View
-                android:id="@+id/eq_bar1"
-                android:layout_width="2.5dp"
-                android:layout_height="6dp"
-                android:background="@color/eq_on_media" />
+            <TextView
+                android:id="@+id/tv_name"
+                style="@style/PlayerText.RowTitle" />
 
-            <View
-                android:id="@+id/eq_bar2"
-                android:layout_width="2.5dp"
-                android:layout_height="11dp"
-                android:layout_marginStart="2dp"
-                android:background="@color/eq_on_media" />
+            <TextView
+                android:id="@+id/tv_meta"
+                style="@style/PlayerText.RowMeta"
+                android:layout_marginTop="1dp" />
 
-            <View
-                android:id="@+id/eq_bar3"
-                android:layout_width="2.5dp"
-                android:layout_height="8dp"
-                android:layout_marginStart="2dp"
-                android:background="@color/eq_on_media" />
+            <ProgressBar
+                android:id="@+id/row_progress"
+                style="?android:attr/progressBarStyleHorizontal"
+                android:layout_width="@dimen/row_progress_max_width"
+                android:layout_height="@dimen/row_progress_height"
+                android:layout_marginTop="@dimen/space_4"
+                android:max="1000"
+                android:progressDrawable="@drawable/progress_row"
+                android:visibility="gone" />
         </LinearLayout>
-    </FrameLayout>
 
-    <LinearLayout
-        android:layout_width="0dp"
-        android:layout_height="wrap_content"
-        android:layout_weight="1"
-        android:layout_marginStart="12dp"
-        android:layout_marginEnd="2dp"
-        android:orientation="vertical">
+        <FrameLayout
+            android:layout_width="@dimen/touch_min"
+            android:layout_height="@dimen/touch_min">
 
-        <TextView
-            android:id="@+id/tv_name"
-            style="@style/PlayerWidget.RowTitle" />
+            <ImageButton
+                android:id="@+id/btn_more"
+                android:layout_width="@dimen/touch_min"
+                android:layout_height="@dimen/touch_min"
+                android:layout_gravity="center"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:src="@drawable/ic_more"
+                app:tint="@color/text_tertiary"
+                android:scaleType="centerInside"
+                android:padding="12dp"
+                android:contentDescription="@string/more" />
 
-        <TextView
-            android:id="@+id/tv_meta"
-            style="@style/PlayerWidget.RowMeta" />
-
-        <ProgressBar
-            android:id="@+id/row_progress"
-            style="?android:attr/progressBarStyleHorizontal"
-            android:layout_width="176dp"
-            android:layout_height="3dp"
-            android:layout_marginTop="5dp"
-            android:max="1000"
-            android:progressDrawable="@drawable/progress_row"
-            android:visibility="gone" />
+            <ImageView
+                android:id="@+id/iv_checkbox"
+                android:layout_width="20dp"
+                android:layout_height="20dp"
+                android:layout_gravity="center"
+                android:src="@drawable/checkbox_off"
+                android:importantForAccessibility="no"
+                android:visibility="gone" />
+        </FrameLayout>
     </LinearLayout>
-
-    <FrameLayout
-        android:layout_width="48dp"
-        android:layout_height="48dp"
-        android:layout_marginEnd="2dp">
-
-        <ImageButton
-            android:id="@+id/btn_more"
-            android:layout_width="48dp"
-            android:layout_height="48dp"
-            android:layout_gravity="center"
-            android:background="?attr/selectableItemBackgroundBorderless"
-            android:src="@drawable/ic_more"
-            app:tint="@color/text_tertiary"
-            android:scaleType="centerInside"
-            android:contentDescription="@string/more" />
-
-        <ImageView
-            android:id="@+id/iv_checkbox"
-            android:layout_width="22dp"
-            android:layout_height="22dp"
-            android:layout_gravity="center"
-            android:src="@drawable/checkbox_off"
-            android:importantForAccessibility="no"
-            android:visibility="gone" />
-    </FrameLayout>
-</LinearLayout>
+</FrameLayout>

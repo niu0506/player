@@ -3,23 +3,12 @@ package io.github.niu0506.player
 
 import android.annotation.SuppressLint
 import android.app.Activity
-import android.app.Dialog
-import android.app.PictureInPictureParams
 import android.content.Context
-import android.content.Intent
-import android.content.IntentFilter
-import android.content.pm.ActivityInfo
-import android.content.res.Configuration
-import android.graphics.Rect
 import android.media.AudioManager
-import android.os.BatteryManager
-import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import android.provider.Settings
-import android.text.format.DateFormat
-import android.util.DisplayMetrics
 import android.util.Rational
 import android.view.GestureDetector
 import android.view.Gravity
@@ -27,43 +16,22 @@ import android.view.LayoutInflater
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
-import android.view.WindowManager
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.TextView
 import android.widget.Toast
 import androidx.annotation.OptIn
-import androidx.annotation.RequiresApi
 import androidx.annotation.StringRes
-import androidx.appcompat.app.AppCompatActivity
-import androidx.core.util.Consumer
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
-import androidx.core.view.WindowInsetsControllerCompat
 import androidx.media3.common.C
 import androidx.media3.common.Player
 import androidx.media3.common.VideoSize
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.session.MediaController
-import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
-import androidx.recyclerview.widget.DiffUtil
-import androidx.recyclerview.widget.RecyclerView
-import io.github.niu0506.player.databinding.ActivityMainBinding
-import io.github.niu0506.player.databinding.DialogSelectionBinding
-import io.github.niu0506.player.databinding.ItemMediaBinding
-import io.github.niu0506.player.databinding.ItemSelectionBinding
-import java.util.Date
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.cancel
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import kotlin.math.abs
 import kotlin.math.max
-import kotlin.math.min
 import androidx.core.content.edit
 
 /** 提示语义：决定图标与强调色。 */
@@ -350,134 +318,6 @@ private class HintHost(private val activity: Activity) {
 
     private fun dp(value: Int): Int =
         (value * activity.resources.displayMetrics.density).toInt()
-}
-
-/** 居中面板宽度：左右各留 24dp，宽屏（横屏 / 平板）上限 480dp。 */
-private fun selectionPanelWidth(metrics: DisplayMetrics): Int = min(
-    metrics.widthPixels - (48 * metrics.density).toInt(),
-    (480 * metrics.density).toInt(),
-)
-
-/**
- * 倍速 / 音轨 / 字幕共用的居中面板：圆角卡片 + 单选列表，高亮当前选中项。
- * 每次打开都重建选项，避免轨道在播放过程中变化导致显示过期状态。
- *
- * @param immersive 全屏播放中打开时为 true，面板窗口保持沉浸，
- *   避免系统栏重新出现把画面顶动，也让卡片在可视区域里真正居中。
- * @param emptyHint 选项为空时在面板内显示的占位文案
- */
-internal fun showSelectionPanel(
-    activity: AppCompatActivity,
-    title: String,
-    options: List<String>,
-    selectedIndex: Int,
-    immersive: Boolean,
-    onSelected: (Int) -> Unit,
-    emptyHint: CharSequence? = null,
-) {
-    if (options.isEmpty() && emptyHint == null) return
-    val density = activity.resources.displayMetrics.density
-    val panelWidth = selectionPanelWidth(activity.resources.displayMetrics)
-
-    val dialog = Dialog(activity, R.style.Theme_Player_SelectionDialog)
-    // 内容按对话框主题创建，卡片背景才不会叠加 Activity 的 elevation 着色
-    val panelInflater = LayoutInflater.from(dialog.context)
-    val binding = DialogSelectionBinding.inflate(panelInflater)
-    binding.tvPanelTitle.text = title
-    // 高度必须显式 wrap_content：卡片按内容收拢后窗口才能在屏幕中间悬浮
-    dialog.setContentView(
-        binding.root,
-        ViewGroup.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT,
-            ViewGroup.LayoutParams.WRAP_CONTENT,
-        ),
-    )
-
-    if (options.isEmpty()) {
-        val hint = TextView(dialog.context).apply {
-            text = emptyHint
-            setTextColor(activity.getColor(R.color.text_secondary))
-            textSize = 14f
-            gravity = Gravity.CENTER
-            setPadding(
-                (24 * density).toInt(),
-                (8 * density).toInt(),
-                (24 * density).toInt(),
-                (20 * density).toInt(),
-            )
-        }
-        binding.optionsContainer.addView(hint)
-    }
-
-    options.forEachIndexed { index, label ->
-        val row = ItemSelectionBinding.inflate(
-            panelInflater, binding.optionsContainer, false
-        )
-        val selected = index == selectedIndex
-        row.tvOption.text = label
-        row.tvOption.setTextColor(
-            activity.getColor(if (selected) R.color.accent else R.color.text_primary)
-        )
-        // 选中标记放在文字末尾，避免额外一层 ImageView
-        row.tvOption.setCompoundDrawablesRelativeWithIntrinsicBounds(
-            0, 0, if (selected) R.drawable.ic_check else 0, 0
-        )
-        row.root.isSelected = selected
-        row.root.setOnClickListener {
-            dialog.dismiss()
-            onSelected(index)
-        }
-        binding.optionsContainer.addView(row.root)
-    }
-
-    // 量出列表的自然高度；旋转 / 分屏时只需按新的屏幕尺寸重算上限
-    binding.optionsContainer.measure(
-        View.MeasureSpec.makeMeasureSpec(panelWidth - (24 * density).toInt(), View.MeasureSpec.AT_MOST),
-        View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED),
-    )
-    val listContentHeight = binding.optionsContainer.measuredHeight
-
-    dialog.window?.apply {
-        setGravity(Gravity.CENTER)
-        // 与 Activity 的 enableEdgeToEdge 保持一致：横屏刘海下不让窗口被整体挤到一侧
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-            attributes = attributes.apply {
-                layoutInDisplayCutoutMode =
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                        WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
-                    } else {
-                        WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
-                    }
-            }
-        }
-        if (immersive) {
-            WindowInsetsControllerCompat(this, decorView).apply {
-                hide(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
-                systemBarsBehavior =
-                    WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-            }
-        }
-    }
-
-    // 选项过多时在卡片内部滚动，让卡片始终完整居中
-    fun applyPanelWindow() {
-        val metrics = activity.resources.displayMetrics
-        binding.optionsScroll.layoutParams = binding.optionsScroll.layoutParams.apply {
-            height = listContentHeight.coerceAtMost((metrics.heightPixels * 0.6f).toInt())
-        }
-        dialog.window?.setLayout(
-            selectionPanelWidth(metrics),
-            ViewGroup.LayoutParams.WRAP_CONTENT,
-        )
-    }
-    applyPanelWindow()
-    // 面板打开期间旋转 / 分屏：按新尺寸重新布局，避免用旧宽度顶出屏幕
-    val configListener = Consumer<Configuration> { applyPanelWindow() }
-    activity.addOnConfigurationChangedListener(configListener)
-    dialog.setOnDismissListener {
-        activity.removeOnConfigurationChangedListener(configListener)
-    }
-    dialog.show()
 }
 
 internal fun VideoSize?.hasVideo(): Boolean =
@@ -892,191 +732,5 @@ class GestureController(
         overlay.visibility = View.VISIBLE
         hideScheduled = true
         handler.postDelayed(hideOverlayRunnable, OVERLAY_HIDE_DELAY_MS)
-    }
-}
-
-/** 播放列表适配器：DiffUtil 后台差分，进度变化用 payload 局部刷新。 */
-class MediaListAdapter(
-    private val onClick: (String) -> Unit,
-    private val onDelete: (String) -> Unit,
-    private val getProgress: (String) -> Long
-) : RecyclerView.Adapter<MediaListAdapter.VH>() {
-
-    private val progressPayload = Any()
-
-    private val indexPayload = Any()
-
-    internal val items = mutableListOf<MediaItemData>()
-
-    internal var currentPlayingUri: String? = null
-        private set
-
-    private var isPlaying = false
-    private val diffScope = CoroutineScope(Dispatchers.Default + SupervisorJob())
-    private var diffJob: Job? = null
-
-    internal val isDiffing: Boolean
-        get() = diffJob?.isActive == true
-
-    fun submitList(list: List<MediaItemData>) {
-        // 必须先取消在途差分再比较：items 只在本轮差分应用时才更新，若先比较，
-        // 「提交 L2 尚未应用 → 又提交 L1」会因为 items 仍等于 L1 而提前返回，
-        // 让 L2 的差分晚一步把列表覆盖成过期内容。
-        diffJob?.cancel()
-        if (items == list) return
-        val oldItems = ArrayList(items)
-        diffJob = diffScope.launch {
-            val myJob = coroutineContext[Job]
-            val diff = DiffUtil.calculateDiff(object : DiffUtil.Callback() {
-                override fun getOldListSize(): Int = oldItems.size
-                override fun getNewListSize(): Int = list.size
-                override fun areItemsTheSame(oldItemPosition: Int, newItemPosition: Int): Boolean =
-                    mediaKey(oldItems[oldItemPosition].uri.toString()) ==
-                        mediaKey(list[newItemPosition].uri.toString())
-                override fun areContentsTheSame(oldItemPosition: Int, newItemPosition: Int): Boolean =
-                    oldItems[oldItemPosition] == list[newItemPosition]
-            })
-            withContext(Dispatchers.Main) {
-                // 差分期间若又提交了新列表，放弃本次结果
-                if (myJob?.isActive != true) return@withContext
-                items.clear()
-                items.addAll(list)
-                diff.dispatchUpdatesTo(this@MediaListAdapter)
-                // DiffUtil 只刷新增删/移动的条目，后续条目的序号会整体前移/后移，
-                // 这里用 payload 再刷一遍序号，避免显示旧下标。
-                if (items.isNotEmpty()) {
-                    notifyItemRangeChanged(0, items.size, indexPayload)
-                }
-            }
-        }
-    }
-
-    private fun indexOfUri(uri: String?): Int = indexOfMediaUri(items, uri)
-
-    /** 单条更新；false 表示需整表提交。 */
-    fun updateItem(item: MediaItemData): Boolean {
-        val index = indexOfUri(item.uri.toString())
-        if (index < 0) return false
-        items[index] = item
-        notifyItemChanged(index)
-        return true
-    }
-
-    fun setCurrentPlaying(uri: String?, playing: Boolean = false) {
-        val old = currentPlayingUri
-        val oldPlaying = isPlaying
-        if (old == uri && oldPlaying == playing) return
-        currentPlayingUri = uri
-        isPlaying = playing
-        val affected = mutableListOf<Int>()
-        if (old != uri) {
-            indexOfUri(old).takeIf { it >= 0 }?.let(affected::add)
-        }
-        indexOfUri(uri).takeIf { it >= 0 }?.let(affected::add)
-        for (index in affected) notifyItemChanged(index)
-    }
-
-    /** 按 uri 刷新单条进度：调用方手里是队列下标，位置口径未必与列表一致。 */
-    fun refreshProgress(uri: String?) {
-        val index = indexOfUri(uri)
-        if (index >= 0) notifyItemChanged(index, progressPayload)
-    }
-
-    fun refreshAllProgress() {
-        if (itemCount > 0) notifyItemRangeChanged(0, itemCount, progressPayload)
-    }
-
-    override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): VH {
-        val binding = ItemMediaBinding.inflate(
-            LayoutInflater.from(parent.context), parent, false
-        )
-        return VH(binding)
-    }
-
-    override fun onBindViewHolder(holder: VH, position: Int) {
-        val item = items[position]
-        val context = holder.itemView.context
-        bindIndex(holder, position)
-        holder.binding.tvName.text = item.name
-        bindDuration(holder, item)
-        val active = isItemActive(item)
-        holder.binding.imgPlaying.visibility = if (active) View.VISIBLE else View.GONE
-        holder.binding.tvIndex.visibility = if (active) View.GONE else View.VISIBLE
-        holder.binding.tvName.setTextColor(
-            context.getColor(if (active) R.color.accent else R.color.text_primary)
-        )
-
-        bindProgress(holder, item, active)
-    }
-
-    private fun bindIndex(holder: VH, position: Int) {
-        holder.binding.tvIndex.text =
-            holder.itemView.context.getString(R.string.list_item_index, position + 1)
-    }
-
-    private fun isItemActive(item: MediaItemData): Boolean =
-        currentPlayingUri?.let { mediaKey(it) } == mediaKey(item.uri.toString()) && isPlaying
-
-    /** 带 payload 的绑定：进度 / 序号走快路径，其余重绑。 */
-    override fun onBindViewHolder(holder: VH, position: Int, payloads: MutableList<Any>) {
-        val item = items[position]
-        when {
-            payloads.isNotEmpty() && payloads.all { it === progressPayload } ->
-                bindProgress(holder, item, isItemActive(item))
-            payloads.isNotEmpty() && payloads.all { it === indexPayload } ->
-                bindIndex(holder, position)
-            else -> super.onBindViewHolder(holder, position, payloads)
-        }
-    }
-
-    private fun bindDuration(holder: VH, item: MediaItemData) {
-        holder.binding.tvDuration.text =
-            if (item.duration > 0) formatTime(item.duration) else ""
-    }
-
-    private fun bindProgress(holder: VH, item: MediaItemData, isActive: Boolean) {
-        val context = holder.itemView.context
-        val progress = getProgress(item.uri.toString())
-        if (progress > 0 && item.duration > 0) {
-            holder.binding.progressRow.visibility = View.VISIBLE
-            if (PlaybackProgressPolicy.isFinished(progress, item.duration)) {
-                holder.binding.pbItem.progress = 100
-                holder.binding.tvProgress.text = context.getString(R.string.progress_finished)
-            } else {
-                val percent = (progress * 100 / item.duration).toInt().coerceIn(0, 100)
-                holder.binding.pbItem.progress = percent
-                if (isActive) {
-                    holder.binding.tvProgress.text = context.getString(
-                        R.string.playing_progress, formatTime(progress)
-                    )
-                } else {
-                    holder.binding.tvProgress.text = context.getString(
-                        R.string.progress_range,
-                        formatTime(progress), formatTime(item.duration)
-                    )
-                }
-            }
-        } else {
-            holder.binding.progressRow.visibility = View.GONE
-        }
-    }
-
-    override fun onDetachedFromRecyclerView(recyclerView: RecyclerView) {
-        super.onDetachedFromRecyclerView(recyclerView)
-        diffScope.cancel()
-    }
-
-    override fun getItemCount() = items.size
-
-    inner class VH(val binding: ItemMediaBinding) : RecyclerView.ViewHolder(binding.root) {
-
-        private fun uriAt(position: Int): String? =
-            if (position == RecyclerView.NO_POSITION) null
-            else items.getOrNull(position)?.uri?.toString()
-
-        init {
-            binding.itemRoot.setOnClickListener { uriAt(bindingAdapterPosition)?.let(onClick) }
-            binding.btnDelete.setOnClickListener { uriAt(bindingAdapterPosition)?.let(onDelete) }
-        }
     }
 }
