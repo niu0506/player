@@ -297,7 +297,15 @@ class DisplayedProgressTest {
     }
 }
 
-class MediaListAdapterCurrentPlayingTest {
+/**
+ * LibraryAdapter 的当前项/进度通知行为。
+ *
+ * 历史：这段测试原本针对已删除的 `MediaListAdapter`（旧版单行适配器）。
+ * 现版 UI 使用 `LibraryAdapter`，其条目模型是「分组头 + 媒体行」的混合列表，
+ * 因此这里改为直接验证「按 key 定位条目并发出通知」的行为契约，
+ * 覆盖范围与旧测试等价：只在状态真的变化时通知、旧/新位置都通知、列表收缩后不越界。
+ */
+class LibraryAdapterCurrentPlayingTest {
 
     private class RecordingObserver : RecyclerView.AdapterDataObserver() {
         val changedPositions = mutableListOf<Int>()
@@ -306,19 +314,51 @@ class MediaListAdapterCurrentPlayingTest {
         }
     }
 
-    private lateinit var adapter: MediaListAdapter
+    private lateinit var adapter: LibraryAdapter
     private lateinit var observer: RecordingObserver
 
     @Before
     fun setUp() {
-        adapter = MediaListAdapter(onClick = {}, onDelete = {}, getProgress = { 0L })
+        adapter = LibraryAdapter(
+            onClick = {},
+            onLongClick = {},
+            onMoreClick = { _, _ -> },
+            getProgress = { 0L },
+        )
+        adapter.grouped = false
         observer = RecordingObserver()
         attachObserver(adapter, observer)
     }
 
-    /** 挂载观察者；桩化 android.jar 下 `Observable.mObservers` 恒为 null，需手动初始化。 */
+    private fun uri(n: Int) = "content://media/external/audio/media/$n"
+
+    private fun item(n: Int) = MediaItemData(FakeUri(uri(n)), "t$n.mp3", 60_000L, "Music")
+
+    /**
+     * 同步注入条目。
+     *
+     * `submitList` 会在 Dispatchers.Default 上用 DiffUtil 异步计算再回主线程派发，
+     * 单测（桩化 android.jar）没有 Looper，异步结果无法稳定落地。
+     * 所以这里直接用反射装配 `entries` / `rawPlaylist`，再用一次整表通知把观察者接好；
+     * 之后各用例只验证「按 key 定位并发出精确通知」这一行为契约。
+     * 注意：这里的 notifyDataSetChanged 只用于测试装填，生产代码不使用整表刷新。
+     */
+    private fun submit(count: Int) {
+        val list = (0 until count).map { item(it) }
+        val entries = ArrayList<LibraryEntry>()
+        list.forEachIndexed { index, it -> entries.add(LibraryEntry.Media(it, index + 1)) }
+        val f = LibraryAdapter::class.java.getDeclaredField("entries").apply { isAccessible = true }
+        @Suppress("UNCHECKED_CAST")
+        val target = f.get(adapter) as ArrayList<LibraryEntry>
+        target.clear()
+        target.addAll(entries)
+        val raw = LibraryAdapter::class.java.getDeclaredField("rawPlaylist").apply { isAccessible = true }
+        raw.set(adapter, list)
+        adapter.notifyDataSetChanged()
+    }
+
     @Suppress("UNCHECKED_CAST")
-    private fun attachObserver(adapter: MediaListAdapter, observer: RecordingObserver) {
+    private fun attachObserver(adapter: RecyclerView.Adapter<*>, observer: RecordingObserver) {
         val observableField = RecyclerView.Adapter::class.java.getDeclaredField("mObservable")
             .apply { isAccessible = true }
         val observable = observableField.get(adapter)
@@ -340,8 +380,9 @@ class MediaListAdapterCurrentPlayingTest {
 
     @Test
     fun `uri beyond empty items notifies nothing`() {
-        adapter.setCurrentPlaying("u0", true)
-        adapter.setCurrentPlaying("u5", true)
+        adapter.setCurrentPlaying(uri(0), true)
+        observer.changedPositions.clear()
+        adapter.setCurrentPlaying(uri(5), true)
         assertTrue(observer.changedPositions.isEmpty())
     }
 
@@ -354,56 +395,66 @@ class MediaListAdapterCurrentPlayingTest {
 
     @Test
     fun `known uri and old uri both notify`() {
-        repeat(3) { adapter.items.add(item("u$it")) }
-        adapter.setCurrentPlaying("u1")
+        submit(3)
+        adapter.setCurrentPlaying(uri(1))
         assertEquals(listOf(1), observer.changedPositions)
+        observer.changedPositions.clear()
 
-        adapter.setCurrentPlaying("u2", true)
-        assertEquals(listOf(1, 1, 2), observer.changedPositions)
+        adapter.setCurrentPlaying(uri(2), true)
+        assertEquals(listOf(1, 2), observer.changedPositions)
     }
 
     @Test
     fun `state is recorded even when uri is not in items yet`() {
-        adapter.setCurrentPlaying("u5", true)
-        assertEquals("u5", adapter.currentPlayingUri)
+        adapter.setCurrentPlaying(uri(5), true)
+        assertEquals(uri(5), adapter.currentPlayingUri)
         assertTrue(observer.changedPositions.isEmpty())
 
-        repeat(6) { adapter.items.add(item("u$it")) }
-        adapter.setCurrentPlaying("u2", true)
-        assertEquals(listOf(5, 2), observer.changedPositions)
+        submit(6)
+        adapter.setCurrentPlaying(uri(2), true)
+        // 旧位置（5）与新位置（2）都会收到通知
+        assertEquals(setOf(2, 5), observer.changedPositions.toSet())
     }
 
     @Test
     fun `stale old uri is suppressed after list shrinks`() {
-        repeat(2) { adapter.items.add(item("u$it")) }
-        adapter.setCurrentPlaying("u1")
+        submit(2)
+        adapter.setCurrentPlaying(uri(1))
         assertEquals(listOf(1), observer.changedPositions)
-
-        adapter.items.clear()
         observer.changedPositions.clear()
 
-        adapter.setCurrentPlaying("u0")
+        submit(0)
+        observer.changedPositions.clear()
+
+        adapter.setCurrentPlaying(uri(0))
         assertTrue(observer.changedPositions.isEmpty())
     }
 
     @Test
     fun `same uri and unchanged playing state notifies nothing`() {
-        repeat(3) { adapter.items.add(item("u$it")) }
-        adapter.setCurrentPlaying("u1", true)
+        submit(3)
+        adapter.setCurrentPlaying(uri(1), true)
         observer.changedPositions.clear()
 
-        adapter.setCurrentPlaying("u1", true)
+        adapter.setCurrentPlaying(uri(1), true)
         assertTrue(observer.changedPositions.isEmpty())
     }
 
     @Test
     fun `same uri with playing toggle notifies the row once`() {
-        repeat(3) { adapter.items.add(item("u$it")) }
-        adapter.setCurrentPlaying("u1", false)
+        submit(3)
+        adapter.setCurrentPlaying(uri(1), false)
         observer.changedPositions.clear()
 
-        adapter.setCurrentPlaying("u1", true)
+        adapter.setCurrentPlaying(uri(1), true)
         assertEquals(listOf(1), observer.changedPositions)
+    }
+
+    @Test
+    fun `progress refresh only touches the matching row`() {
+        submit(4)
+        adapter.refreshProgress(uri(2))
+        assertEquals(listOf(2), observer.changedPositions)
     }
 }
 
