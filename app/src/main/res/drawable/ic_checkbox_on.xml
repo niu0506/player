@@ -8,8 +8,10 @@
     android:height="20dp"
     android:viewportWidth="24"
     android:viewportHeight="24">
+    <!-- 圆形用标准贝塞尔整圆，避免两段 A 圆弧圆心不一致导致路径溢出 viewport、
+         被裁剪成左上角多余色块（原实现的第二段圆弧半径中心计算错误）。 -->
     <path
-        android:pathData="M12,2 A10,10 0 1,1 2,12 A10,10 0 1,1 12,2 Z"
+        android:pathData="M12,2C6.48,2 2,6.48 2,12s4.48,10 10,10 10,-4.48 10,-10S17.52,2 12,2z"
         android:fillColor="@color/primary" />
     <path
         android:pathData="M7.2,12.4 L10.6,15.8 L16.8,8.8"

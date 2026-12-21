@@ -1,5 +1,7 @@
 package io.github.niu0506.player
 
+import androidx.media3.common.Player
+
 /*
  * 播放与媒体库的判定规则。
  * ============================================================
@@ -7,11 +9,62 @@ package io.github.niu0506.player
  *
  *   PlaybackProgressPolicy   进度完成判定、续播位置、写入裁决
  *   PlaybackErrorTracker     播放失败轮次状态机（按事件序列推演）
+ *   PlaybackMode             顺序/循环/随机四态与 Media3 参数的互斥映射
  *   mediaKindOf / MediaFilter 媒体类型推导与筛选、搜索匹配、文件夹展示名
  *
  * 之所以合并：三者主题一致（播放与媒体库的判断规则）、都很短，
  * 且经常被同一批测试同时引用，分三个文件反而增加跳转成本。
  */
+
+/**
+ * 用户可感知的播放模式。
+ *
+ * 旧界面把「随机」与「循环」拆成两个独立按钮，二者可以同时开启（例如随机 + 单曲循环），
+ * 既重复又容易出现状态互相打架。这里收敛成一个互斥状态：任一时刻只属于一种模式，
+ * 随机与顺序/循环不会同时生效。
+ */
+internal enum class PlaybackMode {
+    /** 顺序播放：按队列顺序播到末尾后停止。 */
+    ORDER,
+
+    /** 列表循环：播完最后一项后从头继续。 */
+    REPEAT_ALL,
+
+    /** 单曲循环：当前项循环播放。 */
+    REPEAT_ONE,
+
+    /** 随机播放：打乱队列顺序播放。 */
+    SHUFFLE,
+}
+
+/** [PlaybackMode] 对应的 Media3 播放参数。 */
+internal data class PlaybackModeConfig(
+    val shuffleEnabled: Boolean,
+    val repeatMode: Int,
+)
+
+/** 把互斥的播放模式映射为 Media3 的 shuffle / repeat 参数。 */
+internal fun playbackModeConfig(mode: PlaybackMode): PlaybackModeConfig = when (mode) {
+    PlaybackMode.ORDER -> PlaybackModeConfig(false, Player.REPEAT_MODE_OFF)
+    PlaybackMode.REPEAT_ALL -> PlaybackModeConfig(false, Player.REPEAT_MODE_ALL)
+    PlaybackMode.REPEAT_ONE -> PlaybackModeConfig(false, Player.REPEAT_MODE_ONE)
+    // 随机模式保持 REPEAT_OFF：随机播完一轮后与顺序播放一样停在末尾，
+    // 不把「随机」偷偷叠加成「随机 + 列表循环」。
+    PlaybackMode.SHUFFLE -> PlaybackModeConfig(true, Player.REPEAT_MODE_OFF)
+}
+
+/**
+ * 从 Media3 当前参数反推用户模式。
+ *
+ * 随机优先：即使历史状态里同时存在 shuffle = true 与 repeat = ALL，界面也只显示随机，
+ * 下一次选择模式时会通过 [playbackModeConfig] 把 repeat 纠正为互斥值。
+ */
+internal fun playbackModeOf(shuffleEnabled: Boolean, repeatMode: Int): PlaybackMode = when {
+    shuffleEnabled -> PlaybackMode.SHUFFLE
+    repeatMode == Player.REPEAT_MODE_ALL -> PlaybackMode.REPEAT_ALL
+    repeatMode == Player.REPEAT_MODE_ONE -> PlaybackMode.REPEAT_ONE
+    else -> PlaybackMode.ORDER
+}
 
 /** 播放进度统一策略：完成判定、续播、写入裁决与界面展示都只走这里。 */
 

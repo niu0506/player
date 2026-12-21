@@ -69,6 +69,7 @@ import androidx.recyclerview.widget.DefaultItemAnimator
 import androidx.recyclerview.widget.ItemTouchHelper
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
+import com.google.android.material.bottomsheet.BottomSheetDialog
 import com.google.common.util.concurrent.ListenableFuture
 import io.github.niu0506.player.databinding.ActivityMainBinding
 import kotlinx.coroutines.Dispatchers
@@ -196,6 +197,9 @@ class MainActivity : AppCompatActivity() {
 
     /** 播放列表全部失败时的阻断提示；同时只保留一个。 */
     private var playbackFailedDialog: AlertDialog? = null
+
+    /** 播放队列底部抽屉；进入小窗/全屏前必须主动收起，避免悬浮窗遮挡或残留。 */
+    private var queueSheet: BottomSheetDialog? = null
 
     private val restoreScanButton = Runnable { binding.libraryPage.btnScan.setText(R.string.scan_local) }
 
@@ -816,8 +820,7 @@ class MainActivity : AppCompatActivity() {
         np.npPrev.setOnClickListener { skipPrevious() }
         np.npPlayPause.setOnClickListener { togglePlayPause() }
         np.npNext.setOnClickListener { skipNext() }
-        np.npToolShuffle.setOnClickListener { toggleShuffle() }
-        np.npToolRepeat.setOnClickListener { cycleRepeatMode() }
+        np.npToolMode.setOnClickListener { openPlaybackModeSheet() }
         np.npToolSpeed.setOnClickListener { showSpeedSelection() }
         np.npToolAudio.setOnClickListener {
             showTrackSelection(C.TRACK_TYPE_AUDIO, R.string.track_select_audio_title)
@@ -844,8 +847,7 @@ class MainActivity : AppCompatActivity() {
         chrome.fsPrev.setOnClickListener { skipPrevious(); surfaceController.showChrome() }
         chrome.fsPlayPause.setOnClickListener { togglePlayPause(); surfaceController.showChrome() }
         chrome.fsNext.setOnClickListener { skipNext(); surfaceController.showChrome() }
-        chrome.fsShuffle.setOnClickListener { toggleShuffle(); surfaceController.showChrome() }
-        chrome.fsRepeat.setOnClickListener { cycleRepeatMode(); surfaceController.showChrome() }
+        chrome.fsMode.setOnClickListener { openPlaybackModeSheet(); surfaceController.showChrome() }
         chrome.fsSpeed.setOnClickListener { showSpeedSelection(); surfaceController.showChrome() }
         chrome.fsAudio.setOnClickListener {
             showTrackSelection(C.TRACK_TYPE_AUDIO, R.string.track_select_audio_title)
@@ -1508,6 +1510,11 @@ class MainActivity : AppCompatActivity() {
 
     override fun onUserLeaveHint() {
         super.onUserLeaveHint()
+        // 播放视频时上滑/按 Home 会自动进入小窗；离开前先收起可能打开的播放队列，
+        // 否则 BottomSheetDialog 会作为独立窗口悬浮在 PiP 上。
+        controller?.let { ctrl ->
+            if (ctrl.isPlaying && ctrl.hasPlayableVideo()) dismissQueueSheet()
+        }
         // API 31+ 由 setAutoEnterEnabled 自动进入小窗，低版本在 onUserLeaveHint 处理
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
             surfaceController.enterPipWhenPlayingVideo()
@@ -1519,6 +1526,7 @@ class MainActivity : AppCompatActivity() {
         newConfig: Configuration
     ) {
         super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
+        if (isInPictureInPictureMode) dismissQueueSheet()
         surfaceController.onPipModeChanged(isInPictureInPictureMode)
     }
 
@@ -1713,6 +1721,8 @@ class MainActivity : AppCompatActivity() {
         val immersive = surfaceController.isImmersive
         val page = binding.libraryPage
         if (immersive) {
+            // 小窗 / 全屏是独立的沉浸窗口：播放队列抽屉必须先收起，避免遮住小窗。
+            dismissQueueSheet()
             page.root.visibility = View.GONE
             binding.nowPlayingPage.root.visibility = View.GONE
             binding.settingsPage.root.visibility = View.GONE
@@ -2524,6 +2534,7 @@ class MainActivity : AppCompatActivity() {
             }
             val showVideoTools = kind == MediaKind.VIDEO
             np.npToolAudio.visibility = if (showVideoTools) View.VISIBLE else View.GONE
+            np.npToolRowSecondary.visibility = if (showVideoTools) View.VISIBLE else View.GONE
             np.npToolSubtitle.visibility = if (showVideoTools) View.VISIBLE else View.GONE
             np.npToolPip.visibility = if (showVideoTools) View.VISIBLE else View.GONE
             np.npToolFullscreen.visibility = if (showVideoTools) View.VISIBLE else View.GONE
@@ -2563,24 +2574,26 @@ class MainActivity : AppCompatActivity() {
             ContextCompat.getColor(this, if (nextEnabled) R.color.text_primary else R.color.text_disabled)
         )
 
-        // 工具轨与全屏 chrome 同步
+        // 工具区与全屏 chrome 同步：随机/循环已合并为单一播放模式。
         val speed = ctrl.playbackParameters.speed
-        val shuffleOn = ctrl.shuffleModeEnabled
-        val repeatMode = ctrl.repeatMode
+        val playbackMode = playbackModeOf(ctrl.shuffleModeEnabled, ctrl.repeatMode)
+        // 归一化历史遗留的「随机 + 循环」叠加状态，保证界面显示与实际播放行为一致。
+        val playbackConfig = playbackModeConfig(playbackMode)
+        if (ctrl.shuffleModeEnabled != playbackConfig.shuffleEnabled) {
+            ctrl.shuffleModeEnabled = playbackConfig.shuffleEnabled
+        }
+        if (ctrl.repeatMode != playbackConfig.repeatMode) {
+            ctrl.repeatMode = playbackConfig.repeatMode
+        }
+        val playbackModeLabel = getString(playbackModeLabelRes(playbackMode))
         val params = ctrl.trackSelectionParameters
         val audioOverride = params.overrides.values.any { it.type == C.TRACK_TYPE_AUDIO }
         val textOverride = params.overrides.values.any { it.type == C.TRACK_TYPE_TEXT } &&
             !params.disabledTrackTypes.contains(C.TRACK_TYPE_TEXT)
-        styleTool(np.npToolShuffle, shuffleOn, R.drawable.ic_shuffle)
-        styleTool(np.npToolRepeat, repeatMode != Player.REPEAT_MODE_OFF, R.drawable.ic_repeat)
-        np.npToolRepeat.text = getString(
-            when (repeatMode) {
-                Player.REPEAT_MODE_ALL -> R.string.repeat_all
-                Player.REPEAT_MODE_ONE -> R.string.repeat_one
-                else -> R.string.repeat_order
-            }
-        )
-        styleTool(np.npToolSpeed, abs(speed - 1f) > 0.001f, null)
+        styleTool(np.npToolMode, playbackMode != PlaybackMode.ORDER, playbackModeIconRes(playbackMode))
+        np.npToolMode.text = playbackModeLabel
+        np.npToolMode.contentDescription = getString(R.string.player_control_mode, playbackModeLabel)
+        styleTool(np.npToolSpeed, abs(speed - 1f) > 0.001f, R.drawable.ic_speed)
         styleTool(np.npToolAudio, audioOverride, R.drawable.ic_audio_wave)
         styleTool(np.npToolSubtitle, textOverride, R.drawable.ic_subtitles)
         styleTool(np.npToolPip, false, R.drawable.ic_pip)
@@ -2591,8 +2604,11 @@ class MainActivity : AppCompatActivity() {
         val mediaAccent = ContextCompat.getColor(this, R.color.media_accent)
         val mediaMuted = ContextCompat.getColor(this, R.color.media_text_muted)
         val mediaTextColor = ContextCompat.getColor(this, R.color.media_text)
-        chrome.fsShuffle.imageTintList = ColorStateList.valueOf(if (shuffleOn) mediaAccent else mediaMuted)
-        chrome.fsRepeat.imageTintList = ColorStateList.valueOf(if (repeatMode != Player.REPEAT_MODE_OFF) mediaAccent else mediaMuted)
+        chrome.fsMode.setImageResource(playbackModeIconRes(playbackMode))
+        chrome.fsMode.imageTintList = ColorStateList.valueOf(
+            if (playbackMode != PlaybackMode.ORDER) mediaAccent else mediaMuted
+        )
+        chrome.fsMode.contentDescription = getString(R.string.player_control_mode, playbackModeLabel)
         chrome.fsSpeed.setTextColor(if (abs(speed - 1f) > 0.001f) mediaAccent else mediaTextColor)
         chrome.fsAudio.imageTintList = ColorStateList.valueOf(if (audioOverride) mediaAccent else mediaMuted)
         chrome.fsSubtitle.imageTintList = ColorStateList.valueOf(if (textOverride) mediaAccent else mediaMuted)
@@ -2690,26 +2706,40 @@ class MainActivity : AppCompatActivity() {
         controller?.seekToPrevious()
     }
 
-    private fun toggleShuffle() {
+    /** 打开统一的播放模式抽屉：顺序 / 列表循环 / 单曲循环 / 随机，四态互斥。 */
+    private fun openPlaybackModeSheet() {
         val ctrl = controller ?: return
-        ctrl.shuffleModeEnabled = !ctrl.shuffleModeEnabled
+        val current = playbackModeOf(ctrl.shuffleModeEnabled, ctrl.repeatMode)
+        showPlaybackModeSheet(
+            current = current,
+            immersive = isImmersiveSelection,
+        ) { mode -> applyPlaybackMode(mode) }
+    }
+
+    /** 单一入口应用播放模式：同时设置 shuffle 与 repeat，杜绝两个状态互相叠加。 */
+    private fun applyPlaybackMode(mode: PlaybackMode) {
+        val ctrl = controller ?: return
+        val config = playbackModeConfig(mode)
+        ctrl.shuffleModeEnabled = config.shuffleEnabled
+        ctrl.repeatMode = config.repeatMode
         syncPlaybackUi()
     }
 
-    private fun cycleRepeatMode() {
-        val ctrl = controller ?: return
-        ctrl.repeatMode = when (ctrl.repeatMode) {
-            Player.REPEAT_MODE_OFF -> Player.REPEAT_MODE_ALL
-            Player.REPEAT_MODE_ALL -> Player.REPEAT_MODE_ONE
-            Player.REPEAT_MODE_ONE -> Player.REPEAT_MODE_OFF
-            else -> Player.REPEAT_MODE_OFF
-        }
-        syncPlaybackUi()
+    private fun playbackModeLabelRes(mode: PlaybackMode): Int = when (mode) {
+        PlaybackMode.ORDER -> R.string.repeat_order
+        PlaybackMode.REPEAT_ALL -> R.string.repeat_all
+        PlaybackMode.REPEAT_ONE -> R.string.repeat_one
+        PlaybackMode.SHUFFLE -> R.string.playback_mode_shuffle
     }
+
+    private fun playbackModeIconRes(mode: PlaybackMode): Int =
+        if (mode == PlaybackMode.SHUFFLE) R.drawable.ic_shuffle else R.drawable.ic_repeat
 
     private fun showQueueSheetUi() {
         val ctrl = controller
-        showQueueSheet(
+        // 同时只保留一个队列抽屉；重复点击时先把旧实例收起，避免回调串到旧列表。
+        runCatching { queueSheet?.dismiss() }
+        val dialog = showQueueSheet(
             items = playlist.toList(),
             currentUri = ctrl?.currentMediaItem?.uriString,
             shuffleEnabled = ctrl?.shuffleModeEnabled == true,
@@ -2718,6 +2748,21 @@ class MainActivity : AppCompatActivity() {
             onMoveCommitted = { from, to -> onQueueMoveCommitted(from, to) },
             onGoLibrary = { selectTab(AppTab.MEDIA) },
         )
+        queueSheet = dialog
+        dialog.setOnDismissListener {
+            if (queueSheet === dialog) queueSheet = null
+        }
+    }
+
+    /**
+     * 主动收起播放队列抽屉。
+     *
+     * 队列是独立窗口，进入小窗（PiP）后 Activity 会缩小，但抽屉窗口仍可能悬浮遮挡小窗；
+     * 因此进入沉浸形态或用户上滑离开前必须显式 dismiss，并清掉引用。
+     */
+    private fun dismissQueueSheet() {
+        runCatching { queueSheet?.dismiss() }
+        queueSheet = null
     }
 
     private fun onQueueMoveCommitted(from: Int, to: Int) {

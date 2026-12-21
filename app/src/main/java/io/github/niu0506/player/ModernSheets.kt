@@ -367,6 +367,32 @@ internal fun AppCompatActivity.showSpeedSheet(
     builder.show(immersive)
 }
 
+/** 播放模式单选抽屉：顺序 / 列表循环 / 单曲循环 / 随机，四者互斥。 */
+internal fun AppCompatActivity.showPlaybackModeSheet(
+    current: PlaybackMode,
+    immersive: Boolean,
+    onSelected: (PlaybackMode) -> Unit,
+) {
+    val builder = SheetBuilder(this)
+    builder.addHandle()
+    builder.addTitle(getString(R.string.playback_mode_sheet_title))
+    val modes = listOf(
+        PlaybackMode.ORDER to (R.string.repeat_order to R.string.playback_mode_order_desc),
+        PlaybackMode.REPEAT_ALL to (R.string.repeat_all to R.string.playback_mode_repeat_all_desc),
+        PlaybackMode.REPEAT_ONE to (R.string.repeat_one to R.string.playback_mode_repeat_one_desc),
+        PlaybackMode.SHUFFLE to (R.string.playback_mode_shuffle to R.string.playback_mode_shuffle_desc),
+    )
+    modes.forEach { (mode, labels) ->
+        builder.addOption(SheetOption(
+            title = getString(labels.first),
+            subtitle = getString(labels.second),
+            selected = mode == current,
+            onSelected = { onSelected(mode) },
+        ))
+    }
+    builder.show(immersive)
+}
+
 internal fun AppCompatActivity.showSingleChoiceSheet(
     title: String,
     options: List<String>,

@@ -129,6 +129,7 @@
             android:layout_marginTop="2dp"
             android:minHeight="56dp"
             android:orientation="horizontal"
+            android:baselineAligned="false"
             android:gravity="center_vertical">
 
             <LinearLayout
@@ -136,27 +137,18 @@
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
                 android:orientation="horizontal"
+                android:baselineAligned="false"
                 android:gravity="center_vertical|start">
 
                 <ImageButton
-                    android:id="@+id/fs_shuffle"
-                    android:layout_width="48dp"
-                    android:layout_height="48dp"
-                    android:background="?attr/selectableItemBackgroundBorderless"
-                    android:src="@drawable/ic_shuffle"
-                    app:tint="@color/media_text_muted"
-                    android:scaleType="centerInside"
-                    android:contentDescription="@string/player_control_shuffle" />
-
-                <ImageButton
-                    android:id="@+id/fs_repeat"
+                    android:id="@+id/fs_mode"
                     android:layout_width="48dp"
                     android:layout_height="48dp"
                     android:background="?attr/selectableItemBackgroundBorderless"
                     android:src="@drawable/ic_repeat"
                     app:tint="@color/media_text_muted"
                     android:scaleType="centerInside"
-                    android:contentDescription="@string/player_control_repeat" />
+                    android:contentDescription="@string/player_control_mode_default" />
             </LinearLayout>
 
             <LinearLayout
@@ -201,13 +193,16 @@
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
                 android:orientation="horizontal"
+                android:baselineAligned="false"
                 android:gravity="center_vertical|end">
 
                 <TextView
                     android:id="@+id/fs_speed"
                     android:layout_width="48dp"
                     android:layout_height="48dp"
+                    android:layout_gravity="center_vertical"
                     android:gravity="center"
+                    android:includeFontPadding="false"
                     android:background="?attr/selectableItemBackgroundBorderless"
                     android:clickable="true"
                     android:focusable="true"

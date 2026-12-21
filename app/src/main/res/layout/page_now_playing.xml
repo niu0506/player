@@ -300,33 +300,33 @@
                         android:contentDescription="@string/now_next_desc" />
                 </LinearLayout>
 
-                <HorizontalScrollView
-                    android:id="@+id/np_tool_scroll"
+                <!--
+                  工具区固定两行等宽 Chip：不再横向滚动，音轨/字幕等入口始终可见、可点击。
+                  同一行内统一高度与宽度，倍速与播放模式/音轨保持同一水平线。
+                -->
+                <LinearLayout
+                    android:id="@+id/np_tool_grid"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="@dimen/space_12"
-                    android:clipToPadding="false"
-                    android:scrollbars="none"
-                    android:overScrollMode="never">
+                    android:orientation="vertical"
+                    android:paddingStart="@dimen/gutter_page"
+                    android:paddingEnd="@dimen/gutter_page">
 
                     <LinearLayout
-                        android:layout_width="wrap_content"
+                        android:id="@+id/np_tool_row_primary"
+                        android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:orientation="horizontal"
-                        android:paddingStart="@dimen/gutter_page"
-                        android:paddingEnd="@dimen/space_8">
+                        android:baselineAligned="false"
+                        android:gravity="center_vertical">
 
                         <TextView
-                            android:id="@+id/np_tool_shuffle"
+                            android:id="@+id/np_tool_mode"
                             style="@style/PlayerWidget.ToolChip"
-                            android:layout_marginEnd="@dimen/space_8"
-                            android:drawableStart="@drawable/ic_shuffle"
-                            android:drawableTint="@color/text_secondary"
-                            android:text="@string/now_tool_shuffle" />
-
-                        <TextView
-                            android:id="@+id/np_tool_repeat"
-                            style="@style/PlayerWidget.ToolChip"
+                            android:layout_width="0dp"
+                            android:layout_height="@dimen/touch_min"
+                            android:layout_weight="1"
                             android:layout_marginEnd="@dimen/space_8"
                             android:drawableStart="@drawable/ic_repeat"
                             android:drawableTint="@color/text_secondary"
@@ -335,20 +335,40 @@
                         <TextView
                             android:id="@+id/np_tool_speed"
                             style="@style/PlayerWidget.ToolChip"
+                            android:layout_width="0dp"
+                            android:layout_height="@dimen/touch_min"
+                            android:layout_weight="1"
                             android:layout_marginEnd="@dimen/space_8"
+                            android:drawableStart="@drawable/ic_speed"
+                            android:drawableTint="@color/text_secondary"
                             android:text="@string/speed_default_label" />
 
                         <TextView
                             android:id="@+id/np_tool_audio"
                             style="@style/PlayerWidget.ToolChip"
-                            android:layout_marginEnd="@dimen/space_8"
+                            android:layout_width="0dp"
+                            android:layout_height="@dimen/touch_min"
+                            android:layout_weight="1"
                             android:drawableStart="@drawable/ic_audio_wave"
                             android:drawableTint="@color/text_secondary"
                             android:text="@string/track_audio" />
+                    </LinearLayout>
+
+                    <LinearLayout
+                        android:id="@+id/np_tool_row_secondary"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="@dimen/space_8"
+                        android:orientation="horizontal"
+                        android:baselineAligned="false"
+                        android:gravity="center_vertical">
 
                         <TextView
                             android:id="@+id/np_tool_subtitle"
                             style="@style/PlayerWidget.ToolChip"
+                            android:layout_width="0dp"
+                            android:layout_height="@dimen/touch_min"
+                            android:layout_weight="1"
                             android:layout_marginEnd="@dimen/space_8"
                             android:drawableStart="@drawable/ic_subtitles"
                             android:drawableTint="@color/text_secondary"
@@ -357,6 +377,9 @@
                         <TextView
                             android:id="@+id/np_tool_pip"
                             style="@style/PlayerWidget.ToolChip"
+                            android:layout_width="0dp"
+                            android:layout_height="@dimen/touch_min"
+                            android:layout_weight="1"
                             android:layout_marginEnd="@dimen/space_8"
                             android:drawableStart="@drawable/ic_pip"
                             android:drawableTint="@color/text_secondary"
@@ -365,11 +388,14 @@
                         <TextView
                             android:id="@+id/np_tool_fullscreen"
                             style="@style/PlayerWidget.ToolChip"
+                            android:layout_width="0dp"
+                            android:layout_height="@dimen/touch_min"
+                            android:layout_weight="1"
                             android:drawableStart="@drawable/ic_fullscreen"
                             android:drawableTint="@color/text_secondary"
                             android:text="@string/now_tool_fullscreen" />
                     </LinearLayout>
-                </HorizontalScrollView>
+                </LinearLayout>
 
                 <LinearLayout
                     android:id="@+id/np_nextup"

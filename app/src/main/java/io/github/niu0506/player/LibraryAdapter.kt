@@ -189,9 +189,13 @@ internal class LibraryAdapter(
     }
 
     fun updateSelection(selectionMode: Boolean, selectedKeys: Set<String>) {
-        if (this.selectionMode == selectionMode && this.selectedKeys == selectedKeys) return
+        // 保存不可变快照：调用方（MainActivity）持有的是会被原地增删的 LinkedHashSet，
+        // 若这里直接保存引用，`this.selectedKeys == selectedKeys` 永远成立，导致多选时
+        // 数量更新但列表项收不到 notifyItemRangeChanged，勾选图标停留在旧状态。
+        val snapshot = selectedKeys.toSet()
+        if (this.selectionMode == selectionMode && this.selectedKeys == snapshot) return
         this.selectionMode = selectionMode
-        this.selectedKeys = selectedKeys
+        this.selectedKeys = snapshot
         if (itemCount > 0) notifyItemRangeChanged(0, itemCount)
     }
 

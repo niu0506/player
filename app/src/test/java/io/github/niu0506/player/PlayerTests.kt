@@ -456,6 +456,38 @@ class LibraryAdapterCurrentPlayingTest {
         adapter.refreshProgress(uri(2))
         assertEquals(listOf(2), observer.changedPositions)
     }
+
+    @Test
+    fun `selection update notifies when caller reuses the same mutable set`() {
+        submit(3)
+        val selected = linkedSetOf<String>()
+        adapter.updateSelection(true, selected)
+        observer.changedPositions.clear()
+
+        // MainActivity 原地修改同一个 LinkedHashSet 后再次传入：旧实现会把引用相等
+        // 当成内容相等直接 return，导致数量变了但列表项没有重绑、勾选图标不更新。
+        selected.add(uri(1))
+        adapter.updateSelection(true, selected)
+        assertEquals(listOf(0, 1, 2), observer.changedPositions)
+        assertEquals(setOf(uri(1)), adapter.selectedKeys)
+
+        observer.changedPositions.clear()
+        selected.remove(uri(1))
+        adapter.updateSelection(true, selected)
+        assertEquals(listOf(0, 1, 2), observer.changedPositions)
+        assertTrue(adapter.selectedKeys.isEmpty())
+    }
+
+    @Test
+    fun `selection stores an immutable snapshot instead of caller set`() {
+        submit(2)
+        val selected = linkedSetOf(uri(0))
+        adapter.updateSelection(true, selected)
+        selected.add(uri(1))
+
+        // 调用方后续的原地修改不能偷偷改变适配器已记录的状态，必须再次显式 updateSelection。
+        assertEquals(setOf(uri(0)), adapter.selectedKeys)
+    }
 }
 
 class MissingRecordsTest {

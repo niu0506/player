@@ -63,6 +63,12 @@
     <string name="track_fallback">轨道 %1$d</string>
     <string name="track_empty_hint">此视频没有可选的轨道</string>
     <string name="speed_dialog_title">倍速播放</string>
+    <string name="playback_mode_sheet_title">播放模式</string>
+    <string name="playback_mode_shuffle">随机播放</string>
+    <string name="playback_mode_order_desc">按列表顺序播放，播完停止</string>
+    <string name="playback_mode_repeat_all_desc">播完最后一项后从头继续</string>
+    <string name="playback_mode_repeat_one_desc">当前项循环播放</string>
+    <string name="playback_mode_shuffle_desc">打乱列表顺序播放</string>
     
     <string name="speed_default_label">1x</string>
     <string name="cancel">取消</string>
@@ -103,8 +109,8 @@
     <string name="confirm">知道了</string>
 
     <!-- 播放器控制栏无障碍描述 -->
-    <string name="player_control_shuffle">随机播放</string>
-    <string name="player_control_repeat">循环模式</string>
+    <string name="player_control_mode">播放模式：%1$s</string>
+    <string name="player_control_mode_default">播放模式</string>
     <string name="player_control_back">退出全屏返回</string>
     <string name="player_control_previous">上一项</string>
     <string name="player_control_next">下一项</string>
@@ -196,7 +202,7 @@
     <string name="queue_title">播放队列</string>
     <string name="queue_count">共 %1$d 项</string>
     <string name="queue_helper">拖动右侧把手调整播放顺序</string>
-    <string name="queue_shuffle_helper">随机播放中，关闭随机后可调整顺序</string>
+    <string name="queue_shuffle_helper">随机播放中，切换到顺序/循环模式后可调整顺序</string>
     <string name="queue_empty_title">队列为空</string>
     <string name="queue_empty_body">从媒体库选择一项开始播放</string>
     <string name="queue_empty_action">去媒体库</string>
@@ -210,7 +216,6 @@
     <string name="mini_state_ended">播放完毕</string>
     <string name="mini_meta">%1$s · %2$s / %3$s</string>
     <string name="now_nextup_label">接下来播放</string>
-    <string name="now_tool_shuffle">随机</string>
     <string name="now_tool_pip">小窗</string>
     <string name="now_tool_fullscreen">全屏</string>
     <string name="repeat_order">顺序播放</string>
@@ -251,4 +256,3 @@
     <string name="delete_file_confirm">删除文件</string>
     <string name="batch_delete_failed">批量删除失败，请稍后重试</string>
 </resources>
-
