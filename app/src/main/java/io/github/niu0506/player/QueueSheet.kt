@@ -31,7 +31,7 @@ import kotlin.math.roundToInt
 
 /**
  * 播放队列底部抽屉：完整权威顺序、当前项高亮、拖拽把手与无障碍上移/下移动作。
- * 拖拽过程中只改本地副本，松手时一次性提交 (fromIndex, toIndex)；随机播放开启时禁用拖拽。
+ * 拖拽过程中只改本地副本，松手时提交被移动条目的 URI key；随机播放开启时禁用拖拽。
  */
 internal fun AppCompatActivity.showQueueSheet(
     items: List<MediaItemData>,
@@ -39,7 +39,7 @@ internal fun AppCompatActivity.showQueueSheet(
     shuffleEnabled: Boolean,
     immersive: Boolean,
     onPlayItem: (MediaItemData) -> Unit,
-    onMoveCommitted: (fromIndex: Int, toIndex: Int) -> Unit,
+    onMoveCommitted: (fromKey: String, toKey: String) -> Unit,
     onGoLibrary: () -> Unit,
 ): BottomSheetDialog {
     val dialog = BottomSheetDialog(this, R.style.ThemeOverlay_Player_BottomSheet)
@@ -166,6 +166,7 @@ internal fun AppCompatActivity.showQueueSheet(
 
         val touchCallback = object : ItemTouchHelper.SimpleCallback(ItemTouchHelper.UP or ItemTouchHelper.DOWN, 0) {
             private var dragKey: String? = null
+            private var dragTargetKey: String? = null
             private var dragFrom: Int = RecyclerView.NO_POSITION
 
             override fun isLongPressDragEnabled(): Boolean = false
@@ -179,7 +180,10 @@ internal fun AppCompatActivity.showQueueSheet(
                 val from = viewHolder.bindingAdapterPosition
                 val to = target.bindingAdapterPosition
                 if (from == RecyclerView.NO_POSITION || to == RecyclerView.NO_POSITION) return false
+                // 目标位置在移动前对应的条目，就是仓库按 key 移动时要落到的锚点。
+                val targetKey = adapter.keyAt(to)
                 adapter.moveLocal(from, to, refreshRange = false)
+                if (targetKey != null) dragTargetKey = targetKey
                 return true
             }
 
@@ -192,6 +196,7 @@ internal fun AppCompatActivity.showQueueSheet(
                     if (pos != RecyclerView.NO_POSITION) {
                         dragFrom = pos
                         dragKey = adapter.keyAt(pos)
+                        dragTargetKey = null
                         viewHolder.itemView.elevation = dp(6f).toFloat()
                         viewHolder.itemView.scaleX = 1.02f
                         viewHolder.itemView.scaleY = 1.02f
@@ -203,13 +208,15 @@ internal fun AppCompatActivity.showQueueSheet(
                     }
                 } else if (actionState == ItemTouchHelper.ACTION_STATE_IDLE) {
                     val key = dragKey
+                    val targetKey = dragTargetKey
                     val from = dragFrom
                     dragKey = null
+                    dragTargetKey = null
                     dragFrom = RecyclerView.NO_POSITION
-                    if (key != null && from != RecyclerView.NO_POSITION) {
+                    if (key != null) {
                         val to = adapter.indexOfKey(key)
-                        if (to != RecyclerView.NO_POSITION && to != from) {
-                            onMoveCommitted(from, to)
+                        if (targetKey != null && to != RecyclerView.NO_POSITION && to != from) {
+                            onMoveCommitted(key, targetKey)
                             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
                                 recycler.performHapticFeedback(android.view.HapticFeedbackConstants.CONFIRM)
                             }
@@ -233,25 +240,29 @@ internal fun AppCompatActivity.showQueueSheet(
         adapter.startDrag = { holder -> if (!shuffleEnabled) touchHelper.startDrag(holder) }
         adapter.onAccessibilityMove = { from, to ->
             if (!shuffleEnabled && to in items.indices) {
-                adapter.moveLocal(from, to)
-                onMoveCommitted(from, to)
-                // 用显式的通知事件而不是已弃用的 announceForAccessibility：
-                // 后者在部分 ROM 上会被静默忽略，显式事件能保证 TalkBack 播报。
-                val message = getString(R.string.queue_moved_announcement, to + 1, items.size)
-                // 通知事件：obtain(int) 在 API 33 起弃用、无参构造在 API 30 起可用，
-                // minSdk 24 必须分版本处理，否则老版本直接抛 NoSuchMethodError。
-                val event = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                    AccessibilityEvent(AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED)
-                } else {
-                    @Suppress("DEPRECATION")
-                    AccessibilityEvent.obtain(AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED)
+                val fromKey = adapter.keyAt(from)
+                val toKey = adapter.keyAt(to)
+                if (fromKey != null && toKey != null) {
+                    adapter.moveLocal(from, to)
+                    onMoveCommitted(fromKey, toKey)
+                    // 用显式的通知事件而不是已弃用的 announceForAccessibility：
+                    // 后者在部分 ROM 上会被静默忽略，显式事件能保证 TalkBack 播报。
+                    val message = getString(R.string.queue_moved_announcement, to + 1, items.size)
+                    // 通知事件：obtain(int) 在 API 33 起弃用、无参构造在 API 30 起可用，
+                    // minSdk 24 必须分版本处理，否则老版本直接抛 NoSuchMethodError。
+                    val event = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                        AccessibilityEvent(AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED)
+                    } else {
+                        @Suppress("DEPRECATION")
+                        AccessibilityEvent.obtain(AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED)
+                    }
+                    event.apply {
+                        contentDescription = message
+                        className = RecyclerView::class.java.name
+                        packageName = recycler.context.packageName
+                    }
+                    recycler.sendAccessibilityEventUnchecked(event)
                 }
-                event.apply {
-                    contentDescription = message
-                    className = RecyclerView::class.java.name
-                    packageName = recycler.context.packageName
-                }
-                recycler.sendAccessibilityEventUnchecked(event)
             }
         }
     }

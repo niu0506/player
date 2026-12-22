@@ -1163,6 +1163,25 @@ object PlayerRepository {
         return update.playlist
     }
 
+    /**
+     * 队列拖拽落位：按 URI key 定位被移动项和目标项。
+     *
+     * 队列抽屉打开期间扫描可能改变列表，按下标提交会移动错条目；key 不受列表增删影响。
+     */
+    fun movePlaylistItemByKey(fromKey: String, toKey: String): List<MediaItemData> {
+        var switchedToManual = false
+        val update = mutatePlaylistState { current ->
+            val moved = movePlaylistItemByKey(current, fromKey, toKey)
+            if (moved !== current && orderModeState != PlaylistOrderMode.MANUAL) {
+                orderModeState = PlaylistOrderMode.MANUAL
+                switchedToManual = true
+            }
+            moved
+        }
+        if (switchedToManual) persistOrderMode(PlaylistOrderMode.MANUAL)
+        return update.playlist
+    }
+
     /** 切换排序模式并立即重排权威列表；自定义顺序被覆盖前由界面确认。 */
     fun setPlaylistOrder(mode: PlaylistOrderMode): List<MediaItemData> {
         val previous = orderModeState

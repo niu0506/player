@@ -112,6 +112,52 @@ internal data class QueueDiffPlan(
 )
 
 /**
+ * 返回从 [start] 开始、插入下标真正连续的一段 [QueueEdit.Add] 的结束位置（不含）。
+ *
+ * [QueueEdit.Add] 的下标是"执行到这一步时的队列下标"，不是目标列表下标。两次插入之间
+ * 如果隔着已经匹配的条目，它们的下标并不连续，不能合并成一次 `addMediaItems(start, items)`：
+ * 例如 `[1, 3] -> [0, 1, 2, 3]` 会生成 `Add(0), Add(2)`，合并插入 `[0, 2]` 会得到
+ * `[0, 2, 1, 3]`。只有 `add.index == 起始下标 + 已收集条数` 时才能安全合并。
+ */
+internal fun contiguousAddEnd(edits: List<QueueEdit>, start: Int): Int {
+    val first = edits.getOrNull(start) as? QueueEdit.Add ?: return start
+    var end = start
+    var expectedIndex = first.index
+    while (end < edits.size) {
+        val add = edits[end] as? QueueEdit.Add ?: break
+        if (add.index != expectedIndex) break
+        expectedIndex++
+        end++
+    }
+    return end
+}
+
+/**
+ * 当前项被移除、队列必须整体重建时的起始下标。
+ *
+ * 不能直接把旧下标截到新列表长度：批量删除可能同时删掉了当前项前面的条目。这里从
+ * 旧队列中当前项之后找第一个仍存在于目标列表的条目，找不到再向前找，保持与单条删除
+ * 一致的“顺延到下一首”语义。
+ */
+internal fun fallbackQueueStartIndex(
+    oldQueueUris: List<String>,
+    currentIndex: Int,
+    targetUris: List<String>,
+): Int {
+    if (targetUris.isEmpty() || currentIndex !in oldQueueUris.indices) return 0
+    val targetKeys = targetUris.map { mediaKey(it).value }
+    for (index in currentIndex + 1 until oldQueueUris.size) {
+        val targetIndex = targetKeys.indexOf(mediaKey(oldQueueUris[index]).value)
+        if (targetIndex >= 0) return targetIndex
+    }
+    for (index in currentIndex - 1 downTo 0) {
+        val targetIndex = targetKeys.indexOf(mediaKey(oldQueueUris[index]).value)
+        if (targetIndex >= 0) return targetIndex
+    }
+    return 0
+}
+
+/**
  * 计算把 [current] 变成 [target] 的最小操作序列，按执行顺序返回。
  * 依次处理：删除多余项 → 前移/插入目标项 → 截断尾部 → 替换标题。
  */

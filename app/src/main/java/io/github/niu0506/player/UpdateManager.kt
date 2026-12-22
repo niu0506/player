@@ -191,7 +191,7 @@ class UpdateManager(
         }
     }
 
-    private suspend fun handleDownloadOutcome(id: Long) {
+    private suspend fun handleDownloadOutcome(id: Long, feedback: Boolean = false) {
         val pending = store.readPendingDownload()?.takeIf { it.id == id } ?: return
         when (withContext(Dispatchers.IO) { store.queryDownloadStatus(id) }) {
             DownloadManager.STATUS_FAILED -> failDownload()
@@ -212,7 +212,15 @@ class UpdateManager(
                     validatingDownload = false
                 }
             }
-            else -> Unit
+            DownloadManager.STATUS_RUNNING, DownloadManager.STATUS_PENDING -> {
+                if (feedback) activity.snack(R.string.update_download_in_progress)
+            }
+            DownloadManager.STATUS_PAUSED -> {
+                if (feedback) activity.snack(R.string.update_download_paused)
+            }
+            else -> {
+                if (feedback) activity.snackError(R.string.update_check_failed)
+            }
         }
     }
 
@@ -232,7 +240,7 @@ class UpdateManager(
         }
     }
 
-    fun resumePendingDownload(force: Boolean = false) {
+    fun resumePendingDownload(force: Boolean = false, feedback: Boolean = false) {
         activity.lifecycleScope.launch {
             val pending = store.readPendingDownload() ?: return@launch
             if (pending.version.isBlank()) {
@@ -247,7 +255,7 @@ class UpdateManager(
             // 用户取消过安装授权：不要每次回到前台都重算整包哈希、重弹同一个框，
             // 否则只有一个退不出的中间态。重新触发走「检查更新」那条显式路径。
             if (!force && store.isInstallDeclined()) return@launch
-            handleDownloadOutcome(pending.id)
+            handleDownloadOutcome(pending.id, feedback = feedback)
         }
     }
 
@@ -259,7 +267,9 @@ class UpdateManager(
             // 已有下载产物：直接接着走安装流程。否则 presentUpdateDialog 里的「立即更新」
             // 会因为 hasActiveDownload() 为真而被静默跳过，用户点了没反应。
             if (store.readPendingDownload() != null) {
-                withContext(Dispatchers.Main) { resumePendingDownload(force = true) }
+                withContext(Dispatchers.Main) {
+                    resumePendingDownload(force = true, feedback = true)
+                }
                 return@launch
             }
             val release = UpdateChecker.checkLatest()

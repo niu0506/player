@@ -650,7 +650,8 @@ class GestureController(
                         gestureMode = Gesture.IGNORED
                     }
                 }
-                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> endGesture()
+                MotionEvent.ACTION_UP -> endGesture()
+                MotionEvent.ACTION_CANCEL -> cancelGesture()
             }
             true
         }
@@ -697,6 +698,29 @@ class GestureController(
         activePointerId = MotionEvent.INVALID_POINTER_ID
         seekDeltaPx = 0f
         swipeDeltaPx = 0f
+    }
+
+    /** 系统取消本轮手势：丢弃 seek，并撤回已经临时应用的亮度/音量。 */
+    private fun cancelGesture() {
+        when (gestureMode) {
+            Gesture.BRIGHTNESS -> applyBrightness(brightnessStart, persist = false)
+            Gesture.VOLUME -> {
+                val maxVolume = audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
+                audioManager.setStreamVolume(
+                    AudioManager.STREAM_MUSIC,
+                    volumeStart.coerceIn(0, maxVolume),
+                    0,
+                )
+            }
+            Gesture.SEEK, Gesture.NONE, Gesture.IGNORED -> Unit
+        }
+        gestureMode = Gesture.NONE
+        activePointerId = MotionEvent.INVALID_POINTER_ID
+        seekDeltaPx = 0f
+        swipeDeltaPx = 0f
+        handler.removeCallbacks(hideOverlayRunnable)
+        hideScheduled = false
+        overlay.visibility = View.GONE
     }
 
     private fun currentBrightness(): Float {

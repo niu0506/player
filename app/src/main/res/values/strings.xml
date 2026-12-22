@@ -48,6 +48,7 @@
     <string name="toast_scan_added_silent">新增 %1$d 项</string>
 
     <string name="toast_file_unreadable_last">无法读取「%1$s」，已是最后一项</string>
+    <string name="toast_external_file_copy_failed">无法读取该外部文件，未加入播放列表</string>
     <string name="toast_playback_error_last">播放出错：%1$s，已是最后一项</string>
     <string name="toast_playback_error_all_failed">播放列表中的文件均无法播放，已停止自动跳过</string>
     <string name="playback_all_failed_title">无法继续播放</string>
@@ -106,6 +107,8 @@
     <string name="update_install_failed">无法打开系统安装界面，请到「下载」目录手动安装</string>
     <string name="update_install_failed_title">无法打开安装界面</string>
     <string name="update_install_failed_action">去下载</string>
+    <string name="update_download_in_progress">更新包正在下载…</string>
+    <string name="update_download_paused">更新包已暂停，请在系统下载管理中继续</string>
     <string name="confirm">知道了</string>
 
     <!-- 播放器控制栏无障碍描述 -->

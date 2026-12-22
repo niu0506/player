@@ -194,6 +194,7 @@ class MainActivity : AppCompatActivity() {
     private var libraryLoading: Boolean = false
     private var permissionDeniedCount: Int = 0
     private var updateStatusResetRunnable: Runnable? = null
+    private var externalImportJob: Job? = null
 
     /** 播放列表全部失败时的阻断提示；同时只保留一个。 */
     private var playbackFailedDialog: AlertDialog? = null
@@ -701,7 +702,17 @@ class MainActivity : AppCompatActivity() {
                 playback.flushCurrentPosition()
                 ctrl.setMediaItems(items, curIdx, curPos)
             } else {
-                ctrl.setMediaItems(items)
+                // 当前项已被删除：从旧当前下标对应的后继开始，保持与单条删除一致的顺延语义；
+                // 不能走无参 setMediaItems(items)，那会无条件回到第一首。
+                ctrl.setMediaItems(
+                    items,
+                    fallbackQueueStartIndex(
+                        oldQueueUris = queue.map { it.uri },
+                        currentIndex = ctrl.currentMediaItemIndex,
+                        targetUris = playlist.map { it.uri.toString() },
+                    ),
+                    C.TIME_UNSET,
+                )
             }
             return
         }
@@ -714,8 +725,9 @@ class MainActivity : AppCompatActivity() {
             if (edit is QueueEdit.Add) {
                 val startIndex = edit.index
                 val items = mutableListOf<MediaItem>()
-                while (cursor < plan.edits.size) {
-                    val add = plan.edits[cursor] as? QueueEdit.Add ?: break
+                val end = contiguousAddEnd(plan.edits, cursor)
+                while (cursor < end) {
+                    val add = plan.edits[cursor] as QueueEdit.Add
                     items += buildMediaItem(playlist[add.index])
                     cursor++
                 }
@@ -994,6 +1006,12 @@ class MainActivity : AppCompatActivity() {
 
     /** 扫描任务归应用级协调器所有；界面只持有等待用的 Job 引用或提交请求。 */
     private fun startScan(silent: Boolean): Job {
+        if (!hasStoragePermission()) {
+            // 没有权限时不要进入“扫描中”状态：协调器会在权限检查处直接返回，
+            // 若这里先置为扫描中，界面将收不到任何终态而一直转圈。
+            setScanUi(active = false)
+            return scans.startScan(silent)
+        }
         setScanUi(active = true, manual = !silent)
         return scans.startScan(silent)
     }
@@ -1331,15 +1349,27 @@ class MainActivity : AppCompatActivity() {
     /** 处理外部打开请求（ACTION_VIEW / ACTION_SEND），控制器就绪后再入队播放。 */
     private fun handleIntent(intent: Intent?) {
         val uri = extractPlayableUri(intent) ?: return
-        // 尽力保留跨应用读权限，否则下次启动时该条目可能已不可读
-        runCatching {
-            contentResolver.takePersistableUriPermission(
-                uri, Intent.FLAG_GRANT_READ_URI_PERMISSION
-            )
+        val name = resolveDisplayName(uri) ?: getString(R.string.unknown_file)
+        // 来源支持持久化授权时直接保存原 URI；否则复制到应用私有目录，避免重启后变成死条目。
+        if (ExternalMediaStore.takePersistableReadPermission(this, uri, intent?.flags ?: 0)) {
+            pendingOpenUri = uri
+            pendingOpenName = name
+            openPendingMedia()
+            return
         }
-        pendingOpenUri = uri
-        pendingOpenName = resolveDisplayName(uri)
-        openPendingMedia()
+        externalImportJob?.cancel()
+        externalImportJob = lifecycleScope.launch {
+            val localUri = withContext(Dispatchers.IO) {
+                ExternalMediaStore.copyToAppStorage(this@MainActivity, uri, name)
+            }
+            if (localUri == null) {
+                snackErrorLong(R.string.toast_external_file_copy_failed)
+                return@launch
+            }
+            pendingOpenUri = localUri
+            pendingOpenName = name
+            openPendingMedia()
+        }
     }
 
     private fun resolveDisplayName(uri: Uri): String? {
@@ -1506,6 +1536,11 @@ class MainActivity : AppCompatActivity() {
     override fun onPause() {
         super.onPause()
         playback.flushCurrentPosition()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (::surfaceController.isInitialized) surfaceController.onResumed()
     }
 
     override fun onUserLeaveHint() {
@@ -2745,7 +2780,7 @@ class MainActivity : AppCompatActivity() {
             shuffleEnabled = ctrl?.shuffleModeEnabled == true,
             immersive = isImmersiveSelection,
             onPlayItem = { item -> playSelectedMedia(item.uri.toString()) },
-            onMoveCommitted = { from, to -> onQueueMoveCommitted(from, to) },
+            onMoveCommitted = { fromKey, toKey -> onQueueMoveCommitted(fromKey, toKey) },
             onGoLibrary = { selectTab(AppTab.MEDIA) },
         )
         queueSheet = dialog
@@ -2765,8 +2800,9 @@ class MainActivity : AppCompatActivity() {
         queueSheet = null
     }
 
-    private fun onQueueMoveCommitted(from: Int, to: Int) {
-        val updated = PlayerRepository.movePlaylistItem(from, to)
+    private fun onQueueMoveCommitted(fromKey: String, toKey: String) {
+        // 抽屉持有的是打开时的列表快照；扫描可能在此期间改动列表，按 key 定位才能避免移错条目。
+        val updated = PlayerRepository.movePlaylistItemByKey(fromKey, toKey)
         renderPlaylist(updated)
         controller?.let(::rebuildQueueIfNeeded)
         syncPlaybackUi()

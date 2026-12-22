@@ -1,6 +1,7 @@
 /** 本地 JVM 单元测试：扫描对账、进度状态机、更新校验、排序等纯逻辑。 */
 package io.github.niu0506.player
 
+import android.content.Intent
 import android.net.FakeUri
 import androidx.media3.common.Player
 import androidx.recyclerview.widget.RecyclerView
@@ -2262,6 +2263,72 @@ class QueueDiffTest {
             listOf(snap("a"), snap("b"), snap("a")),
             listOf(snap("a"), snap("a")),
             currentUri = "a",
+        )
+    }
+
+    @Test
+    fun `non adjacent add edits are not merged into one insertion`() {
+        val plan = planQueueDiff(
+            listOf(snap("a"), snap("c")),
+            listOf(snap("a"), snap("b"), snap("c"), snap("d")),
+            currentUri = "a",
+        )
+
+        assertEquals(listOf(QueueEdit.Add(1), QueueEdit.Add(3)), plan.edits)
+        // 第二个 Add 的下标是 3，不是第一个 Add 的下标加已插入条数（2），不能合并。
+        assertEquals(1, contiguousAddEnd(plan.edits, 0))
+        assertEquals(2, contiguousAddEnd(plan.edits, 1))
+    }
+
+    @Test
+    fun `contiguous add edits form one insertion group`() {
+        val plan = planQueueDiff(
+            emptyList(),
+            listOf(snap("a"), snap("b"), snap("c")),
+            currentUri = null,
+        )
+
+        assertEquals(listOf(QueueEdit.Add(0), QueueEdit.Add(1), QueueEdit.Add(2)), plan.edits)
+        assertEquals(3, contiguousAddEnd(plan.edits, 0))
+    }
+
+    @Test
+    fun `fallback queue start index keeps the old successor`() {
+        val old = listOf("a", "b", "c", "d")
+        assertEquals(
+            1,
+            fallbackQueueStartIndex(oldQueueUris = old, currentIndex = 1, targetUris = listOf("a", "d")),
+        )
+        assertEquals(
+            1,
+            fallbackQueueStartIndex(oldQueueUris = old, currentIndex = 2, targetUris = listOf("a", "b")),
+        )
+        assertEquals(
+            0,
+            fallbackQueueStartIndex(oldQueueUris = old, currentIndex = 0, targetUris = listOf("b", "c")),
+        )
+        assertEquals(
+            0,
+            fallbackQueueStartIndex(oldQueueUris = old, currentIndex = -1, targetUris = listOf("a")),
+        )
+        assertEquals(
+            0,
+            fallbackQueueStartIndex(oldQueueUris = old, currentIndex = 1, targetUris = emptyList()),
+        )
+    }
+}
+
+class ExternalMediaStoreTest {
+
+    @Test
+    fun `only persistable intent grants can be persisted`() {
+        assertFalse(ExternalMediaStore.canPersist(0))
+        assertFalse(ExternalMediaStore.canPersist(Intent.FLAG_GRANT_READ_URI_PERMISSION))
+        assertTrue(
+            ExternalMediaStore.canPersist(
+                Intent.FLAG_GRANT_READ_URI_PERMISSION or
+                    Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION,
+            )
         )
     }
 }

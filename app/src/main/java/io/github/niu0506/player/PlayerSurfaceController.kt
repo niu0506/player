@@ -57,6 +57,8 @@ class PlayerSurfaceController(
     var isInPipMode: Boolean = false
         private set
     private var pipPreparing = false
+    /** 系统已退出 PiP、但 Activity 可能随即进入 STOPPED（关闭小窗）时，用于补一次暂停。 */
+    private var pipExitPendingPause = false
 
     val isImmersive: Boolean
         get() = isFullscreen || isInPipMode || pipPreparing
@@ -456,6 +458,7 @@ class PlayerSurfaceController(
         val wasInPip = isInPipMode
         isInPipMode = inPip
         if (inPip) {
+            pipExitPendingPause = false
             pipPreparing = false
             mode = SurfaceMode.FULLSCREEN
             setChromeVisible(false)
@@ -463,6 +466,7 @@ class PlayerSurfaceController(
             onImmersiveChanged()
         } else {
             pipPreparing = false
+            if (wasInPip) pipExitPendingPause = true
             if (!isFullscreen) {
                 showSystemBars()
                 mode = SurfaceMode.EXPANDED
@@ -507,6 +511,12 @@ class PlayerSurfaceController(
     }
 
     fun onStarted() {
+        // Activity 可能在小窗仍存在时经历 stop/start（例如锁屏），以系统状态为准恢复。
+        isInPipMode = activity.isInPictureInPictureMode
+        if (!isInPipMode) {
+            pipPreparing = false
+            pipExitPendingPause = false
+        }
         if (isFullscreen && !isInPipMode) hideSystemBars()
         if (isFullscreen && !isInPipMode) {
             chromeVisible = true
@@ -517,12 +527,18 @@ class PlayerSurfaceController(
         binding.root.post { alignToCurrentSurface() }
     }
 
+    /** 回到前台：如果只是从小窗展开，不应把退出小窗当作关闭小窗来处理。 */
+    fun onResumed() {
+        pipExitPendingPause = false
+    }
+
     fun onStopped() {
         handler.removeCallbacks(autoHideRunnable)
-        if (isInPipMode) {
+        if (pipExitPendingPause) {
             controllerProvider()?.pause()
             isInPipMode = false
             pipPreparing = false
+            pipExitPendingPause = false
             mode = SurfaceMode.EXPANDED
             requestContentInsets()
             onImmersiveChanged()

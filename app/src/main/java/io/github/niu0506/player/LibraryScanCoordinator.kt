@@ -65,7 +65,11 @@ internal class LibraryScanCoordinator(
         }
         val job = scope.launch {
             running?.join()
-            if (!hasAnyMediaReadAccess(appContext, includePartial = true)) return@launch
+            if (!hasAnyMediaReadAccess(appContext, includePartial = true)) {
+                // 不能让调用方永远等不到终态：界面可能已经先显示了扫描中。
+                outcomeState.value = ScanOutcome.Failed(silent)
+                return@launch
+            }
             scanMediaInternal(silent)
         }
         activeScanJobs += job
