@@ -1,11 +1,18 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!--
+  胶囊 Chip 背景 · 未选中（含 8dp 垂直 inset）
+  视觉胶囊高度 32dp，宿主命中区 48dp（Widget.Player.Chip 的 layout_height）。
+  描边使用 line_control：交互控件边界需满足非文本 3:1（WCAG 1.4.11）。
+-->
 <ripple xmlns:android="http://schemas.android.com/apk/res/android"
     android:color="?attr/colorControlHighlight">
     <item>
-        <shape android:shape="rectangle">
-            <solid android:color="@android:color/transparent" />
-            <stroke android:width="1dp" android:color="@color/line" />
-            <corners android:radius="@dimen/radius_full" />
-        </shape>
+        <inset android:insetTop="8dp" android:insetBottom="8dp">
+            <shape android:shape="rectangle">
+                <solid android:color="@android:color/transparent" />
+                <stroke android:width="1dp" android:color="@color/line_control" />
+                <corners android:radius="@dimen/radius_full" />
+            </shape>
+        </inset>
     </item>
 </ripple>

@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  选中态 Chip · 实心
+  选中态 Chip · 实心（含 8dp 垂直 inset，与 bg_chip_unselected 成对）
   只用于「用户当前选择的容器」（媒体库筛选 Chip）。
   文字必须配 @color/on_primary（浅色 5.26:1 / 深色 7.53:1），
   绝不能配 on_primary_container —— 那会降到 2.03:1 / 1.64:1。
@@ -8,9 +8,11 @@
 <ripple xmlns:android="http://schemas.android.com/apk/res/android"
     android:color="?attr/colorControlHighlight">
     <item>
-        <shape android:shape="rectangle">
-            <solid android:color="@color/primary" />
-            <corners android:radius="@dimen/radius_full" />
-        </shape>
+        <inset android:insetTop="8dp" android:insetBottom="8dp">
+            <shape android:shape="rectangle">
+                <solid android:color="@color/primary" />
+                <corners android:radius="@dimen/radius_full" />
+            </shape>
+        </inset>
     </item>
 </ripple>

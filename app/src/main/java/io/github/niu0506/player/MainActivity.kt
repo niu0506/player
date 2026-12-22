@@ -1307,6 +1307,15 @@ class MainActivity : AppCompatActivity() {
         ItemTouchHelper(buildSwipeCallback()).attachToRecyclerView(binding.libraryPage.recyclerPlaylist)
 
         surfaceController = PlayerSurfaceController(this, binding, { controller }, { applyAppChrome() })
+        // 退出小窗后按当前页面恢复形态：播放页回舞台，其他页回迷你瓦片，
+        // 避免卡片停留在 PiP 的全屏矩形上盖住媒体库。
+        surfaceController.restoreAfterPip = {
+            if (currentTab == AppTab.PLAY && isVideoNowPlaying()) {
+                surfaceController.expandToStage(animated = false)
+            } else {
+                surfaceController.collapseToMini(animated = false)
+            }
+        }
         gestures = GestureController(
             activity = this,
             playerView = binding.playerView,
@@ -1827,19 +1836,24 @@ class MainActivity : AppCompatActivity() {
 
     /**
      * 骨架屏：仅在「首次加载且尚无数据」时显示，避免扫描刷新时列表闪空。
-     * 动画用 alpha 呼吸表达「正在进行」，不引入 ObjectAnimator 循环占用。
+     * 动画用 alpha 呼吸表达「正在进行」；hide 路径由 [startSkeletonPulse] 自循环，
+     * show/hide 均在入口 cancel，不残留回调。
      */
     private fun setSkeletonVisible(visible: Boolean) {
         val skeleton = binding.libraryPage.librarySkeleton
+        skeleton.animate().cancel()
         if (!visible) {
             skeleton.visibility = View.GONE
-            skeleton.animate().cancel()
             skeleton.alpha = 1f
             return
         }
-        if (skeleton.isVisible) return
         skeleton.visibility = View.VISIBLE
         skeleton.alpha = 1f
+        startSkeletonPulse(skeleton)
+    }
+
+    /** 单轮呼吸结束后续接下一轮，形成循环；调用方已 cancel 前序动画。 */
+    private fun startSkeletonPulse(skeleton: View) {
         skeleton.animate()
             .alpha(0.45f)
             .setDuration(900L)
@@ -1848,7 +1862,7 @@ class MainActivity : AppCompatActivity() {
                 skeleton.animate()
                     .alpha(1f)
                     .setDuration(900L)
-                    .withEndAction { if (skeleton.isVisible) setSkeletonVisible(true) }
+                    .withEndAction { if (skeleton.isVisible) startSkeletonPulse(skeleton) }
                     .start()
             }
             .start()
@@ -2460,6 +2474,10 @@ class MainActivity : AppCompatActivity() {
         return playlist.getOrNull(indexOfUri(uri))
     }
 
+    /** 当前条目是否为可显示视频画面；无当前项按音频处理。 */
+    private fun isVideoNowPlaying(): Boolean =
+        currentMediaItem(controller)?.let { mediaKindOf(it) == MediaKind.VIDEO } == true
+
     private fun nextMediaItemFor(ctrl: MediaController): MediaItemData? {
         val idx = ctrl.nextMediaItemIndex
         if (idx == C.INDEX_UNSET || idx !in playlist.indices) return null
@@ -2685,6 +2703,8 @@ class MainActivity : AppCompatActivity() {
         }
         if (!chrome.fsSeek.isDragging) {
             chrome.fsPosition.text = formatTime(position)
+            // 与 npElapsed 对齐：松手后恢复基色，media_accent 只在拖动中显示目标时间
+            chrome.fsPosition.setTextColor(ContextCompat.getColor(this, R.color.media_text))
             chrome.fsDuration.text = if (duration > 0L) formatTime(duration) else "--:--"
         }
         mini.miniProgress.progress = if (duration > 0L) ((position * 1000L) / duration).toInt().coerceIn(0, 1000) else 0

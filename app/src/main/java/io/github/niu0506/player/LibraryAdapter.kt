@@ -194,9 +194,27 @@ internal class LibraryAdapter(
         // 数量更新但列表项收不到 notifyItemRangeChanged，勾选图标停留在旧状态。
         val snapshot = selectedKeys.toSet()
         if (this.selectionMode == selectionMode && this.selectedKeys == snapshot) return
+        val modeChanged = this.selectionMode != selectionMode
+        val oldKeys = this.selectedKeys
         this.selectionMode = selectionMode
         this.selectedKeys = snapshot
-        if (itemCount > 0) notifyItemRangeChanged(0, itemCount)
+        if (itemCount <= 0) return
+        if (modeChanged) {
+            // 进入/退出多选改变行结构（⋮ 与勾选框互换），必须整表刷新
+            notifyItemRangeChanged(0, itemCount)
+            return
+        }
+        // 勾选状态只变化在被点选的条目：逐行 notify，避免重绑所有可见行
+        // （重绑会让正在播放行的均衡器动画相位归零，视觉跳变）。
+        val changed = LinkedHashSet<String>()
+        oldKeys.forEach { if (it !in snapshot) changed.add(it) }
+        snapshot.forEach { if (it !in oldKeys) changed.add(it) }
+        changed.forEach { key ->
+            val position = entries.indexOfFirst {
+                it is LibraryEntry.Media && mediaKey(it.item.uri).value == key
+            }
+            if (position >= 0) notifyItemChanged(position)
+        }
     }
 
 
@@ -292,7 +310,7 @@ internal class LibraryAdapter(
                 b.audioTile.setBackgroundResource(R.drawable.bg_audio_tile_active)
                 b.tvAudioIndex.visibility = View.GONE
                 b.audioEq.visibility = View.VISIBLE
-                b.tvAudioIndex.setTextColor(ContextCompat.getColor(context, R.color.text_tertiary))
+                b.tvAudioIndex.setTextColor(ContextCompat.getColor(context, R.color.text_secondary))
                 holder.startEqualizer(
                     bars = arrayOf(b.audioBar1, b.audioBar2, b.audioBar3),
                     playing = playingNow,
@@ -301,7 +319,7 @@ internal class LibraryAdapter(
                 b.audioTile.setBackgroundResource(R.drawable.bg_audio_tile)
                 b.tvAudioIndex.visibility = View.VISIBLE
                 b.audioEq.visibility = View.GONE
-                b.tvAudioIndex.setTextColor(ContextCompat.getColor(context, R.color.text_tertiary))
+                b.tvAudioIndex.setTextColor(ContextCompat.getColor(context, R.color.text_secondary))
             }
         } else {
             b.audioTile.visibility = View.GONE

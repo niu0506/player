@@ -1,4 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
-<ripple xmlns:android="http://schemas.android.com/apk/res/android" android:color="?attr/colorControlHighlight">
-    <item><shape android:shape="rectangle"><solid android:color="@color/primary_container"/><corners android:radius="@dimen/radius_full"/></shape></item>
+<!--
+  Tonal 胶囊按钮背景（含 8dp 垂直 inset，视觉胶囊 32dp / 命中区 48dp）
+  用于扫描按钮等主操作；bg_chip_selected_solid 同一 8dp inset 口径。
+-->
+<ripple xmlns:android="http://schemas.android.com/apk/res/android"
+    android:color="?attr/colorControlHighlight">
+    <item>
+        <inset android:insetTop="8dp" android:insetBottom="8dp">
+            <shape android:shape="rectangle">
+                <solid android:color="@color/primary_container" />
+                <corners android:radius="@dimen/radius_full" />
+            </shape>
+        </inset>
+    </item>
 </ripple>

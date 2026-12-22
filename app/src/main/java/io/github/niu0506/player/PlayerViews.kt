@@ -153,8 +153,9 @@ class RatioFrameLayout @JvmOverloads constructor(
  * 因此把触摸逻辑收进控件自身，由它负责区分拖拽与点击。
  *
  * 行为契约：
- *  - 按下即请求父级开始拖拽（通过 [onDragStart]）；
- *  - 抬起且位移小于触摸阈值 → 视为点击，调用 [performClick]；
+ *  - 按下只记录位置；位移越过触摸阈值后才请求开始拖拽（通过 [onDragStart]），
+ *    轻点把手不会触发 ItemTouchHelper 的拖起/触觉；
+ *  - 抬起且位移小于阈值 → 视为点击，调用 [performClick]；
  *  - 位移超出阈值 → 视为拖拽，不触发点击；
  *  - [dragEnabled] 为 false（随机播放时）直接放行事件，不做任何处理。
  */
@@ -175,6 +176,9 @@ class QueueDragHandle @JvmOverloads constructor(
     private var downY = 0f
     private var pressed = false
 
+    /** 本轮手势是否已进入拖拽；避免 slop 边界上重复回调 onDragStart。 */
+    private var dragging = false
+
     init {
         isClickable = true
         isFocusable = true
@@ -187,23 +191,29 @@ class QueueDragHandle @JvmOverloads constructor(
                 downX = event.rawX
                 downY = event.rawY
                 pressed = true
-                onDragStart?.invoke()
+                dragging = false
                 return true
             }
             MotionEvent.ACTION_MOVE -> {
+                if (pressed && !dragging &&
+                    (abs(event.rawX - downX) > touchSlop || abs(event.rawY - downY) > touchSlop)
+                ) {
+                    dragging = true
+                    onDragStart?.invoke()
+                }
                 // 拖动过程中保持捕获，避免父容器拦截
                 return pressed
             }
             MotionEvent.ACTION_UP -> {
-                val wasClick = pressed &&
-                    abs(event.rawX - downX) <= touchSlop &&
-                    abs(event.rawY - downY) <= touchSlop
+                val wasClick = pressed && !dragging
                 pressed = false
+                dragging = false
                 if (wasClick) performClick()
                 return true
             }
             MotionEvent.ACTION_CANCEL -> {
                 pressed = false
+                dragging = false
                 return true
             }
         }

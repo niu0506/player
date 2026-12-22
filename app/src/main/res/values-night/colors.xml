@@ -57,7 +57,7 @@
     <color name="media_text_muted">#FFB8C0C8</color>
     <color name="media_accent">#FF4EA8FF</color>
     <color name="media_playback">#FF3FD9C2</color>
-    <color name="media_scrim_top">#99000000</color>
+    <color name="media_scrim_top">#CC000000</color>
     <color name="media_scrim_bottom">#CC000000</color>
     <color name="media_black">#FF05070B</color>
     <color name="media_on_accent">#FF04121F</color>

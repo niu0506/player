@@ -45,7 +45,9 @@
     <color name="on_primary_container">#FF12388C</color>
 
     <!-- ==================== 播放：进行中 ==================== -->
-    <color name="playback">#FF0B7C6E</color>
+    <!-- 浅色下加深到 #066257：作为 11sp 小字要同时满足 playback_container（当前行渐变）
+         与 surface/bg 上 ≥4.5:1；深色值不受影响。 -->
+    <color name="playback">#FF066257</color>
     <color name="on_playback">#FFFFFFFF</color>
     <color name="playback_container">#FFD8EFEC</color>
     <color name="on_playback_container">#FF08453E</color>
@@ -72,7 +74,8 @@
     <color name="media_text_muted">#FFB8C0C8</color>
     <color name="media_accent">#FF4EA8FF</color>
     <color name="media_playback">#FF3FD9C2</color>
-    <color name="media_scrim_top">#99000000</color>
+    <!-- 80% 黑：全屏顶部时间/电量为 11.5sp 小字，纯白画面上需 ≥4.5:1 -->
+    <color name="media_scrim_top">#CC000000</color>
     <color name="media_scrim_bottom">#CC000000</color>
     <color name="media_black">#FF05070B</color>
     <color name="media_on_accent">#FF04121F</color>

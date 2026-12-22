@@ -59,6 +59,11 @@ class PlayerSurfaceController(
     private var pipPreparing = false
     /** 系统已退出 PiP、但 Activity 可能随即进入 STOPPED（关闭小窗）时，用于补一次暂停。 */
     private var pipExitPendingPause = false
+    /**
+     * PiP 结束后回调：宿主按当前页面告知恢复目标形态，避免退出小窗后
+     * 固定走 EXPANDED 把视频卡留在从未布局的播放页舞台上。
+     */
+    var restoreAfterPip: (() -> Unit)? = null
 
     val isImmersive: Boolean
         get() = isFullscreen || isInPipMode || pipPreparing
@@ -366,6 +371,7 @@ class PlayerSurfaceController(
         applyingFullscreen = true
         try {
             isFullscreen = enabled
+            val request = ++targetRequestId
             if (enabled) {
                 mode = SurfaceMode.FULLSCREEN
                 activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
@@ -377,17 +383,15 @@ class PlayerSurfaceController(
             }
             requestContentInsets()
             onImmersiveChanged()
-            val request = ++targetRequestId
             binding.root.post {
                 if (request != targetRequestId) return@post
                 if (enabled && isFullscreen) {
                     binding.playerCard.visibility = View.VISIBLE
                     chromeVisible = true
                     setChromeVisible(true)
-                    animateCardTo(fullRect(), 0f, 220L, true, AspectRatioFrameLayout.RESIZE_MODE_FIT) {
-                        if (isFullscreen && chromeVisible) scheduleAutoHide()
-                    }
-                    binding.root.post { if (isFullscreen) applyCardRect(fullRect(), 0f) }
+                    animateCardTo(fullRect(), 0f, 220L, true, AspectRatioFrameLayout.RESIZE_MODE_FIT)
+                    // 自动收起不再依赖变形动画的 onEnd：配置变化等路径会取消该动画。
+                    scheduleAutoHide()
                 } else if (!isFullscreen && !isInPipMode && !pipPreparing) {
                     setChromeVisible(false)
                     binding.nowPlayingPage.npVideoStageSlot.doOnLayout { slot ->
@@ -469,12 +473,16 @@ class PlayerSurfaceController(
             if (wasInPip) pipExitPendingPause = true
             if (!isFullscreen) {
                 showSystemBars()
-                mode = SurfaceMode.EXPANDED
+                // 恢复目标形态由宿主按当前页面决定（restoreAfterPip），
+                // 不能固定 EXPANDED：播放页可能从未布局，卡片会停在 PiP 全屏矩形上。
             }
             requestContentInsets()
             onImmersiveChanged()
             if (wasInPip) {
-                binding.root.post { if (!isInPipMode) alignToCurrentSurface() }
+                binding.root.post {
+                    if (isInPipMode) return@post
+                    if (!isFullscreen) restoreAfterPip?.invoke() ?: collapseToMini(animated = false)
+                }
             }
         }
     }
@@ -549,6 +557,11 @@ class PlayerSurfaceController(
 
     fun onConfigurationChanged() {
         binding.root.post {
+            if (animationRunning()) {
+                // 进/退全屏自身会改变方向并触发本回调；变形动画进行中不要取消它，
+                // 让 animateCardTo 的 onEnd 自然落定到目标矩形。
+                return@post
+            }
             if (isImmersive) applyImmersiveBounds() else alignToCurrentSurface()
         }
     }

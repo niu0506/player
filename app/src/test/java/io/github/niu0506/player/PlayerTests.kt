@@ -469,14 +469,27 @@ class LibraryAdapterCurrentPlayingTest {
         // 当成内容相等直接 return，导致数量变了但列表项没有重绑、勾选图标不更新。
         selected.add(uri(1))
         adapter.updateSelection(true, selected)
-        assertEquals(listOf(0, 1, 2), observer.changedPositions)
+        // 只 notify 勾选状态实际变化的那一行，避免重绑全部可见行
+        // （全表重绑会让正在播放行的均衡器动画相位归零）。
+        assertEquals(listOf(1), observer.changedPositions)
         assertEquals(setOf(uri(1)), adapter.selectedKeys)
 
         observer.changedPositions.clear()
         selected.remove(uri(1))
         adapter.updateSelection(true, selected)
-        assertEquals(listOf(0, 1, 2), observer.changedPositions)
+        assertEquals(listOf(1), observer.changedPositions)
         assertTrue(adapter.selectedKeys.isEmpty())
+    }
+
+    @Test
+    fun `entering and leaving selection mode refreshes all rows`() {
+        submit(3)
+        adapter.updateSelection(true, setOf(uri(0)))
+        observer.changedPositions.clear()
+
+        // 进入/退出多选会互换 ⋮ 与勾选框，行结构变化必须整表刷新。
+        adapter.updateSelection(false, emptySet())
+        assertEquals(listOf(0, 1, 2), observer.changedPositions)
     }
 
     @Test

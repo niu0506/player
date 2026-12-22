@@ -2,6 +2,6 @@
 <!-- 搜索输入框：surface_track 底 + 控件描边，胶囊圆角 -->
 <shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
     <solid android:color="@color/surface_track" />
-    <stroke android:width="1dp" android:color="@color/line" />
+    <stroke android:width="1dp" android:color="@color/line_control" />
     <corners android:radius="@dimen/radius_full" />
 </shape>

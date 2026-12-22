@@ -213,6 +213,8 @@
     <string name="queue_move_up">上移一项</string>
     <string name="queue_move_down">下移一项</string>
     <string name="queue_moved_announcement">已移动到第 %1$d 项，共 %2$d 项</string>
+    <string name="queue_item_position">第 %1$d 项</string>
+    <string name="queue_item_current">正在播放</string>
     <string name="mini_state_buffering">缓冲中…</string>
     <string name="mini_state_playing">播放中</string>
     <string name="mini_state_paused">已暂停</string>

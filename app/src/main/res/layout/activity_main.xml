@@ -181,7 +181,7 @@
         android:id="@+id/context_bar"
         layout="@layout/view_context_bar"
         android:layout_width="match_parent"
-        android:layout_height="wrap_content"
+        android:layout_height="@dimen/chrome_context_height"
         android:layout_gravity="bottom"
         android:visibility="gone" />
 

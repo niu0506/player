@@ -161,7 +161,8 @@ internal fun AppCompatActivity.showQueueSheet(
             setPadding(0, dp(2f), 0, dp(8f))
         }
         val maxListHeight = (resources.displayMetrics.heightPixels * 0.72f).roundToInt()
-        val desiredHeight = (items.size * dp(56f) + dp(12f)).coerceAtMost(maxListHeight)
+        val rowHeight = resources.getDimensionPixelSize(R.dimen.row_queue_height)
+        val desiredHeight = (items.size * rowHeight + dp(12f)).coerceAtMost(maxListHeight)
         root.addView(recycler, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, desiredHeight))
 
         val touchCallback = object : ItemTouchHelper.SimpleCallback(ItemTouchHelper.UP or ItemTouchHelper.DOWN, 0) {
@@ -221,7 +222,14 @@ internal fun AppCompatActivity.showQueueSheet(
                                 recycler.performHapticFeedback(android.view.HapticFeedbackConstants.CONFIRM)
                             }
                         }
-                        recycler.post { adapter.notifyItemRangeChanged(0, adapter.itemCount) }
+                        // 只刷新移动区间两端：全表 notifyItemRangeChanged 会重绑所有可见行
+                        recycler.post {
+                            val lo = minOf(from, to)
+                            val hi = maxOf(from, to)
+                            if (lo != RecyclerView.NO_POSITION && hi != RecyclerView.NO_POSITION) {
+                                adapter.notifyItemRangeChanged(lo, hi - lo + 1)
+                            }
+                        }
                     }
                 }
             }
@@ -398,7 +406,21 @@ private class QueueAdapter(
             binding.qDragTouch.isEnabled = !shuffleEnabled
             binding.qDragTouch.alpha = if (shuffleEnabled) 0.35f else 1f
             binding.qDragTouch.contentDescription = context.getString(R.string.queue_drag_desc, item.name)
-            binding.qRoot.contentDescription = item.name
+            // TalkBack 行级描述：曲名 + 时长 + 序号 + 当前播放态，
+            // 不能只给曲名——覆盖子文本后序号/时长/当前态都不可见。
+            binding.qRoot.contentDescription = buildString {
+                append(item.name)
+                if (item.duration > 0) {
+                    append("，")
+                    append(formatTime(item.duration))
+                }
+                append("，")
+                append(context.getString(R.string.queue_item_position, position + 1))
+                if (isCurrent) {
+                    append("，")
+                    append(context.getString(R.string.queue_item_current))
+                }
+            }
             binding.qRoot.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES
         }
     }

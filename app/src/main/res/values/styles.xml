@@ -204,11 +204,12 @@
       注意：父样式必须是空的，不能继承 Widget.Material3.Button.*。
       Material 的 Button 样式会写入 backgroundTint / android:background，
       压制本样式里的 android:background，导致 Chip 底色与描边完全不绘制。
+      触摸高度 48dp：视觉胶囊 32dp 由 inset drawable 呈现，命中区不足会被单手操作放大。
     -->
     <style name="Widget.Player.Chip" parent="">
         <item name="android:layout_width">wrap_content</item>
-        <item name="android:layout_height">32dp</item>
-        <item name="android:minWidth">@dimen/touch_min</item>
+        <item name="android:layout_height">@dimen/touch_comfortable</item>
+        <item name="android:minWidth">@dimen/touch_comfortable</item>
         <item name="android:paddingStart">@dimen/space_12</item>
         <item name="android:paddingEnd">@dimen/space_12</item>
         <item name="android:gravity">center</item>
@@ -246,11 +247,11 @@
         <item name="android:focusable">true</item>
     </style>
 
-    <!-- 扫描按钮：tonal 胶囊，32dp 高（视觉），外围 48dp 触摸区由 padding 撑开 -->
+    <!-- 扫描按钮：tonal 胶囊，视觉 32dp（inset drawable），命中区 48dp -->
     <style name="Widget.Player.ScanButton">
         <item name="android:layout_width">wrap_content</item>
-        <item name="android:layout_height">32dp</item>
-        <item name="android:minWidth">@dimen/touch_min</item>
+        <item name="android:layout_height">@dimen/touch_comfortable</item>
+        <item name="android:minWidth">@dimen/touch_comfortable</item>
         <item name="android:paddingStart">11dp</item>
         <item name="android:paddingEnd">11dp</item>
         <item name="android:drawablePadding">@dimen/space_6</item>
@@ -268,11 +269,11 @@
         <item name="android:textAllCaps">false</item>
     </style>
 
-    <!-- 排序按钮：图标 + 当前模式名，激活时变 primary（由代码改色） -->
+    <!-- 排序按钮：图标 + 当前模式名，激活时变 primary（由代码改色）；命中区 48dp -->
     <style name="Widget.Player.SortButton">
         <item name="android:layout_width">wrap_content</item>
-        <item name="android:layout_height">32dp</item>
-        <item name="android:minWidth">@dimen/touch_min</item>
+        <item name="android:layout_height">@dimen/touch_comfortable</item>
+        <item name="android:minWidth">@dimen/touch_comfortable</item>
         <item name="android:paddingStart">@dimen/space_6</item>
         <item name="android:paddingEnd">@dimen/space_2</item>
         <item name="android:drawablePadding">3dp</item>
@@ -305,10 +306,6 @@
     <style name="PlayerWidget.SettingsDesc" parent="PlayerText.SettingsDesc" />
 
     <style name="PlayerWidget.SettingsValue" parent="PlayerText.SettingsValue" />
-
-    <style name="PlayerWidget.RowTitle" parent="PlayerText.RowTitle" />
-
-    <style name="PlayerWidget.RowMeta" parent="PlayerText.RowMeta" />
 
     <style name="PlayerWidget.ToolChip" parent="Widget.Player.ToolChip" />
 
