@@ -95,6 +95,28 @@ class PlayerSurfaceController(
         }
     }
 
+    /**
+     * 根布局尺寸变化（全屏横竖屏切换、分屏/折叠屏）时重新对齐当前形态。
+     *
+     * 进入全屏会请求横屏；旋转完成前 `fullRect()` 仍是旧方向尺寸，若此时启动的变形
+     * 动画以旧矩形为目标，且 `onConfigurationChanged` 因动画进行中被跳过，画面卡会
+     * 停在旧方向的巨大矩形里，播放器 FIT 画面因此被裁掉大半。这里以根布局实际尺寸
+     * 为准重算，旋转一落定就纠正。
+     */
+    private val rootLayoutListener = View.OnLayoutChangeListener { _, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom ->
+        val width = right - left
+        val height = bottom - top
+        if (width <= 0 || height <= 0) return@OnLayoutChangeListener
+        if (width == oldRight - oldLeft && height == oldBottom - oldTop) return@OnLayoutChangeListener
+        binding.root.post {
+            if (isImmersive) {
+                applyImmersiveBounds()
+            } else if (mode != SurfaceMode.HIDDEN) {
+                alignToCurrentSurface()
+            }
+        }
+    }
+
     init {
         // PlayerView 的 exo_shutter 在未起播/暂停首帧前覆盖 TextureView，默认浅色；
         // 统一设为媒体黑，避免迷你视频瓦片在浅色主题下出现白块。
@@ -115,6 +137,7 @@ class PlayerSurfaceController(
             )
             insets
         }
+        binding.root.addOnLayoutChangeListener(rootLayoutListener)
     }
 
     private fun dp(value: Float): Int = (value * density).roundToInt()
@@ -136,6 +159,7 @@ class PlayerSurfaceController(
     }
 
     fun release() {
+        binding.root.removeOnLayoutChangeListener(rootLayoutListener)
         handler.removeCallbacksAndMessages(null)
         cancelAnimator()
         infoTickerRunning = false
@@ -557,11 +581,6 @@ class PlayerSurfaceController(
 
     fun onConfigurationChanged() {
         binding.root.post {
-            if (animationRunning()) {
-                // 进/退全屏自身会改变方向并触发本回调；变形动画进行中不要取消它，
-                // 让 animateCardTo 的 onEnd 自然落定到目标矩形。
-                return@post
-            }
             if (isImmersive) applyImmersiveBounds() else alignToCurrentSurface()
         }
     }
