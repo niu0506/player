@@ -13,6 +13,7 @@ import android.os.BatteryManager
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.os.PowerManager
 import android.text.format.DateFormat
 import android.util.Rational
 import android.view.Gravity
@@ -566,7 +567,8 @@ class PlayerSurfaceController(
 
     fun onStopped() {
         handler.removeCallbacks(autoHideRunnable)
-        if (pipExitPendingPause) {
+        val interactive = activity.getSystemService(PowerManager::class.java)?.isInteractive ?: true
+        if (shouldPauseOnStopped(pipExitPendingPause, isInPipMode, interactive)) {
             controllerProvider()?.pause()
             isInPipMode = false
             pipPreparing = false

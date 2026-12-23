@@ -150,6 +150,9 @@ internal class LibraryScanCoordinator(
         ) {
             scannedAudios.map { mediaKey(it.uri).value }.toSet()
         } else null
+        // 有可移除卷未挂载时，既不能单条确认，也不能让宽限期到点删除：
+        // 条目只是暂时不可见，等卷挂回后还要继续用。
+        val volumesFullyMounted = externalVolumesFullyMounted()
         val candidates = decidePruneCandidates(
             playlistSnapshot = playlistSnapshot,
             videoKeys = videoKeys,
@@ -157,11 +160,12 @@ internal class LibraryScanCoordinator(
             videoPrefix = MediaStore.Video.Media.EXTERNAL_CONTENT_URI.toString(),
             audioPrefix = MediaStore.Audio.Media.EXTERNAL_CONTENT_URI.toString(),
             // 有可移除卷未挂载时不能据此立即删除
-            canConfirmImmediately = externalVolumesFullyMounted(),
+            canConfirmImmediately = volumesFullyMounted,
             missingInfo = PlayerRepository::getMissingInfo,
             confirmedDeleted = ::isConfirmedDeleted,
             now = System.currentTimeMillis(),
             graceMs = PlayerRepository.MISSING_DELETE_GRACE_MS,
+            allowGraceDelete = volumesFullyMounted,
         )
         // 缺失记录更新是线程安全的，无变化不写库
         PlayerRepository.updateMissingRecords(

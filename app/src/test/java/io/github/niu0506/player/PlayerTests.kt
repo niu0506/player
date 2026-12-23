@@ -1767,6 +1767,30 @@ class PruneDecisionTest {
     }
 
     @Test
+    fun `grace expiry is disabled while a removable volume is offline`() {
+        val uri = "${videoPrefix}1"
+        val now = 10 * graceMs
+        val missing = mapOf(uri to MissingInfo(now - graceMs - 1, 3))
+
+        val result = decidePruneCandidates(
+            playlistSnapshot = listOf(item(uri)),
+            videoKeys = emptySet(),
+            audioKeys = null,
+            videoPrefix = videoPrefix,
+            audioPrefix = audioPrefix,
+            canConfirmImmediately = false,
+            missingInfo = { missing[it] },
+            confirmedDeleted = { error("卷不可用时不应做单条确认") },
+            now = now,
+            graceMs = graceMs,
+            allowGraceDelete = false,
+        )
+
+        assertTrue(result.missingUris.contains(uri))
+        assertTrue(result.removedUris.isEmpty())
+    }
+
+    @Test
     fun `grace not expired still keeps the item`() {
         val uri = "${videoPrefix}1"
         val now = 10 * graceMs
@@ -1854,6 +1878,27 @@ class PruneDecisionTest {
         assertTrue(result.missingUris.isEmpty())
         assertTrue(result.observedUris.isEmpty())
         assertTrue(result.removedUris.isEmpty())
+    }
+
+    @Test
+    fun `external primary uri is matched against external volume keys`() {
+        val uri = "content://media/external_primary/video/media/1"
+
+        val result = decidePruneCandidates(
+            playlistSnapshot = listOf(item(uri)),
+            videoKeys = emptySet(),
+            audioKeys = null,
+            videoPrefix = videoPrefix,
+            audioPrefix = audioPrefix,
+            canConfirmImmediately = true,
+            missingInfo = { null },
+            confirmedDeleted = { true },
+            now = 1_000,
+            graceMs = graceMs,
+        )
+
+        assertTrue(result.missingUris.contains(uri))
+        assertTrue(result.removedUris.contains(uri))
     }
 }
 
@@ -2140,6 +2185,111 @@ class MediaStoreUriTest {
     }
 }
 
+class QueueDragCommitTest {
+
+    private fun media(uri: String, name: String) = MediaItemData(FakeUri(uri), name)
+
+    /** 对 4 项列表枚举所有「起点 + 最多 4 次任意换位」的拖拽路径。 */
+    @Test
+    fun `committed order matches ui order for every drag path`() {
+        val original = listOf("A", "B", "C", "D")
+        var pathCount = 0
+        var mismatchCount = 0
+
+        fun verify(start: Int, moves: List<Int>) {
+            val local = original.toMutableList()
+            val dragged = original[start]
+            for (target in moves) {
+                val from = local.indexOf(dragged)
+                local.removeAt(from)
+                local.add(target, dragged)
+            }
+            val finalIndex = local.indexOf(dragged)
+            if (finalIndex == start) return
+            pathCount++
+            val anchorIndex = queueDragAnchorIndex(start, finalIndex) ?: return
+            val anchorKey = local[anchorIndex]
+            val repoItems = original.map { media("u$it", it) }
+            val saved = movePlaylistItemByKey(repoItems, "u$dragged", "u$anchorKey")
+                .map { it.name }
+            if (saved != local) mismatchCount++
+        }
+
+        fun walk(start: Int, current: Int, moves: MutableList<Int>, remaining: Int) {
+            verify(start, moves)
+            if (remaining == 0) return
+            for (target in original.indices) {
+                if (target == current) continue
+                moves.add(target)
+                walk(start, target, moves, remaining - 1)
+                moves.removeAt(moves.lastIndex)
+            }
+        }
+
+        for (start in original.indices) walk(start, start, mutableListOf(), 4)
+
+        assertTrue(pathCount > 300)
+        assertEquals(0, mismatchCount)
+    }
+
+    @Test
+    fun `reverse drag uses final neighbour as anchor`() {
+        // ABCD 中 A 下移两格再上移一格：界面 BACD，锚点应是最终位置上方 B。
+        assertEquals(0, queueDragAnchorIndex(from = 0, to = 1))
+        val original = listOf("A", "B", "C", "D").map { media("u$it", it) }
+        assertEquals(
+            listOf("B", "A", "C", "D"),
+            movePlaylistItemByKey(original, "uA", "uB").map { it.name },
+        )
+    }
+
+    @Test
+    fun `invalid drag positions have no anchor`() {
+        assertNull(queueDragAnchorIndex(1, 1))
+        assertNull(queueDragAnchorIndex(-1, 0))
+        assertNull(queueDragAnchorIndex(0, -1))
+    }
+}
+
+class PipStopPolicyTest {
+
+    @Test
+    fun `closing pip while screen is on pauses playback`() {
+        assertTrue(shouldPauseOnStopped(
+            pipExitPendingPause = false,
+            isInPipMode = true,
+            isScreenInteractive = true,
+        ))
+    }
+
+    @Test
+    fun `locking screen in pip keeps background audio playing`() {
+        assertFalse(shouldPauseOnStopped(
+            pipExitPendingPause = false,
+            isInPipMode = true,
+            isScreenInteractive = false,
+        ))
+    }
+
+    @Test
+    fun `explicit pip exit still pauses even if the screen is off`() {
+        assertTrue(shouldPauseOnStopped(
+            pipExitPendingPause = true,
+            isInPipMode = true,
+            isScreenInteractive = false,
+        ))
+    }
+
+    @Test
+    fun `ordinary stop outside pip does not pause`() {
+        assertFalse(shouldPauseOnStopped(
+            pipExitPendingPause = false,
+            isInPipMode = false,
+            isScreenInteractive = true,
+        ))
+    }
+}
+
 class QueueDiffTest {
 
     private fun snap(uri: String, title: String = uri) = QueueItemSnapshot(uri, title)
@@ -2341,6 +2491,38 @@ class ExternalMediaStoreTest {
             ExternalMediaStore.canPersist(
                 Intent.FLAG_GRANT_READ_URI_PERMISSION or
                     Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION,
+            )
+        )
+    }
+
+    @Test
+    fun `media store uris are used directly only with matching partition permission`() {
+        assertTrue(
+            canUseOriginalMediaUri(
+                "content://media/external/video/media/1",
+                hasVideoAccess = true,
+                hasAudioAccess = false,
+            )
+        )
+        assertFalse(
+            canUseOriginalMediaUri(
+                "content://media/external/video/media/1",
+                hasVideoAccess = false,
+                hasAudioAccess = true,
+            )
+        )
+        assertTrue(
+            canUseOriginalMediaUri(
+                "content://media/external_primary/audio/media/2",
+                hasVideoAccess = false,
+                hasAudioAccess = true,
+            )
+        )
+        assertFalse(
+            canUseOriginalMediaUri(
+                "content://com.android.providers.downloads.documents/document/1",
+                hasVideoAccess = true,
+                hasAudioAccess = true,
             )
         )
     }
@@ -2588,6 +2770,14 @@ class MediaKeyTest {
             mediaKey("content://media/video/1/?token=abc"),
         )
         assertEquals("content://media/video/1", mediaKey("content://media/video/1?x=1").value)
+    }
+
+    @Test
+    fun `external primary volume aliases the external volume`() {
+        assertEquals(
+            mediaKey("content://media/external/video/media/42"),
+            mediaKey("content://media/external_primary/video/media/42?token=old"),
+        )
     }
 
     @Test

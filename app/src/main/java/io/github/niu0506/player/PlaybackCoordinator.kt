@@ -162,7 +162,14 @@ internal class LibraryResetCoordinator(
         withContext(Dispatchers.Main.immediate + NonCancellable) {
             playback.beginReset()
             try {
-                PlayerRepository.resetAllData(appContext)
+                val reset = PlayerRepository.resetAllData(appContext)
+                if (reset) {
+                    // 数据库重置成功后再删副本；删除失败不影响数据重置结果。
+                    withContext(Dispatchers.IO) {
+                        ExternalMediaStore.deleteAllCopies(appContext)
+                    }
+                }
+                reset
             } finally {
                 playback.endReset()
             }

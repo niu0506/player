@@ -59,6 +59,7 @@ private class HintRequest(
     val actionLabel: CharSequence?,
     val onAction: (() -> Unit)?,
     val onDismissed: (() -> Unit)?,
+    val persistent: Boolean = false,
 )
 
 /**
@@ -126,9 +127,10 @@ internal fun Activity.showHint(
     actionLabel: CharSequence? = null,
     onAction: (() -> Unit)? = null,
     onDismissed: (() -> Unit)? = null,
+    persistent: Boolean = false,
 ): HintHandle? {
     val host = attachedHintHost()
-    val request = HintRequest(message, long, kind, actionLabel, onAction, onDismissed)
+    val request = HintRequest(message, long, kind, actionLabel, onAction, onDismissed, persistent)
     val handle = HintHandle()
     handle.dismisser = { host.dismiss(request) }
     return host.enqueue(request, handle)
@@ -172,7 +174,7 @@ private class HintHost(private val activity: Activity) {
             return null
         }
         // 只对纯提示去重；带操作或关闭回调的提示必须逐条执行
-        val dedupe = request.actionLabel == null && request.onDismissed == null
+        val dedupe = !request.persistent && request.actionLabel == null && request.onDismissed == null
         if (dedupe) {
             val now = SystemClock.uptimeMillis()
             val sameShowing = current?.message == request.message
@@ -268,7 +270,7 @@ private class HintHost(private val activity: Activity) {
             request.long -> LONG_MS
             else -> SHORT_MS
         }
-        handler.postDelayed(hideRunnable, duration)
+        if (!request.persistent) handler.postDelayed(hideRunnable, duration)
     }
 
     private fun finishCurrent() {

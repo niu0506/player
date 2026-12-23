@@ -66,6 +66,20 @@ internal fun playbackModeOf(shuffleEnabled: Boolean, repeatMode: Int): PlaybackM
     else -> PlaybackMode.ORDER
 }
 
+/**
+ * Activity 进入 STOPPED 时是否要暂停播放。
+ *
+ * 关闭小窗时系统可能先 stop Activity、后回调 `onPictureInPictureModeChanged(false)`，
+ * 因此不能只依赖退出回调设置的 [pipExitPendingPause]。此时 Activity 仍处于 PiP 且
+ * 屏幕亮着，说明用户点了小窗的关闭按钮；锁屏同样会 stop，但屏幕已熄灭，应保持后台
+ * 音频继续播放。
+ */
+internal fun shouldPauseOnStopped(
+    pipExitPendingPause: Boolean,
+    isInPipMode: Boolean,
+    isScreenInteractive: Boolean,
+): Boolean = pipExitPendingPause || (isInPipMode && isScreenInteractive)
+
 /** 播放进度统一策略：完成判定、续播、写入裁决与界面展示都只走这里。 */
 
 internal sealed interface ProgressWriteDecision {

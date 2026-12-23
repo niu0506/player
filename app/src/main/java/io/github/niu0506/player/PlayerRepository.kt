@@ -56,11 +56,22 @@ data class MediaItemData(
 @JvmInline
 internal value class MediaKey(val value: String)
 
-/** 归一化 URI：去掉 query 与末尾斜杠。 */
+/** 归一化 URI：去掉 query、末尾斜杠，并统一 MediaStore 外部卷写法。 */
 internal fun mediaKey(uri: Uri): MediaKey = mediaKey(uri.toString())
 
-internal fun mediaKey(uri: String): MediaKey =
-    MediaKey(uri.substringBefore('?').trimEnd('/'))
+internal fun mediaKey(uri: String): MediaKey {
+    val withoutQuery = uri.substringBefore('?').trimEnd('/')
+    // MediaStore 的 external 与 external_primary 是同一个外部卷的两种写法；不归一化
+    // 会让同一文件在「扫描到的条目」与「外部打开传入的 URI」之间被当成两条。
+    val externalPrefix = "content://${MediaStore.AUTHORITY}/external_primary/"
+    val normalized = if (withoutQuery.startsWith(externalPrefix, ignoreCase = true)) {
+        "content://${MediaStore.AUTHORITY}/external/" +
+            withoutQuery.substring(externalPrefix.length)
+    } else {
+        withoutQuery
+    }
+    return MediaKey(normalized)
+}
 
 internal fun scanDisplayNameOrFallback(raw: String?, fallback: String): String =
     if (raw.isNullOrBlank()) fallback else raw
@@ -598,7 +609,10 @@ internal data class PruneCandidates(
     val removedUris: Set<String>,
 )
 
-/** 判断可删除的缺失条目：单条复核确认或宽限期到期。 */
+/**
+ * 判断可删除的缺失条目：单条复核确认或宽限期到期。
+ * [allowGraceDelete] 为 false 时（例如可移除卷未挂载）即使宽限期到点也保留条目。
+ */
 internal fun decidePruneCandidates(
     playlistSnapshot: List<MediaItemData>,
     videoKeys: Set<String>?,
@@ -610,22 +624,26 @@ internal fun decidePruneCandidates(
     confirmedDeleted: (Uri) -> Boolean,
     now: Long,
     graceMs: Long,
+    allowGraceDelete: Boolean = true,
 ): PruneCandidates {
     val missingNow = mutableSetOf<String>()
     val observedNow = mutableSetOf<String>()
     val removedUris = mutableSetOf<String>()
+    val videoKeyPrefix = mediaKey(videoPrefix).value + "/"
+    val audioKeyPrefix = mediaKey(audioPrefix).value + "/"
     for ((uri) in playlistSnapshot) {
         val uriStr = uri.toString()
+        val key = mediaKey(uri).value
         val keys = when {
-            uriStr.startsWith(videoPrefix) -> videoKeys
-            uriStr.startsWith(audioPrefix) -> audioKeys
+            key.startsWith(videoKeyPrefix) -> videoKeys
+            key.startsWith(audioKeyPrefix) -> audioKeys
             else -> null
         } ?: continue
         observedNow.add(uriStr)
-        if (mediaKey(uri).value in keys) continue
+        if (key in keys) continue
         missingNow.add(uriStr)
         val prev = missingInfo(uriStr)
-        val graceExpired = prev != null && prev.missCount >= 1 &&
+        val graceExpired = allowGraceDelete && prev != null && prev.missCount >= 1 &&
             now - prev.firstMissingMs >= graceMs
         val confirmed = canConfirmImmediately && confirmedDeleted(uri)
         if (graceExpired || confirmed) removedUris.add(uriStr)

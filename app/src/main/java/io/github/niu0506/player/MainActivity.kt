@@ -76,6 +76,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.util.ArrayDeque
 import java.util.Locale
 import kotlin.math.abs
 
@@ -224,6 +225,10 @@ class MainActivity : AppCompatActivity() {
     /** 等待系统删除确认或写入授权的文件；授权返回后继续删除。 */
     private var pendingFileDeleteUri: Uri? = null
     private var pendingBatchDeleteUris: List<Uri>? = null
+    /** Android 10 及以下批量删除：一次只推进一项，等授权/确认回来再处理下一项。 */
+    private val queuedFileDeletes = ArrayDeque<Uri>()
+    private var queuedFileDeleteRunning = false
+    private var pendingDeleteCompletion: (() -> Unit)? = null
 
     private val fileDeleteLauncher = registerForActivityResult(
         ActivityResultContracts.StartIntentSenderForResult()
@@ -245,6 +250,7 @@ class MainActivity : AppCompatActivity() {
             onFileDeleteApproved(uri)
         } else {
             snackMessage(getString(R.string.delete_file_cancelled))
+            finishDeleteAttempt()
         }
     }
 
@@ -255,8 +261,14 @@ class MainActivity : AppCompatActivity() {
         val uri = pendingFileDeleteUri
         pendingFileDeleteUri = null
         when {
-            !granted -> snackErrorLong(R.string.delete_file_permission_denied)
+            !granted -> {
+                snackErrorLong(R.string.delete_file_permission_denied)
+                // 用户拒绝了写权限，整个批次继续问也没有意义，直接终止排队。
+                queuedFileDeletes.clear()
+                finishDeleteAttempt()
+            }
             uri != null -> deleteFileOnLegacy(uri)
+            else -> finishDeleteAttempt()
         }
     }
 
@@ -332,6 +344,7 @@ class MainActivity : AppCompatActivity() {
         if (!shouldCommitPendingDeletion(pendingDeletion, dismissed)) return
         pendingDeletion = null
         playback.dropProgress(dismissed.item.uri.toString())
+        discardManagedCopies(listOf(dismissed.item.uri))
     }
 
     /**
@@ -342,7 +355,8 @@ class MainActivity : AppCompatActivity() {
      * （`strategy == A && SDK_INT >= X`）会让它无法推断，误报高版本 API 调用。
      * 策略枚举 [DeleteStrategy] 用于单测验证「该走哪条路」的判断逻辑。
      */
-    private fun deleteMediaFile(uri: Uri) {
+    private fun deleteMediaFile(uri: Uri, onFinished: (() -> Unit)? = null) {
+        pendingDeleteCompletion = onFinished
         when {
             Build.VERSION.SDK_INT >= Build.VERSION_CODES.R -> {
                 val request = runCatching {
@@ -350,6 +364,7 @@ class MainActivity : AppCompatActivity() {
                 }.getOrElse {
                     // 非媒体库 URI 无法走系统删除，保留条目并提示失败
                     snackErrorLong(R.string.delete_file_failed)
+                    finishDeleteAttempt()
                     return
                 }
                 launchDeleteRequest(uri, request)
@@ -366,6 +381,13 @@ class MainActivity : AppCompatActivity() {
                 )
             }
         }
+    }
+
+    /** 结束当前一次删除尝试并推进后续排队项。 */
+    private fun finishDeleteAttempt() {
+        val callback = pendingDeleteCompletion
+        pendingDeleteCompletion = null
+        callback?.invoke()
     }
 
     private fun launchDeleteRequest(uri: Uri, intentSender: IntentSender) {
@@ -395,9 +417,15 @@ class MainActivity : AppCompatActivity() {
                 }
             }
             when (outcome) {
-                FileDeletion.Done -> onFileDeleted(uri)
+                FileDeletion.Done -> {
+                    onFileDeleted(uri)
+                    finishDeleteAttempt()
+                }
                 is FileDeletion.NeedsConsent -> launchDeleteRequest(uri, outcome.intentSender)
-                FileDeletion.Failed -> snackErrorLong(R.string.delete_file_failed)
+                FileDeletion.Failed -> {
+                    snackErrorLong(R.string.delete_file_failed)
+                    finishDeleteAttempt()
+                }
             }
         }
     }
@@ -409,6 +437,7 @@ class MainActivity : AppCompatActivity() {
                 runCatching { contentResolver.delete(uri, null, null) > 0 }.getOrDefault(false)
             }
             if (deleted) onFileDeleted(uri) else snackErrorLong(R.string.delete_file_failed)
+            finishDeleteAttempt()
         }
     }
 
@@ -423,6 +452,7 @@ class MainActivity : AppCompatActivity() {
         }
         // Android 11+ 的系统删除请求已完成实际删除
         onFileDeleted(uri)
+        finishDeleteAttempt()
     }
 
     /** 文件已删除：同步移除列表条目与播放进度，撤销窗口不再生效。 */
@@ -573,6 +603,12 @@ class MainActivity : AppCompatActivity() {
     /** 首次加载时直接采用仓库权威列表；加载失败期间的草稿已由仓库合并并重排。 */
     private fun loadPlaylist() {
         playlist = PlayerRepository.getPlaylist()
+        // 旧版本从不删除私有副本；列表加载完成后按引用关系回收历史孤儿文件。
+        val referenced = playlist.map { it.uri.toString() }
+        val appContext = applicationContext
+        lifecycleScope.launch(Dispatchers.IO) {
+            ExternalMediaStore.pruneOrphans(appContext, referenced)
+        }
     }
 
     private val playerListener = object : Player.Listener {
@@ -1183,6 +1219,11 @@ class MainActivity : AppCompatActivity() {
     private fun resetLocalData() {
         // 取消扫描，避免旧扫描结果回填新库
         cancelScans()
+        // 批量删除的排队项随本地数据重置一并作废
+        queuedFileDeletes.clear()
+        queuedFileDeleteRunning = false
+        pendingDeleteCompletion = null
+        pendingFileDeleteUri = null
         // 待撤销的删除随重置一并作废
         deleteHint?.dismiss()
         pendingDeletion = null
@@ -1359,25 +1400,38 @@ class MainActivity : AppCompatActivity() {
     private fun handleIntent(intent: Intent?) {
         val uri = extractPlayableUri(intent) ?: return
         val name = resolveDisplayName(uri) ?: getString(R.string.unknown_file)
-        // 来源支持持久化授权时直接保存原 URI；否则复制到应用私有目录，避免重启后变成死条目。
-        if (ExternalMediaStore.takePersistableReadPermission(this, uri, intent?.flags ?: 0)) {
+        // 新一次外部打开覆盖尚未完成的旧复制任务，避免旧任务完成后抢走播放目标。
+        externalImportJob?.cancel()
+        // 来源支持持久化授权，或本身就是已获读取权限的媒体库文件时，直接保存原 URI。
+        // 后者避免把库里已有的视频再复制一份，导致列表出现重复条目。
+        if (ExternalMediaStore.takePersistableReadPermission(this, uri, intent?.flags ?: 0) ||
+            ExternalMediaStore.canPlayDirectly(this, uri)
+        ) {
             pendingOpenUri = uri
             pendingOpenName = name
             openPendingMedia()
             return
         }
-        externalImportJob?.cancel()
         externalImportJob = lifecycleScope.launch {
-            val localUri = withContext(Dispatchers.IO) {
-                ExternalMediaStore.copyToAppStorage(this@MainActivity, uri, name)
+            val importing = showHint(
+                getString(R.string.external_file_importing),
+                kind = HintKind.INFO,
+                persistent = true,
+            )
+            try {
+                val localUri = withContext(Dispatchers.IO) {
+                    ExternalMediaStore.copyToAppStorage(this@MainActivity, uri, name)
+                }
+                if (localUri == null) {
+                    snackErrorLong(R.string.toast_external_file_copy_failed)
+                    return@launch
+                }
+                pendingOpenUri = localUri
+                pendingOpenName = name
+                openPendingMedia()
+            } finally {
+                importing?.dismiss()
             }
-            if (localUri == null) {
-                snackErrorLong(R.string.toast_external_file_copy_failed)
-                return@launch
-            }
-            pendingOpenUri = localUri
-            pendingOpenName = name
-            openPendingMedia()
         }
     }
 
@@ -2350,6 +2404,19 @@ class MainActivity : AppCompatActivity() {
         pendingBatchRemoval = null
         batchDeleteHint = null
         playback.dropProgress(pending.entries.map { it.first.uri.toString() })
+        discardManagedCopies(pending.entries.map { it.first.uri })
+    }
+
+    /** 条目撤销窗口结束后，回收不再被播放列表引用的应用私有副本。 */
+    private fun discardManagedCopies(uris: List<Uri>) {
+        if (uris.isEmpty()) return
+        val referenced = PlayerRepository.getPlaylist().map { it.uri.toString() }
+        val appContext = applicationContext
+        lifecycleScope.launch(Dispatchers.IO) {
+            uris.forEach {
+                ExternalMediaStore.deleteManagedCopyIfUnreferenced(appContext, it, referenced)
+            }
+        }
     }
 
     private fun deleteMediaFiles(uris: List<Uri>) {
@@ -2365,8 +2432,21 @@ class MainActivity : AppCompatActivity() {
                 snackErrorLong(R.string.batch_delete_failed)
             }
         } else {
-            // Android 10 及以下没有批量 IntentSender：退化为逐项走既有确认/删除流程。
-            uris.forEach { deleteMediaFile(it) }
+            // Android 10 及以下没有批量 IntentSender：逐项排队，等上一项的授权/确认
+            // 流程真正结束后再发起下一项；一次性 forEach 会让多个 launcher 互相覆盖，
+            // 最终只处理最后一项。
+            queuedFileDeletes.addAll(uris)
+            runNextQueuedFileDelete()
+        }
+    }
+
+    private fun runNextQueuedFileDelete() {
+        if (queuedFileDeleteRunning) return
+        val next = queuedFileDeletes.pollFirst() ?: return
+        queuedFileDeleteRunning = true
+        deleteMediaFile(next) {
+            queuedFileDeleteRunning = false
+            runNextQueuedFileDelete()
         }
     }
 

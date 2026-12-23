@@ -167,7 +167,6 @@ internal fun AppCompatActivity.showQueueSheet(
 
         val touchCallback = object : ItemTouchHelper.SimpleCallback(ItemTouchHelper.UP or ItemTouchHelper.DOWN, 0) {
             private var dragKey: String? = null
-            private var dragTargetKey: String? = null
             private var dragFrom: Int = RecyclerView.NO_POSITION
 
             override fun isLongPressDragEnabled(): Boolean = false
@@ -181,10 +180,7 @@ internal fun AppCompatActivity.showQueueSheet(
                 val from = viewHolder.bindingAdapterPosition
                 val to = target.bindingAdapterPosition
                 if (from == RecyclerView.NO_POSITION || to == RecyclerView.NO_POSITION) return false
-                // 目标位置在移动前对应的条目，就是仓库按 key 移动时要落到的锚点。
-                val targetKey = adapter.keyAt(to)
                 adapter.moveLocal(from, to, refreshRange = false)
-                if (targetKey != null) dragTargetKey = targetKey
                 return true
             }
 
@@ -197,7 +193,6 @@ internal fun AppCompatActivity.showQueueSheet(
                     if (pos != RecyclerView.NO_POSITION) {
                         dragFrom = pos
                         dragKey = adapter.keyAt(pos)
-                        dragTargetKey = null
                         viewHolder.itemView.elevation = dp(6f).toFloat()
                         viewHolder.itemView.scaleX = 1.02f
                         viewHolder.itemView.scaleY = 1.02f
@@ -209,15 +204,15 @@ internal fun AppCompatActivity.showQueueSheet(
                     }
                 } else if (actionState == ItemTouchHelper.ACTION_STATE_IDLE) {
                     val key = dragKey
-                    val targetKey = dragTargetKey
                     val from = dragFrom
                     dragKey = null
-                    dragTargetKey = null
                     dragFrom = RecyclerView.NO_POSITION
                     if (key != null) {
                         val to = adapter.indexOfKey(key)
-                        if (targetKey != null && to != RecyclerView.NO_POSITION && to != from) {
-                            onMoveCommitted(key, targetKey)
+                        val anchor = queueDragAnchorIndex(from, to)
+                        val anchorKey = anchor?.let(adapter::keyAt)
+                        if (anchorKey != null) {
+                            onMoveCommitted(key, anchorKey)
                             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
                                 recycler.performHapticFeedback(android.view.HapticFeedbackConstants.CONFIRM)
                             }

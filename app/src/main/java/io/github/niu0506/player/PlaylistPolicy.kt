@@ -50,6 +50,22 @@ internal fun isMediaStoreMediaUri(uri: String): Boolean =
     uri.startsWith("content://${MediaStore.AUTHORITY}/", ignoreCase = true)
 
 /**
+ * 拖拽结束后提交给仓库的锚点下标。
+ *
+ * [from] 是拖拽开始时的下标，[to] 是松手时被拖条目的最终下标。向下移动时，
+ * 最终位置上方那条（`to - 1`）在原列表中仍处在 `to` 的位置；向上移动时，
+ * 最终位置下方那条（`to + 1`）仍在 `to` 的位置。仓库按该锚点的下标移动
+ * [from] 项即可复现界面顺序。不能取「最后一次交换的对象」：拖拽过程中来回
+ * 越过同一项时，最后交换的项并不是最终落位所需的相邻项。
+ */
+internal fun queueDragAnchorIndex(from: Int, to: Int): Int? = when {
+    from < 0 || to < 0 -> null
+    from == to -> null
+    to > from -> to - 1
+    else -> to + 1
+}
+
+/**
  * 恢复上次播放时是否真的需要 seek。
  *
  * 不是当前项时必须 seek，才能选中上次播放的条目（冷启动时队列停在第一项）。已经是当前项
