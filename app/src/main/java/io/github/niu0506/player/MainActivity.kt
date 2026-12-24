@@ -352,37 +352,45 @@ class MainActivity : AppCompatActivity() {
     /**
      * 删除媒体文件：Android 11+ 统一弹系统删除确认，低版本按各自规则取得授权。
      *
-     * 版本分支保持「先判 SDK 再调用」的字面结构 —— lint 的 NewApi 检查要靠
-     * `Build.VERSION.SDK_INT >= X` 单独成条件来证明调用安全；写成复合条件
-     * （`strategy == A && SDK_INT >= X`）会让它无法推断，误报高版本 API 调用。
-     * 策略枚举 [DeleteStrategy] 用于单测验证「该走哪条路」的判断逻辑。
+     * 走哪条路由纯函数 [resolveDeleteStrategy] 决定（单测覆盖版本边界）；每个分支里
+     * 仍保留字面的 `Build.VERSION.SDK_INT >= X` 判断 —— lint 的 NewApi 检查要靠它
+     * 证明调用安全，写成 `strategy == ... && SDK_INT >= X` 的复合条件会误报。
      */
     private fun deleteMediaFile(uri: Uri, onFinished: (() -> Unit)? = null) {
         pendingDeleteCompletion = onFinished
-        when {
-            Build.VERSION.SDK_INT >= Build.VERSION_CODES.R -> {
-                val request = runCatching {
-                    MediaStore.createDeleteRequest(contentResolver, listOf(uri)).intentSender
-                }.getOrElse {
-                    // 非媒体库 URI 无法走系统删除，保留条目并提示失败
-                    snackErrorLong(R.string.delete_file_failed)
-                    finishDeleteAttempt()
-                    return
-                }
-                launchDeleteRequest(uri, request)
+        when (resolveDeleteStrategy(Build.VERSION.SDK_INT, hasLegacyWritePermission())) {
+            DeleteStrategy.SYSTEM_DELETE_REQUEST -> {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) requestSystemDelete(uri)
             }
 
-            Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q -> deleteFileOnQ(uri, allowConsent = true)
+            DeleteStrategy.DIRECT_DELETE_WITH_CONSENT -> {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    deleteFileOnQ(uri, allowConsent = true)
+                }
+            }
 
-            hasLegacyWritePermission() -> deleteFileOnLegacy(uri)
+            DeleteStrategy.DIRECT_DELETE_LEGACY -> deleteFileOnLegacy(uri)
 
-            else -> {
+            DeleteStrategy.REQUEST_WRITE_PERMISSION -> {
                 pendingFileDeleteUri = uri
                 writeStoragePermission.launch(
                     android.Manifest.permission.WRITE_EXTERNAL_STORAGE
                 )
             }
         }
+    }
+
+    /** Android 11+：请求系统删除确认；非媒体库 URI 无法走系统删除，保留条目并提示失败。 */
+    @RequiresApi(Build.VERSION_CODES.R)
+    private fun requestSystemDelete(uri: Uri) {
+        val request = runCatching {
+            MediaStore.createDeleteRequest(contentResolver, listOf(uri)).intentSender
+        }.getOrElse {
+            snackErrorLong(R.string.delete_file_failed)
+            finishDeleteAttempt()
+            return
+        }
+        launchDeleteRequest(uri, request)
     }
 
     /** 结束当前一次删除尝试并推进后续排队项。 */

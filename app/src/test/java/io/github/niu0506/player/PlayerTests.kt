@@ -3,6 +3,7 @@ package io.github.niu0506.player
 
 import android.content.Intent
 import android.net.FakeUri
+import android.os.Build
 import androidx.media3.common.Player
 import androidx.recyclerview.widget.RecyclerView
 import kotlinx.coroutines.CompletableDeferred
@@ -158,8 +159,8 @@ class ProgressDecisionTest {
     @Test
     fun `mid item position keeps the resume point`() {
         assertEquals(
-            ProgressWriteDecision.Store(60_000L),
-            PlaybackProgressPolicy.writeDecision(60_000, 180_000, 190_000)
+            PlaybackProgressPolicy.writeDecision(60_000, 180_000, 190_000),
+            ProgressWriteDecision.Store(60_000L)
         )
     }
 
@@ -171,8 +172,14 @@ class ProgressDecisionTest {
     @Test
     fun `unknown duration keeps legacy semantics`() {
         assertEquals(ProgressWriteDecision.Skip, PlaybackProgressPolicy.writeDecision(0, 0))
-        assertEquals(ProgressWriteDecision.Store(5_000L), PlaybackProgressPolicy.writeDecision(5_000, 0))
-        assertEquals(ProgressWriteDecision.Store(5_000L), PlaybackProgressPolicy.writeDecision(5_000, -1))
+        assertEquals(
+            PlaybackProgressPolicy.writeDecision(5_000, 0),
+            ProgressWriteDecision.Store(5_000L)
+        )
+        assertEquals(
+            PlaybackProgressPolicy.writeDecision(5_000, -1),
+            ProgressWriteDecision.Store(5_000L)
+        )
     }
 
     @Test
@@ -2236,7 +2243,6 @@ class QueueDragCommitTest {
 
     @Test
     fun `reverse drag uses final neighbour as anchor`() {
-        // ABCD 中 A 下移两格再上移一格：界面 BACD，锚点应是最终位置上方 B。
         assertEquals(0, queueDragAnchorIndex(from = 0, to = 1))
         val original = listOf("A", "B", "C", "D").map { media("u$it", it) }
         assertEquals(
@@ -2559,6 +2565,55 @@ class PendingDeletionCommitTest {
 
         // 撤销把待提交项置空后，提示收起时的回调不应再清理进度
         assertFalse(shouldCommitPendingDeletion(current = null, dismissed = pending))
+    }
+}
+
+/** 媒体文件删除路径选择：版本边界与旧版写权限的组合。 */
+class DeleteStrategyTest {
+
+    @Test
+    fun `api 30 and above always uses the system delete request`() {
+        // 写权限在 Q 及以上不参与判定
+        listOf(Build.VERSION_CODES.R, Build.VERSION_CODES.TIRAMISU, 37).forEach { sdk ->
+            assertEquals(
+                DeleteStrategy.SYSTEM_DELETE_REQUEST,
+                resolveDeleteStrategy(sdk, hasLegacyWritePermission = false),
+            )
+            assertEquals(
+                DeleteStrategy.SYSTEM_DELETE_REQUEST,
+                resolveDeleteStrategy(sdk, hasLegacyWritePermission = true),
+            )
+        }
+    }
+
+    @Test
+    fun `api 29 deletes directly and may reuse the system consent flow`() {
+        listOf(false, true).forEach { granted ->
+            assertEquals(
+                DeleteStrategy.DIRECT_DELETE_WITH_CONSENT,
+                resolveDeleteStrategy(Build.VERSION_CODES.Q, hasLegacyWritePermission = granted),
+            )
+        }
+    }
+
+    @Test
+    fun `api 28 and below deletes directly when write permission is granted`() {
+        listOf(Build.VERSION_CODES.P, Build.VERSION_CODES.N).forEach { sdk ->
+            assertEquals(
+                DeleteStrategy.DIRECT_DELETE_LEGACY,
+                resolveDeleteStrategy(sdk, hasLegacyWritePermission = true),
+            )
+        }
+    }
+
+    @Test
+    fun `api 28 and below asks for write permission first when it is missing`() {
+        listOf(Build.VERSION_CODES.P, Build.VERSION_CODES.N).forEach { sdk ->
+            assertEquals(
+                DeleteStrategy.REQUEST_WRITE_PERMISSION,
+                resolveDeleteStrategy(sdk, hasLegacyWritePermission = false),
+            )
+        }
     }
 }
 

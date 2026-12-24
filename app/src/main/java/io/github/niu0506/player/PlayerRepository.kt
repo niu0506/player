@@ -1154,25 +1154,6 @@ object PlayerRepository {
         mutatePlaylistState { playlistWithoutUris(it, uris) }.playlist
 
     /**
-     * 队列拖拽落位：把 [fromIndex] 的条目移动到最终位置 [toIndex]，并把顺序模式切到自定义。
-     * 只在真正发生移动时切换模式；外部重置期间调用为空操作。
-     */
-    fun movePlaylistItem(fromIndex: Int, toIndex: Int): List<MediaItemData> {
-        var switchedToManual = false
-        val update = mutatePlaylistState { current ->
-            val moved = movePlaylistItem(current, fromIndex, toIndex)
-            if (moved !== current && orderModeState != PlaylistOrderMode.MANUAL) {
-                orderModeState = PlaylistOrderMode.MANUAL
-                if (!loadSucceeded) pendingOrderMode = PlaylistOrderMode.MANUAL
-                switchedToManual = true
-            }
-            moved
-        }
-        if (switchedToManual) persistOrderMode(PlaylistOrderMode.MANUAL)
-        return update.playlist
-    }
-
-    /**
      * 队列拖拽落位：按 URI key 定位被移动项和目标项。
      *
      * 队列抽屉打开期间扫描可能改变列表，按下标提交会移动错条目；key 不受列表增删影响。

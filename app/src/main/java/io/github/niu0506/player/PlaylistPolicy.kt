@@ -2,6 +2,7 @@ package io.github.niu0506.player
 
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
 import android.provider.MediaStore
 import androidx.core.content.IntentCompat
 
@@ -13,6 +14,7 @@ import androidx.core.content.IntentCompat
  * 也让「这些规则可以被单独验证」这件事在文件结构上可见。
  *
  *   PendingDeletion / shouldCommitPendingDeletion   撤销窗口的身份校验
+ *   DeleteStrategy / resolveDeleteStrategy          媒体文件删除的路径选择
  *   extractPlayableUri                              外部 Intent 解析
  *   isMediaStoreMediaUri                            媒体库归属判定
  *   shouldSeekOnRestore / shouldKeepLivePositionOnSelect / displayedProgressValue
@@ -36,6 +38,43 @@ internal fun shouldCommitPendingDeletion(
     current: PendingDeletion?,
     dismissed: PendingDeletion,
 ): Boolean = current === dismissed
+
+/**
+ * 删除媒体文件所走的路径。
+ *
+ * 判定与执行分开：[resolveDeleteStrategy] 是纯逻辑，由 JVM 单测锁死版本边界；真正调用
+ * Android API 的分支仍各自保留字面的 `Build.VERSION.SDK_INT >= X` 判断，因为 lint 的
+ * NewApi 检查只认这种写法。
+ */
+internal enum class DeleteStrategy {
+    /** Android 11+：通过系统删除确认弹窗删除。 */
+    SYSTEM_DELETE_REQUEST,
+
+    /** Android 10：直接删除，遇到可恢复的安全异常时复用系统确认。 */
+    DIRECT_DELETE_WITH_CONSENT,
+
+    /** Android 9 及以下且已有写权限：直接删除。 */
+    DIRECT_DELETE_LEGACY,
+
+    /** Android 9 及以下且没有写权限：先申请写权限。 */
+    REQUEST_WRITE_PERMISSION,
+}
+
+/**
+ * 选择删除媒体文件的路径。
+ *
+ * [sdkInt] 传 `Build.VERSION.SDK_INT`，[hasLegacyWritePermission] 传当前是否持有
+ * `WRITE_EXTERNAL_STORAGE`。Android 10 起不关心该权限，因此它只在 Q 以下生效。
+ */
+internal fun resolveDeleteStrategy(
+    sdkInt: Int,
+    hasLegacyWritePermission: Boolean,
+): DeleteStrategy = when {
+    sdkInt >= Build.VERSION_CODES.R -> DeleteStrategy.SYSTEM_DELETE_REQUEST
+    sdkInt >= Build.VERSION_CODES.Q -> DeleteStrategy.DIRECT_DELETE_WITH_CONSENT
+    hasLegacyWritePermission -> DeleteStrategy.DIRECT_DELETE_LEGACY
+    else -> DeleteStrategy.REQUEST_WRITE_PERMISSION
+}
 
 /** 从 ACTION_VIEW / ACTION_SEND 意图中取出待播放的媒体 URI。 */
 internal fun extractPlayableUri(intent: Intent?): Uri? = when (intent?.action) {
