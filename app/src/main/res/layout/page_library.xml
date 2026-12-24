@@ -3,7 +3,6 @@
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:orientation="vertical"
-    android:background="@color/bg"
     android:paddingBottom="@dimen/chrome_nav_height"
     xmlns:app="http://schemas.android.com/apk/res-auto">
 
@@ -152,7 +151,7 @@
                 android:id="@+id/btn_scan"
                 style="@style/Widget.Player.ScanButton"
                 android:layout_marginStart="@dimen/space_4"
-                android:drawableStart="@drawable/ic_scan"
+                app:drawableStartCompat="@drawable/ic_scan"
                 android:text="@string/scan_local" />
         </LinearLayout>
 
@@ -209,7 +208,7 @@
                 android:id="@+id/btn_sort"
                 style="@style/Widget.Player.SortButton"
                 android:layout_marginStart="@dimen/space_4"
-                android:drawableStart="@drawable/ic_sort"
+                app:drawableStartCompat="@drawable/ic_sort"
                 android:text="@string/sort_default" />
         </LinearLayout>
     </LinearLayout>

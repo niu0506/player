@@ -1,4 +1,4 @@
-/** 界面组件：全屏/PiP、手势与播放列表适配器。 */
+/** 界面组件：提示胶囊、手势控制器与通用播放 UI 计算。 */
 package io.github.niu0506.player
 
 import android.annotation.SuppressLint

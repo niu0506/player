@@ -12,8 +12,7 @@
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:id="@+id/root"
     android:layout_width="match_parent"
-    android:layout_height="match_parent"
-    android:background="@color/bg">
+    android:layout_height="match_parent">
 
     <!-- 三个顶层目的地：媒体 / 播放 / 设置 -->
     <include
@@ -44,6 +43,7 @@
         android:layout_height="@dimen/chrome_nav_height"
         android:layout_gravity="bottom"
         android:orientation="horizontal"
+        android:baselineAligned="false"
         android:gravity="center_vertical"
         android:paddingStart="@dimen/space_16"
         android:paddingEnd="@dimen/space_16"

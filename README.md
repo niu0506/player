@@ -40,12 +40,23 @@ app/src/main/java/io/github/niu0506/player/
 ├── PlayerService.kt           # MediaSessionService：ExoPlayer、MediaSession、进度落盘
 ├── PlayerRepository.kt        # 数据层：播放列表、扫描、排序、Room、缺失记录
 ├── PlayerSurfaceController.kt # 单 PlayerView 宿主：迷你/舞台/全屏/PiP
-├── PlayerUi.kt                # 手势、提示条与通用 UI
+├── PlayerUi.kt                # 手势、提示胶囊与通用 UI 计算
 ├── QueueSheet.kt              # 队列抽屉与拖拽排序
 ├── PlaylistPolicy.kt          # 列表/队列差分与删除判定
+├── PlaybackPolicy.kt          # 播放进度、失败跳过与播放模式策略
 ├── ExternalMediaStore.kt      # 外部文件持久授权与私有目录复制
 ├── UpdateManager.kt           # 更新检查、下载与安装
-└── ...                        # 其余 UI、主题、扫描与播放策略文件
+├── UpdateStore.kt             # 更新下载登记与 APK 校验
+├── PlaybackCoordinator.kt     # 应用级播放协调与本地数据重置
+├── LibraryScanCoordinator.kt  # 应用级媒体库扫描
+├── LibraryAdapter.kt          # 媒体库列表适配器
+├── ModernSheets.kt            # 底部抽屉与对话框构建器
+├── PlayerViews.kt             # 自定义 View：声纹、比例布局、拖拽把手
+├── PrecisionSeekBar.kt        # 精确进度条与无障碍动作
+├── ThemeController.kt         # 主题偏好
+├── ChromeMetrics.kt           # 底部 chrome 尺寸与留白
+├── MainViewModel.kt           # 界面状态保存
+└── MediaThumbnails.kt         # 视频缩略图缓存
 ```
 
 ## 核心机制

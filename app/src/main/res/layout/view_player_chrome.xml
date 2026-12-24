@@ -1,8 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!--
+  本布局通过 <include android:id="@+id/player_chrome"> 引入，ActivityMainBinding
+  依赖这层根视图作为绑定锚点；改为 <merge> 会让生成的绑定找不到 player_chrome。
+  因此保留根 FrameLayout，并显式忽略「可替换为 merge」的性能建议。
+-->
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    xmlns:app="http://schemas.android.com/apk/res-auto">
+    tools:ignore="MergeRootFrame">
 
     <!-- 全屏顶部信息条：固定媒体 chrome 色，不随主题变化 -->
     <LinearLayout

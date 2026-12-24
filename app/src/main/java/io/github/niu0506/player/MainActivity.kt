@@ -193,6 +193,8 @@ class MainActivity : AppCompatActivity() {
     private var batchDeleteHint: HintHandle? = null
     private var stateActionHandler: (() -> Unit)? = null
     private var libraryLoading: Boolean = false
+    /** 本地数据库初次加载失败：媒体库区展示错误态与重试入口，避免永久停在加载中。 */
+    private var libraryLoadFailed: Boolean = false
     private var permissionDeniedCount: Int = 0
     private var updateStatusResetRunnable: Runnable? = null
     private var externalImportJob: Job? = null
@@ -464,6 +466,7 @@ class MainActivity : AppCompatActivity() {
             playback.dropProgress(uri.toString())
             snackSuccess(R.string.toast_deleted)
         }
+        discardManagedCopies(listOf(uri))
     }
 
     private fun hasLegacyWritePermission(): Boolean =
@@ -493,15 +496,6 @@ class MainActivity : AppCompatActivity() {
         adapter.query = if (searchActive) binding.libraryPage.searchInput.text?.toString().orEmpty() else ""
         adapter.searchMode = searchActive
         submitPlaylist()
-        binding.libraryPage.tvCount.text = if (playlist.isEmpty()) {
-            getString(R.string.library_meta_empty)
-        } else {
-            getString(
-                R.string.library_meta,
-                playlist.size,
-                playlist.map { it.folderKey }.filter { it.isNotBlank() }.distinct().size,
-            )
-        }
         refreshLibraryChrome()
         syncPlaybackUi()
         if (::surfaceController.isInitialized && !surfaceController.isImmersive && !surfaceController.animationRunning()) {
@@ -913,7 +907,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun syncSpeedLabel() {
         val speed = controller?.playbackParameters?.speed ?: return
-        val label = formatSpeed(speed)
+        val label = formatSpeedLabel(speed)
         binding.nowPlayingPage.npToolSpeed.text = label
         binding.playerChrome.fsSpeed.text = label
     }
@@ -929,10 +923,6 @@ class MainActivity : AppCompatActivity() {
             controller?.setPlaybackSpeed(speed)
             syncPlaybackUi()
         }
-    }
-
-    private fun formatSpeed(speed: Float): String {
-        return if (speed % 1f == 0f) "${speed.toInt()}x" else "${speed}x"
     }
 
     /** 选择面板中的一项：自动 / 关闭 / 具体轨道。 */
@@ -1137,7 +1127,7 @@ class MainActivity : AppCompatActivity() {
     private val isImmersiveSelection: Boolean
         get() = surfaceController.isFullscreen && !surfaceController.isInPipMode
 
-    private enum class BannerKind { INFO, SUCCESS, ERROR }
+    private enum class BannerKind { INFO, ERROR }
 
     private val hideScanNoticeRunnable = Runnable { hideBanner() }
 
@@ -1157,21 +1147,10 @@ class MainActivity : AppCompatActivity() {
             ContextCompat.getColor(this, if (isError) R.color.on_error_container else R.color.text_primary)
         )
         page.bannerIcon.setImageResource(
-            when (kind) {
-                BannerKind.ERROR -> R.drawable.ic_alert
-                BannerKind.SUCCESS -> R.drawable.ic_check
-                BannerKind.INFO -> R.drawable.ic_info
-            }
+            if (isError) R.drawable.ic_alert else R.drawable.ic_info
         )
         page.bannerIcon.imageTintList = ColorStateList.valueOf(
-            ContextCompat.getColor(
-                this,
-                when (kind) {
-                    BannerKind.ERROR -> R.color.error
-                    BannerKind.SUCCESS -> R.color.playback
-                    BannerKind.INFO -> R.color.primary
-                },
-            )
+            ContextCompat.getColor(this, if (isError) R.color.error else R.color.primary)
         )
         if (!actionLabel.isNullOrBlank() && onAction != null) {
             page.bannerAction.visibility = View.VISIBLE
@@ -1246,6 +1225,8 @@ class MainActivity : AppCompatActivity() {
             // 极端情况下协调器清队后、界面点击又通过 MediaController 入了队，补一次兜底清队。
             controller?.clearMediaItems()
             playlistLoaded = true
+            libraryLoading = false
+            libraryLoadFailed = false
             renderPlaylist(PlayerRepository.getPlaylist())
             snackSuccess(R.string.reset_data_done)
             if (hasStoragePermission()) {
@@ -1523,10 +1504,11 @@ class MainActivity : AppCompatActivity() {
                 // 回到前台先按播放器实时位置补记一次，别让界面和断点停在旧进度上。
                 playback.flushCurrentPosition()
                 if (ctrl.isPlaying) scheduleProgressRefresh()
-                if (loaded) libraryLoading = false
+                libraryLoading = false
+                libraryLoadFailed = !loaded
                 when {
 
-                    // 仓库会自动重试：用顶部内联提示说明状态，不弹底部提示
+                    // 加载失败：列表区展示错误态与重试入口（见 refreshLibraryState）
                     !loaded -> showBanner(
                         text = getString(R.string.toast_repository_load_failed),
                         kind = BannerKind.ERROR,
@@ -1888,6 +1870,37 @@ class MainActivity : AppCompatActivity() {
         refreshLibraryChrome()
     }
 
+    /** 本地数据加载失败后的手动重试；成功后恢复列表与播放队列展示。 */
+    private fun retryLibraryLoad() {
+        if (libraryLoading) return
+        libraryLoadFailed = false
+        libraryLoading = true
+        refreshLibraryChrome()
+        lifecycleScope.launch {
+            val loaded = PlayerRepository.awaitLoaded(this@MainActivity)
+            if (isFinishing || isDestroyed) return@launch
+            if (!loaded) {
+                libraryLoading = false
+                libraryLoadFailed = true
+                refreshLibraryChrome()
+                showBanner(
+                    text = getString(R.string.toast_repository_load_failed),
+                    kind = BannerKind.ERROR,
+                    durationMs = 8_000L,
+                )
+                return@launch
+            }
+            libraryLoading = false
+            libraryLoadFailed = false
+            if (!playlistLoaded) {
+                loadPlaylist()
+                playlistLoaded = true
+            }
+            renderPlaylist(PlayerRepository.getPlaylist())
+            controller?.let(::rebuildQueueAndClearPending)
+        }
+    }
+
     /**
      * 骨架屏：仅在「首次加载且尚无数据」时显示，避免扫描刷新时列表闪空。
      * 动画用 alpha 呼吸表达「正在进行」；hide 路径由 [startSkeletonPulse] 自循环，
@@ -1995,6 +2008,17 @@ class MainActivity : AppCompatActivity() {
         setSkeletonVisible(false)
         if (libraryLoading) {
             showLibraryState(showProgress = true, title = getString(R.string.loading_library_title))
+            return
+        }
+        if (libraryLoadFailed) {
+            showLibraryState(
+                iconRes = R.drawable.ic_hint_error,
+                iconTint = R.color.error,
+                title = getString(R.string.library_load_failed_title),
+                body = getString(R.string.library_load_failed_body),
+                actionText = getString(R.string.action_retry),
+                action = { retryLibraryLoad() },
+            )
             return
         }
         if (searchActive) {
@@ -2411,8 +2435,15 @@ class MainActivity : AppCompatActivity() {
     private fun discardManagedCopies(uris: List<Uri>) {
         if (uris.isEmpty()) return
         val referenced = PlayerRepository.getPlaylist().map { it.uri.toString() }
+        val removed = uris.map { it.toString() }
         val appContext = applicationContext
         lifecycleScope.launch(Dispatchers.IO) {
+            // 条目移除后归还持久读授权，避免长期累计耗尽系统配额。
+            ExternalMediaStore.releaseUnreferencedPersistedPermissions(
+                appContext,
+                removed,
+                referenced,
+            )
             uris.forEach {
                 ExternalMediaStore.deleteManagedCopyIfUnreferenced(appContext, it, referenced)
             }
@@ -2457,6 +2488,7 @@ class MainActivity : AppCompatActivity() {
         val updated = PlayerRepository.removePlaylistItems(strings)
         renderPlaylist(updated)
         controller?.let(::rebuildQueueAndClearPending)
+        discardManagedCopies(uris)
         snackMessage(getString(R.string.selection_deleted, uris.size), kind = HintKind.SUCCESS)
     }
 
@@ -2606,10 +2638,6 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    /**
-     * 播放页工具 Chip：开关语义，用 tonal 底 + on_primary_container 文字
-     * （浅色 9.05:1 / 深色 9.70:1），与筛选 Chip 的实心强调态做区分。
-     */
     /**
      * 工具 Chip：开关语义。方角 8dp + 描边（bg_tool_chip），
      * 与媒体库胶囊筛选 Chip 形成「开关 / 容器」两种形状语义。

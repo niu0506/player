@@ -47,8 +47,9 @@ internal class LibraryAdapter(
     private val progressPayload = Any()
     private val diffScope = CoroutineScope(Dispatchers.Default + SupervisorJob())
     private var diffJob: Job? = null
-    private var rawPlaylist: List<MediaItemData> = emptyList()
-    private val entries = ArrayList<LibraryEntry>()
+    // 单测需要同步装配这两项（submitList 依赖主线程 Looper）；生产只经 submitList/updateItem 修改。
+    internal var rawPlaylist: List<MediaItemData> = emptyList()
+    internal val entries = ArrayList<LibraryEntry>()
 
     var filter: MediaFilter = MediaFilter.ALL
     var query: String = ""
@@ -298,7 +299,6 @@ internal class LibraryAdapter(
         b.ivCheckbox.setImageResource(if (selected) R.drawable.ic_checkbox_on else R.drawable.checkbox_off)
 
         holder.cancelEqualizer()
-        holder.thumbnailKey = key
         b.ivThumb.tag = key
         if (kind == MediaKind.AUDIO) {
             b.ivThumb.visibility = View.GONE
@@ -443,7 +443,6 @@ internal class LibraryAdapter(
     inner class MediaVH(val binding: ItemLibraryMediaBinding) :
         RecyclerView.ViewHolder(binding.root) {
         private val animators = ArrayList<ObjectAnimator>()
-        var thumbnailKey: String? = null
 
         init {
             binding.rowRoot.setOnClickListener {

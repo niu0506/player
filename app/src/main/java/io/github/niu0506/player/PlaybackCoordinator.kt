@@ -46,7 +46,7 @@ internal interface PlaybackHost {
  * 播放域的应用级协调器：持有服务端口、重置闸门与事件流。
  *
  * 服务只依赖 [PlaybackHost] 反向接口；界面只依赖本协调器，不再通过全局 object 摸具体服务实例，
- * 也避免 `PlayerService ↔ PlaybackSession` 的具体类型循环依赖。
+ * 也避免 `PlayerService ↔ MainActivity` 的具体类型循环依赖。
  */
 internal class PlaybackCoordinator {
 
@@ -167,6 +167,7 @@ internal class LibraryResetCoordinator(
                     // 数据库重置成功后再删副本；删除失败不影响数据重置结果。
                     withContext(Dispatchers.IO) {
                         ExternalMediaStore.deleteAllCopies(appContext)
+                        ExternalMediaStore.releaseAllPersistedReadPermissions(appContext)
                     }
                 }
                 reset

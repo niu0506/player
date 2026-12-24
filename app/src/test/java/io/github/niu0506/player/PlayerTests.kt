@@ -113,23 +113,23 @@ class ProgressDecisionTest {
 
     @Test
     fun `position well before end is stored`() {
-        assertEquals(ProgressWriteDecision.Store(60_000L), decideProgressWrite(60_000, duration))
+        assertEquals(ProgressWriteDecision.Store(60_000L), PlaybackProgressPolicy.writeDecision(60_000, duration))
     }
 
     @Test
     fun `position inside tail is stored as completion`() {
         assertEquals(
             ProgressWriteDecision.Store(duration),
-            decideProgressWrite(duration - 2_000, duration)
+            PlaybackProgressPolicy.writeDecision(duration - 2_000, duration)
         )
     }
 
     @Test
     fun `exact end and beyond store completion at duration`() {
-        assertEquals(ProgressWriteDecision.Store(duration), decideProgressWrite(duration, duration))
+        assertEquals(ProgressWriteDecision.Store(duration), PlaybackProgressPolicy.writeDecision(duration, duration))
         assertEquals(
             ProgressWriteDecision.Store(duration),
-            decideProgressWrite(duration + 1, duration)
+            PlaybackProgressPolicy.writeDecision(duration + 1, duration)
         )
     }
 
@@ -141,7 +141,7 @@ class ProgressDecisionTest {
         // 读侧（列表进度与续播判定）才认得出「已看完」。
         assertEquals(
             ProgressWriteDecision.Store(playlistDuration),
-            decideProgressWrite(playerDuration, playerDuration, playlistDuration)
+            PlaybackProgressPolicy.writeDecision(playerDuration, playerDuration, playlistDuration)
         )
     }
 
@@ -151,7 +151,7 @@ class ProgressDecisionTest {
         val playlistDuration = 180_000L
         assertEquals(
             ProgressWriteDecision.Store(playlistDuration),
-            decideProgressWrite(playlistDuration - 1_000, playerDuration, playlistDuration)
+            PlaybackProgressPolicy.writeDecision(playlistDuration - 1_000, playerDuration, playlistDuration)
         )
     }
 
@@ -159,27 +159,27 @@ class ProgressDecisionTest {
     fun `mid item position keeps the resume point`() {
         assertEquals(
             ProgressWriteDecision.Store(60_000L),
-            decideProgressWrite(60_000, 180_000, 190_000)
+            PlaybackProgressPolicy.writeDecision(60_000, 180_000, 190_000)
         )
     }
 
     @Test
     fun `zero position is skipped rather than cleared`() {
-        assertEquals(ProgressWriteDecision.Skip, decideProgressWrite(0, duration))
+        assertEquals(ProgressWriteDecision.Skip, PlaybackProgressPolicy.writeDecision(0, duration))
     }
 
     @Test
     fun `unknown duration keeps legacy semantics`() {
-        assertEquals(ProgressWriteDecision.Skip, decideProgressWrite(0, 0))
-        assertEquals(ProgressWriteDecision.Store(5_000L), decideProgressWrite(5_000, 0))
-        assertEquals(ProgressWriteDecision.Store(5_000L), decideProgressWrite(5_000, -1))
+        assertEquals(ProgressWriteDecision.Skip, PlaybackProgressPolicy.writeDecision(0, 0))
+        assertEquals(ProgressWriteDecision.Store(5_000L), PlaybackProgressPolicy.writeDecision(5_000, 0))
+        assertEquals(ProgressWriteDecision.Store(5_000L), PlaybackProgressPolicy.writeDecision(5_000, -1))
     }
 
     @Test
     fun `tail is capped at ten percent of short media`() {
 
-        assertFalse(isProgressFinished(8_900, 10_000))
-        assertTrue(isProgressFinished(9_000, 10_000))
+        assertFalse(PlaybackProgressPolicy.isFinished(8_900, 10_000))
+        assertTrue(PlaybackProgressPolicy.isFinished(9_000, 10_000))
     }
 
     @Test
@@ -187,8 +187,8 @@ class ProgressDecisionTest {
         // 时长足够长时，决定边界的是 5 秒尾巴而不是 10%
         val duration = 10 * PROGRESS_FINISH_TAIL_MS
 
-        assertFalse(isProgressFinished(duration - PROGRESS_FINISH_TAIL_MS - 1, duration))
-        assertTrue(isProgressFinished(duration - PROGRESS_FINISH_TAIL_MS, duration))
+        assertFalse(PlaybackProgressPolicy.isFinished(duration - PROGRESS_FINISH_TAIL_MS - 1, duration))
+        assertTrue(PlaybackProgressPolicy.isFinished(duration - PROGRESS_FINISH_TAIL_MS, duration))
     }
 
     @Test
@@ -268,11 +268,11 @@ class CrossItemProgressCacheTest {
         val finished = 600_000L
         // 修复前：换项时把下一项（3 分钟）的时长当成上一项（10 分钟）的完成标记
         val nextItemDuration = 180_000L
-        assertFalse(isProgressFinished(nextItemDuration, finished))
+        assertFalse(PlaybackProgressPolicy.isFinished(nextItemDuration, finished))
         assertEquals(nextItemDuration, resumablePositionMs(nextItemDuration, finished))
 
         // 上一项自己的时长才是完成标记：读侧认「已看完」且不再留续播点
-        assertTrue(isProgressFinished(finished, finished))
+        assertTrue(PlaybackProgressPolicy.isFinished(finished, finished))
         assertNull(resumablePositionMs(finished, finished))
     }
 }
@@ -340,31 +340,33 @@ class LibraryAdapterCurrentPlayingTest {
      *
      * `submitList` 会在 Dispatchers.Default 上用 DiffUtil 异步计算再回主线程派发，
      * 单测（桩化 android.jar）没有 Looper，异步结果无法稳定落地。
-     * 所以这里直接用反射装配 `entries` / `rawPlaylist`，再用一次整表通知把观察者接好；
+     * 所以这里通过 internal 测试接缝同步装配 `entries` / `rawPlaylist`；
      * 之后各用例只验证「按 key 定位并发出精确通知」这一行为契约。
      * 注意：这里的 notifyDataSetChanged 只用于测试装填，生产代码不使用整表刷新。
      */
     private fun submit(count: Int) {
         val list = (0 until count).map { item(it) }
-        val entries = ArrayList<LibraryEntry>()
-        list.forEachIndexed { index, it -> entries.add(LibraryEntry.Media(it, index + 1)) }
-        val f = LibraryAdapter::class.java.getDeclaredField("entries").apply { isAccessible = true }
-        @Suppress("UNCHECKED_CAST")
-        val target = f.get(adapter) as ArrayList<LibraryEntry>
-        target.clear()
-        target.addAll(entries)
-        val raw = LibraryAdapter::class.java.getDeclaredField("rawPlaylist").apply { isAccessible = true }
-        raw.set(adapter, list)
+        adapter.rawPlaylist = list
+        adapter.entries.clear()
+        list.forEachIndexed { index, it ->
+            adapter.entries.add(LibraryEntry.Media(it, index + 1))
+        }
         adapter.notifyDataSetChanged()
     }
 
+    /**
+     * 绕过桩化的 `android.database.Observable`。
+     *
+     * `RecyclerView.Adapter` 的通知最终走 framework 的 `android.database.Observable`；
+     * JVM 单测里它的构造与 `registerObserver` 是桩实现（`mObservers` 为 null、注册是空操作），
+     * 所以只能直接装配 `mObservable.mObservers`。这是测试桩环境限制，不是生产耦合。
+     */
     @Suppress("UNCHECKED_CAST")
     private fun attachObserver(adapter: RecyclerView.Adapter<*>, observer: RecordingObserver) {
         val observableField = RecyclerView.Adapter::class.java.getDeclaredField("mObservable")
             .apply { isAccessible = true }
         val observable = observableField.get(adapter)
             ?: throw IllegalStateException("未取到 Adapter.mObservable")
-
         var cls: Class<*>? = observable.javaClass
         var observersField: java.lang.reflect.Field? = null
         while (cls != null && observersField == null) {
@@ -1170,7 +1172,7 @@ class PlaylistLoadOrderTest {
         )
         assertEquals(
             listOf("第1季", "第2季", "第3季", "第10季"),
-            orderedPlaylistOnLoad(stored, scanned)
+            sortPlaylist(mergePlaylistOnLoad(stored, scanned))
                 .map { it.folderKey.substringAfterLast('/') }
         )
     }
@@ -1183,8 +1185,8 @@ class PlaylistLoadOrderTest {
             item("content://video/1", "同名.mp4", 0L, "Movies/剧A"),
         )
         val expected = listOf("content://video/1", "content://video/2")
-        assertEquals(expected, orderedPlaylistOnLoad(stored, emptyList()).map { it.uri.toString() })
-        assertEquals(expected, orderedPlaylistOnLoad(stored.reversed(), emptyList()).map { it.uri.toString() })
+        assertEquals(expected, sortPlaylist(mergePlaylistOnLoad(stored, emptyList())).map { it.uri.toString() })
+        assertEquals(expected, sortPlaylist(mergePlaylistOnLoad(stored.reversed(), emptyList())).map { it.uri.toString() })
     }
 
     @Test
@@ -1193,8 +1195,8 @@ class PlaylistLoadOrderTest {
             item("content://video/a", "第10集.mp4", 0L, "Movies/剧A/第10季"),
             item("content://video/b", "第2集.mp4", 0L, "Movies/剧A/第2季"),
         )
-        val first = orderedPlaylistOnLoad(stored, emptyList())
-        assertEquals(first, orderedPlaylistOnLoad(first, emptyList()))
+        val first = sortPlaylist(mergePlaylistOnLoad(stored, emptyList()))
+        assertEquals(first, sortPlaylist(mergePlaylistOnLoad(first, emptyList())))
     }
 }
 
@@ -1428,7 +1430,7 @@ class RestoreLastPlayedSeekTest {
         // 后台播完写入的是完成标记（总时长），随后不再有可续播位置
         assertEquals(
             ProgressWriteDecision.Store(duration),
-            decideProgressWrite(duration, duration)
+            PlaybackProgressPolicy.writeDecision(duration, duration)
         )
         assertNull(resumablePositionMs(duration, duration))
         // 这时若还 seek 回 0，服务会按「用户显式回到开头」清掉这条播放记忆
@@ -2643,16 +2645,22 @@ class ErrorSkipPlanTest {
     @Test
     fun `first untried index skips attempted items`() {
         assertEquals(0, firstUntriedIndex(listOf("a", "b"), emptySet()))
-        assertEquals(1, firstUntriedIndex(listOf("a", "b"), setOf("a")))
-        assertEquals(1, firstUntriedIndex(listOf("a", "b", "c"), setOf("a", "c")))
-        assertEquals(-1, firstUntriedIndex(listOf("a", "b"), setOf("a", "b")))
+        assertEquals(1, firstUntriedIndex(listOf("a", "b"), setOf(MediaKey("a"))))
+        assertEquals(
+            1,
+            firstUntriedIndex(listOf("a", "b", "c"), setOf(MediaKey("a"), MediaKey("c"))),
+        )
+        assertEquals(
+            -1,
+            firstUntriedIndex(listOf("a", "b"), setOf(MediaKey("a"), MediaKey("b"))),
+        )
         assertEquals(-1, firstUntriedIndex(emptyList(), emptySet()))
     }
 
     @Test
     fun `item without uri still counts as untried`() {
         // 拿不到 uri 的条目仍需尝试，否则永远无法计入失败覆盖
-        assertEquals(1, firstUntriedIndex(listOf("a", null), setOf("a")))
+        assertEquals(1, firstUntriedIndex(listOf("a", null), setOf(MediaKey("a"))))
     }
 }
 

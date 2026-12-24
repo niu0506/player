@@ -33,21 +33,20 @@
             android:layout_height="@dimen/mini_tile_height"
             android:importantForAccessibility="no">
 
-            <FrameLayout
+            <ImageView
                 android:id="@+id/mini_audio_tile"
                 android:layout_width="match_parent"
                 android:layout_height="match_parent"
                 android:background="@drawable/bg_audio_sigil"
-                android:visibility="gone">
-
-                <ImageView
-                    android:layout_width="20dp"
-                    android:layout_height="20dp"
-                    android:layout_gravity="center"
-                    android:src="@drawable/ic_audio_wave"
-                    app:tint="@color/on_playback_container"
-                    android:importantForAccessibility="no" />
-            </FrameLayout>
+                android:paddingStart="22dp"
+                android:paddingEnd="22dp"
+                android:paddingTop="10dp"
+                android:paddingBottom="10dp"
+                android:src="@drawable/ic_audio_wave"
+                android:scaleType="centerInside"
+                app:tint="@color/on_playback_container"
+                android:importantForAccessibility="no"
+                android:visibility="gone" />
         </FrameLayout>
 
         <!-- 文字区整体可点：整条迷你栏除播放键外都能展开播放页 -->
@@ -117,5 +116,5 @@
         android:layout_marginStart="@dimen/space_12"
         android:layout_marginEnd="@dimen/space_12"
         android:max="1000"
-        android:progressDrawable="@drawable/progress_mini" />
+        android:progressDrawable="@drawable/progress_row" />
 </FrameLayout>

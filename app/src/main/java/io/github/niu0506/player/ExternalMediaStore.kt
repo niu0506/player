@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.util.Log
+import androidx.core.net.toUri
 import java.io.File
 import java.security.MessageDigest
 
@@ -101,9 +102,6 @@ internal object ExternalMediaStore {
         }
     }
 
-    /** URI 是否指向本应用 external_media 目录中的副本。 */
-    fun isManagedCopy(context: Context, uri: Uri): Boolean = managedCopyFile(context, uri) != null
-
     /** 删除单个副本；非本应用副本返回 false。 */
     fun deleteManagedCopy(context: Context, uri: Uri): Boolean {
         val file = managedCopyFile(context, uri) ?: return false
@@ -128,6 +126,46 @@ internal object ExternalMediaStore {
     }
 
     /**
+     * 释放 [removedUris] 中已不再被播放列表引用的持久读授权。
+     *
+     * 持久授权由系统按 App 限额保存；条目移除后不归还，长期会耗尽配额，
+     * 使后续外部文件只能退回复制。只释放本应用确实持有的授权。
+     */
+    fun releaseUnreferencedPersistedPermissions(
+        context: Context,
+        removedUris: Collection<String>,
+        referencedUris: Collection<String>,
+    ) {
+        if (removedUris.isEmpty()) return
+        val removedKeys = removedUris.mapTo(HashSet()) { mediaKey(it).value }
+        val referencedKeys = referencedUris.mapTo(HashSet()) { mediaKey(it).value }
+        releasePersistedReadPermissions(context) { key -> key in removedKeys && key !in referencedKeys }
+    }
+
+    /** 清空本地数据时归还全部持久读授权。 */
+    fun releaseAllPersistedReadPermissions(context: Context) {
+        releasePersistedReadPermissions(context) { true }
+    }
+
+    private fun releasePersistedReadPermissions(
+        context: Context,
+        shouldRelease: (String) -> Boolean,
+    ) {
+        val resolver = context.contentResolver
+        val held = runCatching { resolver.persistedUriPermissions }.getOrNull() ?: return
+        for (permission in held) {
+            if (!permission.isReadPermission) continue
+            if (!shouldRelease(mediaKey(permission.uri).value)) continue
+            runCatching {
+                resolver.releasePersistableUriPermission(
+                    permission.uri,
+                    Intent.FLAG_GRANT_READ_URI_PERMISSION,
+                )
+            }
+        }
+    }
+
+    /**
      * 清理不再被播放列表引用的副本（含中断复制留下的 .part 文件）。
      * 旧版本从不删除副本，启动时补做一次对账可回收历史占用。
      */
@@ -138,7 +176,7 @@ internal object ExternalMediaStore {
         val referencedPaths = HashSet<String>()
         for (raw in referencedUris) {
             if (!raw.startsWith("file:", ignoreCase = true)) continue
-            val path = runCatching { Uri.parse(raw).path }.getOrNull() ?: continue
+            val path = runCatching { raw.toUri().path }.getOrNull() ?: continue
             referencedPaths.add(File(path).absolutePath)
         }
         for (file in files) {

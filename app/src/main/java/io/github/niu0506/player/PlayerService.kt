@@ -573,15 +573,6 @@ internal fun planErrorSkip(
     else -> untriedIndex
 }
 
-/** 队列中第一条本轮还没试过的条目下标；都试过则为 -1。 */
-internal fun firstUntriedIndex(itemUris: List<String?>, attempted: Set<String>): Int {
-    for (index in itemUris.indices) {
-        val uri = itemUris[index]
-        if (uri == null || uri !in attempted) return index
-    }
-    return -1
-}
-
 internal fun shouldRestoreResume(
     reason: Int,
     currentPositionMs: Long,

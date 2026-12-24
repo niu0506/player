@@ -33,7 +33,6 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -232,8 +231,6 @@ internal fun parseChineseNumeral(text: String): Long? {
     return satAdd(satAdd(result, section), number)
 }
 
-private fun isNumberStart(c: Char): Boolean = isNumberLead(c)
-
 /** 从 [start] 起读取一段数词（阿拉伯数字段或中文数词段）的结束下标。 */
 private fun numberRunEnd(text: String, start: Int): Int {
     var k = start
@@ -270,8 +267,8 @@ internal fun naturalCompare(a: String, b: String): Int {
     var i = 0
     var j = 0
     while (i < a.length && j < b.length) {
-        val aIsNumber = isNumberStart(a[i])
-        val bIsNumber = isNumberStart(b[j])
+        val aIsNumber = isNumberLead(a[i])
+        val bIsNumber = isNumberLead(b[j])
         if (aIsNumber != bIsNumber) return if (aIsNumber) -1 else 1
 
         val startA = i
@@ -281,8 +278,8 @@ internal fun naturalCompare(a: String, b: String): Int {
             j = numberRunEnd(b, j)
             compareNumberRuns(a.substring(startA, i), b.substring(startB, j))
         } else {
-            while (i < a.length && !isNumberStart(a[i])) i++
-            while (j < b.length && !isNumberStart(b[j])) j++
+            while (i < a.length && !isNumberLead(a[i])) i++
+            while (j < b.length && !isNumberLead(b[j])) j++
             compareTextSegments(a.substring(startA, i), b.substring(startB, j))
         }
         if (cmp != 0) return cmp
@@ -501,16 +498,6 @@ internal fun mergePlaylistOnLoad(
     }
     return result
 }
-
-/**
- * 载入时合并并重排：库里的顺序只是上次排好的快照，比较规则升级后
- * （例如目录分组改用自然序）必须重排一次，老用户不必手动重扫才能看到正确顺序。
- * 排序稳定；同名同目录时由 uri 兜底决定先后。
- */
-internal fun orderedPlaylistOnLoad(
-    stored: List<MediaItemData>,
-    scanned: List<MediaItemData>
-): List<MediaItemData> = sortPlaylist(mergePlaylistOnLoad(stored, scanned))
 
 /** 在锁内重试；最终失败回调 [onFinalFailure] 并返回 null。 */
 internal suspend fun <T> withOrderedRetry(
@@ -837,9 +824,6 @@ interface PlaylistDao {
     @Query("DELETE FROM playlist")
     suspend fun clear()
 
-    @Query("UPDATE playlist SET duration = :duration WHERE uri = :uri")
-    suspend fun updateDuration(uri: String, duration: Long)
-
     /** 整体替换：先清空再插入（调用方已开启事务）。 */
     suspend fun replaceAll(items: List<PlaylistItemEntity>) {
         clear()
@@ -939,8 +923,6 @@ object PlayerRepository {
     @Volatile
     private var playlistState: List<MediaItemData> = emptyList()
 
-    private val playlistUpdates = MutableStateFlow<List<MediaItemData>>(emptyList())
-
     @Volatile
     private var progressState: Map<String, Long> = emptyMap()
 
@@ -952,6 +934,14 @@ object PlayerRepository {
 
     @Volatile
     private var orderModeState: PlaylistOrderMode = PlaylistOrderMode.DEFAULT
+
+    /**
+     * 加载完成前用户选择的排序模式。
+     *
+     * 加载期间排序/拖拽会先改内存草稿；[openAndLoad] 合并草稿时优先采用它，
+     * 避免被数据库里的旧模式覆盖。成功加载后清空（受 [stateLock] 保护）。
+     */
+    private var pendingOrderMode: PlaylistOrderMode? = null
 
     @Volatile
     private var loadSucceeded = false
@@ -988,6 +978,7 @@ object PlayerRepository {
     private fun clearMemoryStateLocked() {
         publishPlaylistLocked(emptyList())
         orderModeState = PlaylistOrderMode.DEFAULT
+        pendingOrderMode = null
         clearNonPlaylistMemoryStateLocked()
     }
 
@@ -1000,7 +991,6 @@ object PlayerRepository {
 
     private fun publishPlaylistLocked(items: List<MediaItemData>): List<MediaItemData> {
         playlistState = items
-        playlistUpdates.value = items
         return items
     }
 
@@ -1173,6 +1163,7 @@ object PlayerRepository {
             val moved = movePlaylistItem(current, fromIndex, toIndex)
             if (moved !== current && orderModeState != PlaylistOrderMode.MANUAL) {
                 orderModeState = PlaylistOrderMode.MANUAL
+                if (!loadSucceeded) pendingOrderMode = PlaylistOrderMode.MANUAL
                 switchedToManual = true
             }
             moved
@@ -1192,6 +1183,7 @@ object PlayerRepository {
             val moved = movePlaylistItemByKey(current, fromKey, toKey)
             if (moved !== current && orderModeState != PlaylistOrderMode.MANUAL) {
                 orderModeState = PlaylistOrderMode.MANUAL
+                if (!loadSucceeded) pendingOrderMode = PlaylistOrderMode.MANUAL
                 switchedToManual = true
             }
             moved
@@ -1205,6 +1197,7 @@ object PlayerRepository {
         val previous = orderModeState
         val update = mutatePlaylistState { current ->
             orderModeState = mode
+            if (!loadSucceeded) pendingOrderMode = mode
             sortPlaylistForMode(current, mode)
         }
         if (orderModeState == mode && (previous != mode || update.changed)) {
@@ -1271,17 +1264,38 @@ object PlayerRepository {
     private fun updateMissingState(
         transform: (Map<String, MissingInfo>) -> Map<String, MissingInfo>
     ) {
-        val snapshot = synchronized(stateLock) {
-            // 重置期间不再写入，避免清空后又被加回内存
-            if (resetting) return
-            val newState = transform(missingState)
-            if (newState == missingState) return
-            missingState = newState
-            newState
+        if (loadSucceeded) {
+            val snapshot = synchronized(stateLock) {
+                // 重置期间不再写入，避免清空后又被加回内存
+                if (resetting) return
+                val newState = transform(missingState)
+                if (newState == missingState) return
+                missingState = newState
+                newState
+            }
+            dispatchWrite(
+                memPart = {},
+                dbPart = { kvDao().put(KvEntity(KEY_MISSING_URIS, encodeMissingJson(snapshot))) },
+            )
+            return
         }
+        // 加载尚未完成：延后到加载结束后，在库中加载出的状态上应用。
+        // 若同步改内存，openAndLoad 会用库值覆盖它，随后排队的写任务还会把库里的
+        // 缺失记录覆盖成加载前的旧快照。
+        var snapshot: Map<String, MissingInfo>? = null
         dispatchWrite(
-            memPart = {},
-            dbPart = { kvDao().put(KvEntity(KEY_MISSING_URIS, encodeMissingJson(snapshot))) },
+            memPart = {
+                val newState = transform(missingState)
+                if (newState != missingState) {
+                    missingState = newState
+                    snapshot = newState
+                }
+            },
+            dbPart = {
+                snapshot?.let {
+                    kvDao().put(KvEntity(KEY_MISSING_URIS, encodeMissingJson(it)))
+                }
+            },
         )
     }
 
@@ -1478,30 +1492,40 @@ object PlayerRepository {
             database.kvDao().put(KvEntity(KEY_LAST_ITEM, lastItem))
         }
 
-        val mergedPlaylist = synchronized(stateLock) {
+        val (mergedPlaylist, effectiveOrderMode) = synchronized(stateLock) {
             val draft = playlistState
+            // 加载完成前用户选择的排序模式优先于数据库里的旧模式。
+            val mode = pendingOrderMode ?: orderMode
             // 加载失败期间用户扫描/外链打开产生的内存草稿需保留，并按当前顺序模式重排。
             // 自定义顺序必须原样保留数据库里的顺序，不能在启动时被自然序冲掉。
             val merged = if (draft.isEmpty()) {
-                if (orderMode == PlaylistOrderMode.MANUAL) storedPlaylist
-                else sortPlaylistForMode(storedPlaylist, orderMode)
+                if (mode == PlaylistOrderMode.MANUAL) storedPlaylist
+                else sortPlaylistForMode(storedPlaylist, mode)
             } else {
                 val combined = mergePlaylistOnLoad(storedPlaylist, draft)
-                if (orderMode == PlaylistOrderMode.MANUAL) combined
-                else sortPlaylistForMode(combined, orderMode)
+                if (mode == PlaylistOrderMode.MANUAL) combined
+                else sortPlaylistForMode(combined, mode)
             }
-            orderModeState = orderMode
+            orderModeState = mode
             publishPlaylistLocked(merged)
             progressState = progress
             lastItemState = lastItem
             missingState = missing
-            merged
+            merged to mode
+        }
+        // 加载期间的排序选择要一并落库，避免内存已切换而数据库仍是旧模式。
+        if (effectiveOrderMode != orderMode) {
+            database.kvDao().put(KvEntity(KEY_ORDER_MODE, effectiveOrderMode.name))
         }
         // 草稿或旧排序规则产生的新顺序直接随本次加载补写，避免只停留在内存。
         if (mergedPlaylist != storedPlaylist) {
             database.playlistDao().replaceAll(playlistEntities(mergedPlaylist))
         }
-        loadSucceeded = true
+        synchronized(stateLock) {
+            // 本次加载已合并加载前的排序选择；加载窗口内新设置的模式已在内存生效并排队落盘。
+            pendingOrderMode = null
+            loadSucceeded = true
+        }
     }
 }
 

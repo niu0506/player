@@ -45,6 +45,7 @@
         android:layout_height="wrap_content"
         android:minHeight="@dimen/row_media_height"
         android:orientation="horizontal"
+        android:baselineAligned="false"
         android:gravity="center_vertical"
         android:paddingStart="@dimen/gutter_page"
         android:paddingEnd="@dimen/space_4">

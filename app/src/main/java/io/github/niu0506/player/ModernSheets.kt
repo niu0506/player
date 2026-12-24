@@ -22,7 +22,6 @@ import androidx.core.view.WindowInsetsControllerCompat
 import com.google.android.material.bottomsheet.BottomSheetBehavior
 import com.google.android.material.bottomsheet.BottomSheetDialog
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
-import kotlin.math.roundToInt
 
 internal data class SheetOption(
     val title: String,
@@ -30,12 +29,8 @@ internal data class SheetOption(
     @param:DrawableRes val iconRes: Int? = null,
     val selected: Boolean = false,
     val destructive: Boolean = false,
-    val enabled: Boolean = true,
     val onSelected: (() -> Unit)? = null,
 )
-
-private fun dp(context: android.content.Context, value: Float): Int =
-    (value * context.resources.displayMetrics.density).roundToInt()
 
 /** 从 dimens.xml 读取像素值；抽屉所有尺寸都走这里，禁止再写字面量。 */
 private fun dimen(context: android.content.Context, @DimenRes id: Int): Int =
@@ -114,7 +109,7 @@ internal class SheetBuilder(private val activity: AppCompatActivity) {
         ))
     }
 
-    fun addEmptyState(message: String, @DrawableRes iconRes: Int = R.drawable.ic_empty_media) {
+    fun addEmptyState(message: String) {
         val box = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
@@ -126,7 +121,7 @@ internal class SheetBuilder(private val activity: AppCompatActivity) {
             )
         }
         val icon = ImageView(activity).apply {
-            setImageResource(iconRes)
+            setImageResource(R.drawable.ic_empty_media)
             layoutParams = LinearLayout.LayoutParams(
                 dimen(activity, R.dimen.empty_art_size),
                 dimen(activity, R.dimen.empty_art_size),
@@ -150,11 +145,11 @@ internal class SheetBuilder(private val activity: AppCompatActivity) {
         ))
     }
 
-    fun addCustom(view: View, topMarginDp: Float = 0f) {
+    fun addCustom(view: View) {
         val lp = LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT,
             LinearLayout.LayoutParams.WRAP_CONTENT,
-        ).apply { topMargin = dp(activity, topMarginDp) }   // 调用方语义值，保留 dp 换算
+        )
         content.addView(view, lp)
     }
 
@@ -170,12 +165,11 @@ internal class SheetBuilder(private val activity: AppCompatActivity) {
                 dimen(activity, R.dimen.space_16),
                 dimen(activity, R.dimen.space_8),
             )
-            isClickable = option.enabled
-            isFocusable = option.enabled
+            isClickable = true
+            isFocusable = true
             setBackgroundResource(
                 if (option.selected) R.drawable.bg_sheet_option_selected else R.drawable.bg_sheet_option_ripple
             )
-            if (!option.enabled) alpha = 0.38f
         }
         val contentColor = ContextCompat.getColor(
             activity,
@@ -233,11 +227,9 @@ internal class SheetBuilder(private val activity: AppCompatActivity) {
                 dimen(activity, R.dimen.icon_md),
             ).apply { leftMargin = dimen(activity, R.dimen.space_8) })
         }
-        if (option.enabled) {
-            row.setOnClickListener {
-                if (autoDismiss) dismiss()
-                option.onSelected?.invoke()
-            }
+        row.setOnClickListener {
+            if (autoDismiss) dismiss()
+            option.onSelected?.invoke()
         }
         val lp = LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT,
@@ -317,7 +309,7 @@ internal fun AppCompatActivity.showSpeedSheet(
             orientation = LinearLayout.HORIZONTAL
         }
         rowItems.forEach { speed ->
-            val label = if (speed % 1f == 0f) "${speed.toInt()}x" else "${speed}x"
+            val label = formatSpeedLabel(speed)
             val selected = kotlin.math.abs(speed - selectedSpeed) < 0.001f
             val chip = TextView(this).apply {
                 text = label

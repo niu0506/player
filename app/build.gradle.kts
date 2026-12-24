@@ -98,7 +98,6 @@ dependencies {
     implementation(libs.activity.ktx)
     implementation(libs.core.ktx)
     implementation(libs.lifecycle.runtime.ktx)
-    implementation(libs.lifecycle.viewmodel.ktx)
     implementation(libs.lifecycle.viewmodel.savedstate)
     implementation(libs.material)
     implementation(libs.coroutines.android)

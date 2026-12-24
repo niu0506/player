@@ -3,7 +3,6 @@
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:orientation="vertical"
-    android:background="@color/bg"
     android:paddingBottom="@dimen/chrome_nav_height"
     android:visibility="gone"
     xmlns:app="http://schemas.android.com/apk/res-auto">
@@ -328,8 +327,8 @@
                             android:layout_height="@dimen/touch_min"
                             android:layout_weight="1"
                             android:layout_marginEnd="@dimen/space_8"
-                            android:drawableStart="@drawable/ic_repeat"
-                            android:drawableTint="@color/text_secondary"
+                            app:drawableStartCompat="@drawable/ic_repeat"
+                            app:drawableTint="@color/text_secondary"
                             android:text="@string/repeat_order" />
 
                         <TextView
@@ -339,8 +338,8 @@
                             android:layout_height="@dimen/touch_min"
                             android:layout_weight="1"
                             android:layout_marginEnd="@dimen/space_8"
-                            android:drawableStart="@drawable/ic_speed"
-                            android:drawableTint="@color/text_secondary"
+                            app:drawableStartCompat="@drawable/ic_speed"
+                            app:drawableTint="@color/text_secondary"
                             android:text="@string/speed_default_label" />
 
                         <TextView
@@ -349,8 +348,8 @@
                             android:layout_width="0dp"
                             android:layout_height="@dimen/touch_min"
                             android:layout_weight="1"
-                            android:drawableStart="@drawable/ic_audio_wave"
-                            android:drawableTint="@color/text_secondary"
+                            app:drawableStartCompat="@drawable/ic_audio_wave"
+                            app:drawableTint="@color/text_secondary"
                             android:text="@string/track_audio" />
                     </LinearLayout>
 
@@ -370,8 +369,8 @@
                             android:layout_height="@dimen/touch_min"
                             android:layout_weight="1"
                             android:layout_marginEnd="@dimen/space_8"
-                            android:drawableStart="@drawable/ic_subtitles"
-                            android:drawableTint="@color/text_secondary"
+                            app:drawableStartCompat="@drawable/ic_subtitles"
+                            app:drawableTint="@color/text_secondary"
                             android:text="@string/track_subtitle" />
 
                         <TextView
@@ -381,8 +380,8 @@
                             android:layout_height="@dimen/touch_min"
                             android:layout_weight="1"
                             android:layout_marginEnd="@dimen/space_8"
-                            android:drawableStart="@drawable/ic_pip"
-                            android:drawableTint="@color/text_secondary"
+                            app:drawableStartCompat="@drawable/ic_pip"
+                            app:drawableTint="@color/text_secondary"
                             android:text="@string/now_tool_pip" />
 
                         <TextView
@@ -391,8 +390,8 @@
                             android:layout_width="0dp"
                             android:layout_height="@dimen/touch_min"
                             android:layout_weight="1"
-                            android:drawableStart="@drawable/ic_fullscreen"
-                            android:drawableTint="@color/text_secondary"
+                            app:drawableStartCompat="@drawable/ic_fullscreen"
+                            app:drawableTint="@color/text_secondary"
                             android:text="@string/now_tool_fullscreen" />
                     </LinearLayout>
                 </LinearLayout>

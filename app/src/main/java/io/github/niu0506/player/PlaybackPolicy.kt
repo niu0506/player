@@ -66,6 +66,10 @@ internal fun playbackModeOf(shuffleEnabled: Boolean, repeatMode: Int): PlaybackM
     else -> PlaybackMode.ORDER
 }
 
+/** 倍速展示文案：整数速度写成 `2x`，其余沿用 Float 文本（如 `1.5x`）。 */
+internal fun formatSpeedLabel(speed: Float): String =
+    if (speed % 1f == 0f) "${speed.toInt()}x" else "${speed}x"
+
 /**
  * Activity 进入 STOPPED 时是否要暂停播放。
  *
@@ -162,18 +166,9 @@ internal object PlaybackProgressPolicy {
     }
 }
 
-/** 兼容既有调用与单测的薄入口；实际规则统一由 [PlaybackProgressPolicy] 承担。 */
-internal fun isProgressFinished(positionMs: Long, durationMs: Long): Boolean =
-    PlaybackProgressPolicy.isFinished(positionMs, durationMs)
-
+/** 界面侧断点判定入口；实际规则统一由 [PlaybackProgressPolicy] 承担。 */
 internal fun resumablePositionMs(positionMs: Long?, durationMs: Long): Long? =
     PlaybackProgressPolicy.resumablePosition(positionMs, durationMs)
-
-internal fun decideProgressWrite(
-    positionMs: Long,
-    durationMs: Long,
-    markerDurationMs: Long = durationMs,
-): ProgressWriteDecision = PlaybackProgressPolicy.writeDecision(positionMs, durationMs, markerDurationMs)
 
 /** 播放失败轮次状态机：独立于 Media3 回调，便于按事件序列做 JVM 测试。 */
 
@@ -182,6 +177,15 @@ internal data class ErrorSkipDecision(
     val exhausted: Boolean,
 ) {
     val hasNext: Boolean get() = nextIndex >= 0
+}
+
+/** 队列中第一条本轮还没试过的条目下标；都试过则为 -1。 */
+internal fun firstUntriedIndex(itemUris: List<String?>, attempted: Set<MediaKey>): Int {
+    for (index in itemUris.indices) {
+        val uri = itemUris[index]
+        if (uri == null || mediaKey(uri) !in attempted) return index
+    }
+    return -1
 }
 
 internal class PlaybackErrorTracker {
@@ -217,9 +221,7 @@ internal class PlaybackErrorTracker {
             attemptedCount = attemptedCount,
             attempts = attempts,
         )
-        val untriedIndex = itemUris.indexOfFirst { uri ->
-            uri == null || mediaKey(uri) !in attemptedKeys
-        }
+        val untriedIndex = firstUntriedIndex(itemUris, attemptedKeys)
         return ErrorSkipDecision(
             nextIndex = planErrorSkip(
                 exhausted = exhausted,
