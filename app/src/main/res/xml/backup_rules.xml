@@ -7,4 +7,6 @@
     <exclude domain="database" path="player.db-shm" />
     <!-- 外部导入副本可随时从源文件重建，必须排除以免撑爆 25 MB 备份配额 -->
     <exclude domain="file" path="external_media/" />
+    <!-- 系统删除确认的临时队列只属于当前安装，不参与备份 -->
+    <exclude domain="file" path="pending_deletes/" />
 </full-backup-content>

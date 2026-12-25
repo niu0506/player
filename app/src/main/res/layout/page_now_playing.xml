@@ -322,7 +322,7 @@
 
                         <TextView
                             android:id="@+id/np_tool_mode"
-                            style="@style/PlayerWidget.ToolChip"
+                            style="@style/Widget.Player.ToolChip"
                             android:layout_width="0dp"
                             android:layout_height="@dimen/touch_min"
                             android:layout_weight="1"
@@ -333,7 +333,7 @@
 
                         <TextView
                             android:id="@+id/np_tool_speed"
-                            style="@style/PlayerWidget.ToolChip"
+                            style="@style/Widget.Player.ToolChip"
                             android:layout_width="0dp"
                             android:layout_height="@dimen/touch_min"
                             android:layout_weight="1"
@@ -344,7 +344,7 @@
 
                         <TextView
                             android:id="@+id/np_tool_audio"
-                            style="@style/PlayerWidget.ToolChip"
+                            style="@style/Widget.Player.ToolChip"
                             android:layout_width="0dp"
                             android:layout_height="@dimen/touch_min"
                             android:layout_weight="1"
@@ -364,7 +364,7 @@
 
                         <TextView
                             android:id="@+id/np_tool_subtitle"
-                            style="@style/PlayerWidget.ToolChip"
+                            style="@style/Widget.Player.ToolChip"
                             android:layout_width="0dp"
                             android:layout_height="@dimen/touch_min"
                             android:layout_weight="1"
@@ -375,7 +375,7 @@
 
                         <TextView
                             android:id="@+id/np_tool_pip"
-                            style="@style/PlayerWidget.ToolChip"
+                            style="@style/Widget.Player.ToolChip"
                             android:layout_width="0dp"
                             android:layout_height="@dimen/touch_min"
                             android:layout_weight="1"
@@ -386,7 +386,7 @@
 
                         <TextView
                             android:id="@+id/np_tool_fullscreen"
-                            style="@style/PlayerWidget.ToolChip"
+                            style="@style/Widget.Player.ToolChip"
                             android:layout_width="0dp"
                             android:layout_height="@dimen/touch_min"
                             android:layout_weight="1"

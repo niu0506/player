@@ -8,6 +8,7 @@
         <exclude domain="database" path="player.db-shm" />
         <!-- 外部导入副本可随时从源文件重建，排除在云备份配额之外 -->
         <exclude domain="file" path="external_media/" />
+        <exclude domain="file" path="pending_deletes/" />
     </cloud-backup>
     <device-transfer>
         <exclude domain="database" path="player.db" />
@@ -15,5 +16,6 @@
         <exclude domain="database" path="player.db-shm" />
         <!-- 换机也不搬运可重建的外部副本 -->
         <exclude domain="file" path="external_media/" />
+        <exclude domain="file" path="pending_deletes/" />
     </device-transfer>
 </data-extraction-rules>

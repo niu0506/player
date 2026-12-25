@@ -4,9 +4,16 @@ package io.github.niu0506.player
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.os.StatFs
 import android.util.Log
 import androidx.core.net.toUri
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import java.io.File
+import java.io.IOException
 import java.security.MessageDigest
 
 /**
@@ -40,6 +47,11 @@ internal object ExternalMediaStore {
     private const val TAG = "ExternalMediaStore"
     private const val DIR_NAME = "external_media"
     private const val ORPHAN_MIN_AGE_MS = 24 * 60 * 60 * 1000L
+    private const val MIN_REMAINING_BYTES = 16L * 1024L * 1024L
+    private const val COPY_BUFFER_BYTES = 128 * 1024
+
+    /** 复制是磁盘级临界区：避免两个导入同时写同一个副本或耗尽剩余空间。 */
+    private val copyMutex = Mutex()
 
     /** 只有来源明确授予 persistable 标记时，takePersistableUriPermission 才可能成功。 */
     fun canPersist(intentFlags: Int): Boolean =
@@ -47,8 +59,7 @@ internal object ExternalMediaStore {
 
     /** 尝试把临时读授权升级为跨进程持久读授权。 */
     fun takePersistableReadPermission(context: Context, uri: Uri, intentFlags: Int): Boolean {
-        if (!canPersist(intentFlags)) return false
-        return runCatching {
+        return canPersist(intentFlags) && runCatching {
             context.contentResolver.takePersistableUriPermission(
                 uri,
                 Intent.FLAG_GRANT_READ_URI_PERMISSION,
@@ -69,43 +80,98 @@ internal object ExternalMediaStore {
      * 把来源 URI 复制到应用私有目录，返回可长期播放的 file URI。
      * 复制是兜底路径：只在无法获得持久读权限时使用。
      */
-    fun copyToAppStorage(context: Context, uri: Uri, displayName: String): Uri? {
-        val dir = File(context.filesDir, DIR_NAME)
-        if (!dir.exists() && !dir.mkdirs()) return null
+    suspend fun copyToAppStorage(context: Context, uri: Uri, displayName: String): Uri? =
+        copyMutex.withLock {
+            val dir = File(context.filesDir, DIR_NAME)
+            if (!dir.exists() && !dir.mkdirs()) return@withLock null
 
-        val extensionSource = displayName.takeIf { it.substringAfterLast('.', "").isNotBlank() }
-            ?: uri.lastPathSegment.orEmpty()
-        val extension = safeExtension(extensionSource)
-        val target = File(dir, "external_${digest(mediaKey(uri).value)}$extension")
-        if (target.exists() && target.length() > 0L) return Uri.fromFile(target)
+            val extensionSource = displayName.takeIf { it.substringAfterLast('.', "").isNotBlank() }
+                ?: uri.lastPathSegment.orEmpty()
+            val extension = safeExtension(extensionSource)
+            val target = File(dir, "external_${digest(mediaKey(uri).value)}$extension")
+            val marker = File(target.path + ".complete")
+            // 只复用带完整长度标记的副本，避免把中断复制留下的非空文件当成成品。
+            if (target.isFile && target.length() > 0L && marker.isFile) {
+                val markedLength = runCatching {
+                    marker.readText(Charsets.US_ASCII).trim().toLongOrNull()
+                }.getOrNull()
+                if (markedLength == target.length()) return@withLock Uri.fromFile(target)
+            }
+            // 旧标记只用于完整性检查，重新复制前先作废，避免失败后误复用旧长度。
+            marker.delete()
 
-        val temp = File(dir, "external_${digest(uri.toString())}.part")
-        return try {
-            val input = context.contentResolver.openInputStream(uri) ?: return null
-            input.use { source ->
-                temp.outputStream().use { sink -> source.copyTo(sink) }
+            val expectedLength = runCatching {
+                context.contentResolver.openAssetFileDescriptor(uri, "r")?.use { it.length }
+            }.getOrNull()?.takeIf { it > 0L }
+            if (!hasEnoughSpace(dir, expectedLength ?: 0L)) {
+                Log.w(TAG, "复制外部媒体前剩余空间不足: $uri")
+                return@withLock null
             }
-            if (temp.length() <= 0L) {
+
+            val temp = File(dir, "external_${digest(uri.toString())}.${System.nanoTime()}.part")
+            var replacement: File? = null
+            var published = false
+            try {
+                val input = context.contentResolver.openInputStream(uri)
+                    ?: throw IOException("无法打开外部媒体输入流")
+                var copied = 0L
+                input.use { source ->
+                    temp.outputStream().buffered(COPY_BUFFER_BYTES).use { sink ->
+                        val buffer = ByteArray(COPY_BUFFER_BYTES)
+                        while (true) {
+                            currentCoroutineContext().ensureActive()
+                            val read = source.read(buffer)
+                            if (read < 0) break
+                            if (read == 0) continue
+                            val remaining = expectedLength?.let { (it - copied).coerceAtLeast(0L) }
+                                ?: COPY_BUFFER_BYTES.toLong()
+                            if (!hasEnoughSpace(dir, remaining)) {
+                                throw IOException("外部媒体复制空间不足")
+                            }
+                            sink.write(buffer, 0, read)
+                            copied += read
+                        }
+                    }
+                }
+                currentCoroutineContext().ensureActive()
+                if (copied <= 0L || (expectedLength != null && copied != expectedLength)) {
+                    throw IOException("外部媒体复制结果大小异常: $copied / $expectedLength")
+                }
+                if (!temp.renameTo(target)) {
+                    // 同目录 rename 通常是原子的；极少数 Provider/文件系统不支持时，
+                    // 先复制到另一临时文件，再一次性改名，绝不直接覆盖 target。
+                    replacement = File(dir, "${target.name}.${System.nanoTime()}.replace")
+                    temp.copyTo(replacement, overwrite = false)
+                    temp.delete()
+                    if (target.exists() && !target.delete()) {
+                        replacement.delete()
+                        throw IOException("无法替换外部媒体副本")
+                    }
+                    if (!replacement.renameTo(target)) {
+                        replacement.delete()
+                        throw IOException("无法发布外部媒体副本")
+                    }
+                }
+                // 标记只用于下次快速复用；写入失败不影响已发布的完整副本。
+                runCatching { marker.writeText("$copied\n", Charsets.US_ASCII) }
+                published = true
+                Uri.fromFile(target)
+            } catch (e: Exception) {
+                if (e is CancellationException) throw e
+                Log.w(TAG, "复制外部媒体失败: $uri", e)
+                null
+            } finally {
                 temp.delete()
-                return null
+                if (!published) replacement?.delete()
             }
-            if (target.exists()) target.delete()
-            if (!temp.renameTo(target)) {
-                temp.copyTo(target, overwrite = true)
-                temp.delete()
-            }
-            Uri.fromFile(target)
-        } catch (e: Exception) {
-            Log.w(TAG, "复制外部媒体失败: $uri", e)
-            temp.delete()
-            null
         }
-    }
 
     /** 删除单个副本；非本应用副本返回 false。 */
     fun deleteManagedCopy(context: Context, uri: Uri): Boolean {
         val file = managedCopyFile(context, uri) ?: return false
-        return !file.exists() || file.delete()
+        val deleted = !file.exists() || file.delete()
+        if (deleted) File(file.path + ".complete").delete()
+        return deleted
     }
 
     /** 播放列表已不再引用该副本时删除它。 */
@@ -181,8 +247,13 @@ internal object ExternalMediaStore {
         }
         for (file in files) {
             if (!file.isFile) continue
+            val managedTarget = if (file.name.endsWith(".complete")) {
+                File(file.path.removeSuffix(".complete"))
+            } else {
+                file
+            }
             // 只回收一天以前的孤儿文件，避免与刚完成/正在进行的导入竞态。
-            if (file.lastModified() < cutoff && file.absolutePath !in referencedPaths) {
+            if (file.lastModified() < cutoff && managedTarget.absolutePath !in referencedPaths) {
                 runCatching { file.delete() }
             }
         }
@@ -201,6 +272,14 @@ internal object ExternalMediaStore {
             .lowercase()
             .filter { it in 'a'..'z' || it in '0'..'9' }
         return if (ext.isNotEmpty() && ext.length <= 10) ".$ext" else ""
+    }
+
+    private fun hasEnoughSpace(dir: File, bytesNeeded: Long): Boolean {
+        val stat = runCatching { StatFs(dir.absolutePath) }.getOrNull() ?: return false
+        val reserve = MIN_REMAINING_BYTES
+        val required = if (bytesNeeded > Long.MAX_VALUE - reserve) Long.MAX_VALUE
+        else bytesNeeded + reserve
+        return stat.availableBytes >= required
     }
 
     private fun digest(value: String): String {

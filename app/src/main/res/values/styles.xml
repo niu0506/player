@@ -298,16 +298,7 @@
         <item name="android:textAppearance">@style/TextAppearance.Player.Label</item>
     </style>
 
-    <!-- 兼容旧引用：旧布局里的 PlayerWidget.ToolChip / RowTitle 等别名 -->
     <style name="PlayerWidget" />
-
-    <style name="PlayerWidget.SettingsTitle" parent="PlayerText.SettingsTitle" />
-
-    <style name="PlayerWidget.SettingsDesc" parent="PlayerText.SettingsDesc" />
-
-    <style name="PlayerWidget.SettingsValue" parent="PlayerText.SettingsValue" />
-
-    <style name="PlayerWidget.ToolChip" parent="Widget.Player.ToolChip" />
 
     <style name="TextAppearance.Player.MediaTitle">
         <item name="android:textSize">15sp</item>

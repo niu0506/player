@@ -89,17 +89,17 @@
                         android:orientation="vertical">
 
                         <TextView
-                            style="@style/PlayerWidget.SettingsTitle"
+                            style="@style/PlayerText.SettingsTitle"
                             android:text="@string/settings_theme" />
 
                         <TextView
-                            style="@style/PlayerWidget.SettingsDesc"
+                            style="@style/PlayerText.SettingsDesc"
                             android:text="@string/settings_theme_summary" />
                     </LinearLayout>
 
                     <TextView
                         android:id="@+id/tv_theme_value"
-                        style="@style/PlayerWidget.SettingsValue" />
+                        style="@style/PlayerText.SettingsValue" />
 
                     <ImageView
                         android:layout_width="18dp"
@@ -161,17 +161,17 @@
                         android:orientation="vertical">
 
                         <TextView
-                            style="@style/PlayerWidget.SettingsTitle"
+                            style="@style/PlayerText.SettingsTitle"
                             android:text="@string/settings_brightness" />
 
                         <TextView
-                            style="@style/PlayerWidget.SettingsDesc"
+                            style="@style/PlayerText.SettingsDesc"
                             android:text="@string/settings_brightness_summary" />
                     </LinearLayout>
 
                     <TextView
                         android:id="@+id/tv_brightness_value"
-                        style="@style/PlayerWidget.SettingsValue" />
+                        style="@style/PlayerText.SettingsValue" />
 
                     <ImageView
                         android:layout_width="18dp"
@@ -233,12 +233,12 @@
                         android:orientation="vertical">
 
                         <TextView
-                            style="@style/PlayerWidget.SettingsTitle"
+                            style="@style/PlayerText.SettingsTitle"
                             android:text="@string/settings_reset"
                             android:textColor="@color/error" />
 
                         <TextView
-                            style="@style/PlayerWidget.SettingsDesc"
+                            style="@style/PlayerText.SettingsDesc"
                             android:text="@string/settings_reset_summary" />
                     </LinearLayout>
 
@@ -302,17 +302,17 @@
                         android:orientation="vertical">
 
                         <TextView
-                            style="@style/PlayerWidget.SettingsTitle"
+                            style="@style/PlayerText.SettingsTitle"
                             android:text="@string/settings_update" />
 
                         <TextView
                             android:id="@+id/tv_update_summary"
-                            style="@style/PlayerWidget.SettingsDesc" />
+                            style="@style/PlayerText.SettingsDesc" />
                     </LinearLayout>
 
                     <TextView
                         android:id="@+id/tv_update_status"
-                        style="@style/PlayerWidget.SettingsValue"
+                        style="@style/PlayerText.SettingsValue"
                         android:visibility="gone" />
 
                     <ImageView

@@ -89,6 +89,11 @@ android {
     }
 }
 
+// Room schema 是迁移的审计基线，必须随源码保存；禁止用破坏性迁移掩盖漏写 Migration。
+ksp {
+    arg("room.schemaLocation", "$projectDir/schemas")
+}
+
 dependencies {
     implementation(libs.media3.exoplayer)
     implementation(libs.media3.ui)

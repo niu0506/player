@@ -18,6 +18,7 @@ import android.graphics.Typeface
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.CancellationSignal
 import android.os.Handler
 import android.os.Looper
 import android.provider.MediaStore
@@ -74,6 +75,8 @@ import com.google.common.util.concurrent.ListenableFuture
 import io.github.niu0506.player.databinding.ActivityMainBinding
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.ArrayDeque
@@ -174,6 +177,9 @@ class MainActivity : AppCompatActivity() {
         /** 「播放中」进度文本的刷新间隔，与播放器自身的时间刷新一致。 */
         const val PROGRESS_REFRESH_INTERVAL_MS = 1_000L
 
+        /** MediaStore.createDeleteRequest 的单次请求上限，避免 Binder 请求过大。 */
+        const val SYSTEM_DELETE_BATCH_SIZE = 200
+
         val speedLevels = floatArrayOf(0.5f, 0.75f, 1.0f, 1.25f, 1.5f, 2.0f, 3.0f)
 
         const val KEY_STATE_TAB = "inkglow.tab"
@@ -198,6 +204,7 @@ class MainActivity : AppCompatActivity() {
     private var permissionDeniedCount: Int = 0
     private var updateStatusResetRunnable: Runnable? = null
     private var externalImportJob: Job? = null
+    private var playlistOrderJob: Job? = null
 
     /** 播放列表全部失败时的阻断提示；同时只保留一个。 */
     private var playbackFailedDialog: AlertDialog? = null
@@ -225,8 +232,22 @@ class MainActivity : AppCompatActivity() {
     }
 
     /** 等待系统删除确认或写入授权的文件；授权返回后继续删除。 */
-    private var pendingFileDeleteUri: Uri? = null
-    private var pendingBatchDeleteUris: List<Uri>? = null
+    private var pendingFileDeleteUri: Uri?
+        get() = viewModel.pendingFileDeleteUri
+        set(value) {
+            viewModel.pendingFileDeleteUri = value
+        }
+    private var pendingBatchDeleteUris: List<Uri>?
+        get() = viewModel.pendingBatchDeleteUris
+        set(value) {
+            viewModel.pendingBatchDeleteUris = value
+        }
+    /** 只保留在 ViewModel 中的后续批次，避免把数千 URI 写进 SavedState Bundle。 */
+    private var pendingBatchDeleteRemainderUris: List<Uri>?
+        get() = viewModel.pendingBatchDeleteRemainderUris
+        set(value) {
+            viewModel.pendingBatchDeleteRemainderUris = value
+        }
     /** Android 10 及以下批量删除：一次只推进一项，等授权/确认回来再处理下一项。 */
     private val queuedFileDeletes = ArrayDeque<Uri>()
     private var queuedFileDeleteRunning = false
@@ -242,7 +263,9 @@ class MainActivity : AppCompatActivity() {
         if (batch != null) {
             if (result.resultCode == RESULT_OK) {
                 onBatchFilesDeleted(batch)
+                requestNextSystemDeleteBatch()
             } else {
+                pendingBatchDeleteRemainderUris = null
                 snackMessage(getString(R.string.delete_file_cancelled))
             }
             return@registerForActivityResult
@@ -1211,6 +1234,8 @@ class MainActivity : AppCompatActivity() {
         queuedFileDeleteRunning = false
         pendingDeleteCompletion = null
         pendingFileDeleteUri = null
+        pendingBatchDeleteUris = null
+        pendingBatchDeleteRemainderUris = null
         // 待撤销的删除随重置一并作废
         deleteHint?.dismiss()
         pendingDeletion = null
@@ -1388,19 +1413,8 @@ class MainActivity : AppCompatActivity() {
     /** 处理外部打开请求（ACTION_VIEW / ACTION_SEND），控制器就绪后再入队播放。 */
     private fun handleIntent(intent: Intent?) {
         val uri = extractPlayableUri(intent) ?: return
-        val name = resolveDisplayName(uri) ?: getString(R.string.unknown_file)
-        // 新一次外部打开覆盖尚未完成的旧复制任务，避免旧任务完成后抢走播放目标。
+        // 新一次外部打开覆盖尚未完成的旧复制任务，避免旧任务实现后抢走播放目标。
         externalImportJob?.cancel()
-        // 来源支持持久化授权，或本身就是已获读取权限的媒体库文件时，直接保存原 URI。
-        // 后者避免把库里已有的视频再复制一份，导致列表出现重复条目。
-        if (ExternalMediaStore.takePersistableReadPermission(this, uri, intent?.flags ?: 0) ||
-            ExternalMediaStore.canPlayDirectly(this, uri)
-        ) {
-            pendingOpenUri = uri
-            pendingOpenName = name
-            openPendingMedia()
-            return
-        }
         externalImportJob = lifecycleScope.launch {
             val importing = showHint(
                 getString(R.string.external_file_importing),
@@ -1408,6 +1422,33 @@ class MainActivity : AppCompatActivity() {
                 persistent = true,
             )
             try {
+                val unknownName = getString(R.string.unknown_file)
+                val name = withContext(Dispatchers.IO) {
+                    val signal = CancellationSignal()
+                    val cancellation = currentCoroutineContext()[Job]
+                        ?.invokeOnCompletion { if (it != null) signal.cancel() }
+                    try {
+                        resolveDisplayName(uri, signal) ?: unknownName
+                    } finally {
+                        cancellation?.dispose()
+                    }
+                }
+                // 来源支持持久化授权，或本身就是已获读取权限的媒体库文件时，直接保存原 URI。
+                // 后者避免把库里已有的视频再复制一份，导致列表出现重复条目。
+                val canUseOriginal = withContext(Dispatchers.IO) {
+                    ExternalMediaStore.takePersistableReadPermission(
+                        this@MainActivity,
+                        uri,
+                        intent?.flags ?: 0,
+                    ) || ExternalMediaStore.canPlayDirectly(this@MainActivity, uri)
+                }
+                if (!currentCoroutineContext().isActive) return@launch
+                if (canUseOriginal) {
+                    pendingOpenUri = uri
+                    pendingOpenName = name
+                    openPendingMedia()
+                    return@launch
+                }
                 val localUri = withContext(Dispatchers.IO) {
                     ExternalMediaStore.copyToAppStorage(this@MainActivity, uri, name)
                 }
@@ -1424,10 +1465,10 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun resolveDisplayName(uri: Uri): String? {
+    private fun resolveDisplayName(uri: Uri, signal: CancellationSignal? = null): String? {
         val queried = runCatching {
             contentResolver.query(
-                uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null
+                uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null, signal
             )?.use { cursor -> if (cursor.moveToFirst()) cursor.getString(0) else null }
         }.getOrNull()
         return queried?.takeIf { it.isNotBlank() }
@@ -1492,6 +1533,9 @@ class MainActivity : AppCompatActivity() {
             } catch (e: Exception) {
                 // 连接失败属于内部异常：记日志并等待下次 onStart 重连，不打断用户
                 Log.e(TAG, "连接播放服务失败", e)
+                // 播放服务不是媒体库的前置依赖；即便 MediaController 暂时不可用，
+                // 也要结束列表加载并允许用户浏览/重试，而不是永久停在骨架屏。
+                lifecycleScope.launch { finishLibraryLoadWithoutController() }
                 return@addListener
             }
             controller = ctrl
@@ -1550,6 +1594,28 @@ class MainActivity : AppCompatActivity() {
                 alignSurfaceForNowPlaying(animated = false)
             }
         }, ContextCompat.getMainExecutor(this))
+    }
+
+    /** 控制器连接失败时独立完成媒体库装载，后续 onStart 仍会重试播放服务。 */
+    private suspend fun finishLibraryLoadWithoutController() {
+        val loaded = PlayerRepository.awaitLoaded(this@MainActivity)
+        if (isFinishing || isDestroyed) return
+        libraryLoading = false
+        libraryLoadFailed = !loaded
+        if (loaded) {
+            if (!playlistLoaded) {
+                loadPlaylist()
+                playlistLoaded = true
+            }
+            renderPlaylist(PlayerRepository.getPlaylist())
+        } else {
+            showBanner(
+                text = getString(R.string.toast_repository_load_failed),
+                kind = BannerKind.ERROR,
+                durationMs = 8_000L,
+            )
+        }
+        refreshLibraryChrome()
     }
 
     override fun onStop() {
@@ -2167,11 +2233,19 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun applyPlaylistOrder(mode: PlaylistOrderMode) {
-        val updated = PlayerRepository.setPlaylistOrder(mode)
-        renderPlaylist(updated)
-        controller?.let(::rebuildQueueIfNeeded)
-        refreshLibraryChrome()
-        binding.libraryPage.recyclerPlaylist.scrollToPosition(0)
+        // 大列表重排移出主线程；连续切换排序时只让最后一次结果回写界面。
+        playlistOrderJob?.cancel()
+        playlistOrderJob = lifecycleScope.launch {
+            withContext(Dispatchers.Default) {
+                PlayerRepository.setPlaylistOrder(mode)
+            }
+            if (isFinishing || isDestroyed) return@launch
+            // 重排期间可能有扫描/删除落库，回主线程时读取仓库最新权威列表，避免渲染旧快照。
+            renderPlaylist(PlayerRepository.getPlaylist())
+            controller?.let(::rebuildQueueIfNeeded)
+            refreshLibraryChrome()
+            binding.libraryPage.recyclerPlaylist.scrollToPosition(0)
+        }
     }
 
     // ==================== 搜索 ====================
@@ -2461,15 +2535,8 @@ class MainActivity : AppCompatActivity() {
     private fun deleteMediaFiles(uris: List<Uri>) {
         if (uris.isEmpty()) return
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            try {
-                val sender = MediaStore.createDeleteRequest(contentResolver, uris).intentSender
-                pendingBatchDeleteUris = uris
-                pendingFileDeleteUri = null
-                fileDeleteLauncher.launch(IntentSenderRequest.Builder(sender).build())
-            } catch (e: Exception) {
-                Log.e(TAG, "无法发起批量系统删除请求", e)
-                snackErrorLong(R.string.batch_delete_failed)
-            }
+            pendingBatchDeleteRemainderUris = null
+            requestSystemDeleteBatch(uris)
         } else {
             // Android 10 及以下没有批量 IntentSender：逐项排队，等上一项的授权/确认
             // 流程真正结束后再发起下一项；一次性 forEach 会让多个 launcher 互相覆盖，
@@ -2477,6 +2544,29 @@ class MainActivity : AppCompatActivity() {
             queuedFileDeletes.addAll(uris)
             runNextQueuedFileDelete()
         }
+    }
+
+    private fun requestSystemDeleteBatch(uris: List<Uri>) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R || uris.isEmpty()) return
+        val batch = uris.take(SYSTEM_DELETE_BATCH_SIZE)
+        pendingBatchDeleteUris = batch
+        pendingBatchDeleteRemainderUris = uris.drop(batch.size).ifEmpty { null }
+        pendingFileDeleteUri = null
+        try {
+            val sender = MediaStore.createDeleteRequest(contentResolver, batch).intentSender
+            fileDeleteLauncher.launch(IntentSenderRequest.Builder(sender).build())
+        } catch (e: Exception) {
+            Log.e(TAG, "无法发起批量系统删除请求", e)
+            pendingBatchDeleteUris = null
+            pendingBatchDeleteRemainderUris = null
+            snackErrorLong(R.string.batch_delete_failed)
+        }
+    }
+
+    private fun requestNextSystemDeleteBatch() {
+        val remainder = pendingBatchDeleteRemainderUris ?: return
+        pendingBatchDeleteRemainderUris = null
+        requestSystemDeleteBatch(remainder)
     }
 
     private fun runNextQueuedFileDelete() {

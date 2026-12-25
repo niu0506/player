@@ -13,6 +13,7 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.sync.Mutex
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -2827,6 +2828,18 @@ class GestureMathTest {
 class MediaKeyTest {
 
     @Test
+    fun `provider resource query identity is preserved while transient parameters are ignored`() {
+        assertNotEquals(
+            mediaKey("content://example.provider/video?id=100"),
+            mediaKey("content://example.provider/video?id=200"),
+        )
+        assertEquals(
+            mediaKey("content://example.provider/video?id=100&token=old"),
+            mediaKey("content://example.provider/video?token=new&id=100"),
+        )
+    }
+
+    @Test
     fun `query and trailing slash collapse to the same media key`() {
         assertEquals(
             mediaKey("content://media/video/1"),
@@ -2924,6 +2937,83 @@ class PlaylistMutationTest {
         val updated = playlistWithDuration(items, FakeUri("content://video/1"), 12_000L)
         assertEquals(12_000L, updated.single().duration)
         assertTrue(playlistWithDuration(updated, FakeUri("content://video/1?x=1"), 20_000L) === updated)
+    }
+
+    @Test
+    fun `external item binary insertion matches full sort in every sorted mode`() {
+        val base = listOf(
+            item("content://video/10", "第10集.mp4", duration = 30_000L, folder = "剧/第2季"),
+            item("content://audio/5", "第五首.mp3", duration = 10_000L, folder = "音乐"),
+            item("content://video/2", "第2集.mp4", duration = 0L, folder = "剧/第1季"),
+            item("content://audio/1", "Alpha.mp3", duration = 20_000L, folder = ""),
+        )
+        val incoming = item("content://video/3", "第3集.mp4", duration = 15_000L, folder = "剧/第1季")
+        for (mode in listOf(
+            PlaylistOrderMode.DEFAULT,
+            PlaylistOrderMode.NAME,
+            PlaylistOrderMode.DURATION,
+        )) {
+            val sorted = sortPlaylistForMode(base, mode)
+            val inserted = playlistWithExternalItem(sorted, incoming, mode)
+            val expected = sortPlaylistForMode(base + incoming, mode)
+            assertEquals("mode=$mode", expected, inserted)
+        }
+    }
+}
+
+/** 播放列表增量落盘只处理真正变化的行。 */
+class PlaylistPersistDiffTest {
+
+    private fun entity(
+        uri: String,
+        name: String = uri,
+        duration: Long = 0L,
+        sortOrder: Int = 0,
+        folder: String = "",
+    ) = PlaylistItemEntity(uri, name, duration, sortOrder, folder)
+
+    @Test
+    fun `identical snapshots produce no database work`() {
+        val snapshot = listOf(entity("a"), entity("b", sortOrder = 1))
+        assertEquals(PlaylistPersistDiff(emptySet(), emptyList()), diffPlaylistEntities(snapshot, snapshot))
+    }
+
+    @Test
+    fun `added changed and removed rows are isolated`() {
+        val before = listOf(
+            entity("a", duration = 10, sortOrder = 0),
+            entity("b", sortOrder = 1),
+            entity("c", sortOrder = 2),
+        )
+        val after = listOf(
+            entity("a", duration = 10, sortOrder = 0),
+            entity("b", duration = 20, sortOrder = 1),
+            entity("d", sortOrder = 2),
+        )
+        val diff = diffPlaylistEntities(before, after)
+        assertEquals(setOf("c"), diff.deletes)
+        assertEquals(listOf(after[1], after[2]), diff.upserts)
+    }
+
+    @Test
+    fun `reorder only upserts rows whose index changed`() {
+        val before = listOf(entity("a", sortOrder = 0), entity("b", sortOrder = 1), entity("c", sortOrder = 2))
+        val after = listOf(entity("b", sortOrder = 0), entity("a", sortOrder = 1), entity("c", sortOrder = 2))
+        val diff = diffPlaylistEntities(before, after)
+        assertTrue(diff.deletes.isEmpty())
+        assertEquals(listOf("b", "a"), diff.upserts.map { it.uri })
+    }
+
+    @Test
+    fun `entities use stable indices as sort order`() {
+        val entities = PlayerRepository.playlistEntities(
+            listOf(
+                item("content://video/2", "第2集", duration = 20, folder = "剧"),
+                item("content://video/1", "第1集", duration = 10, folder = "剧"),
+            )
+        )
+        assertEquals(listOf(0, 1), entities.map { it.sortOrder })
+        assertEquals(listOf("第2集", "第1集"), entities.map { it.name })
     }
 }
 
