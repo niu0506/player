@@ -1,4 +1,4 @@
-/** 媒体库扫描用例：应用作用域执行查询、缺失判定与原子对账，不被单个 Activity 生命周期取消。 */
+// 媒体库扫描用例：应用作用域执行查询、缺失判定与原子对账，不被单个 Activity 生命周期取消。
 package io.github.niu0506.player
 
 import android.content.Context
@@ -10,6 +10,17 @@ import android.os.Looper
 import android.os.storage.StorageManager
 import android.provider.BaseColumns
 import android.provider.MediaStore
+import io.github.niu0506.player.data.MediaStoreScanner
+import io.github.niu0506.player.data.PlayerRepository
+import io.github.niu0506.player.data.PruneCandidates
+import io.github.niu0506.player.data.ScanReconcileResult
+import io.github.niu0506.player.data.decidePruneCandidates
+import io.github.niu0506.player.data.hasAnyMediaReadAccess
+import io.github.niu0506.player.data.hasAudioReadAccess
+import io.github.niu0506.player.data.hasVideoReadAccess
+import io.github.niu0506.player.model.MediaItemData
+import io.github.niu0506.player.model.mediaKey
+import io.github.niu0506.player.playback.PlaybackCoordinator
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -36,6 +47,7 @@ internal sealed interface ScanOutcome {
 internal class LibraryScanCoordinator(
     context: Context,
     private val playback: PlaybackCoordinator,
+    private val repository: PlayerRepository,
 ) {
     private val appContext = context.applicationContext
     private val scanner = MediaStoreScanner(appContext)
@@ -97,10 +109,12 @@ internal class LibraryScanCoordinator(
     }
 
     private suspend fun scanMediaInternal(silent: Boolean) {
-        val playlistSnapshot = PlayerRepository.getPlaylist()
-        val (videos, audios) = withContext(Dispatchers.IO) {
+        val playlistSnapshot = repository.getPlaylist()
+        val scanned = withContext(Dispatchers.IO) {
             scanner.queryVideos() to scanner.queryAudios()
         }
+        val videos = scanned.first
+        val audios = scanned.second
         val prune = withContext(Dispatchers.IO) {
             computePruneDeletedMedia(playlistSnapshot, videos, audios)
         }
@@ -118,8 +132,8 @@ internal class LibraryScanCoordinator(
             return
         }
         playback.dropProgress(prune.removedUris)
-        val before = PlayerRepository.getPlaylist()
-        val result = PlayerRepository.applyScanResult(
+        val before = repository.getPlaylist()
+        val result = repository.applyScanResult(
             scannedVideos = scannedVideos,
             scannedAudios = scannedAudios,
             removedUris = prune.removedUris,
@@ -144,12 +158,16 @@ internal class LibraryScanCoordinator(
             hasVideoReadAccess(appContext, includePartial = false)
         ) {
             scannedVideos.map { mediaKey(it.uri).value }.toSet()
-        } else null
+        } else {
+            null
+        }
         val audioKeys = if (scannedAudios != null &&
             hasAudioReadAccess(appContext, includePartial = false)
         ) {
             scannedAudios.map { mediaKey(it.uri).value }.toSet()
-        } else null
+        } else {
+            null
+        }
         // 有可移除卷未挂载时，既不能单条确认，也不能让宽限期到点删除：
         // 条目只是暂时不可见，等卷挂回后还要继续用。
         val volumesFullyMounted = externalVolumesFullyMounted()
@@ -161,14 +179,14 @@ internal class LibraryScanCoordinator(
             audioPrefix = MediaStore.Audio.Media.EXTERNAL_CONTENT_URI.toString(),
             // 有可移除卷未挂载时不能据此立即删除
             canConfirmImmediately = volumesFullyMounted,
-            missingInfo = PlayerRepository::getMissingInfo,
+            missingInfo = repository::getMissingInfo,
             confirmedDeleted = ::isConfirmedDeleted,
             now = System.currentTimeMillis(),
             graceMs = PlayerRepository.MISSING_DELETE_GRACE_MS,
             allowGraceDelete = volumesFullyMounted,
         )
         // 缺失记录更新是线程安全的，无变化不写库
-        PlayerRepository.updateMissingRecords(
+        repository.updateMissingRecords(
             candidates.missingUris,
             candidates.observedUris,
             candidates.removedUris,

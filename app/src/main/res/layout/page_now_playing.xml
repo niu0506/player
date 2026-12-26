@@ -113,7 +113,7 @@
                   变形到这个矩形上。高度由 RatioFrameLayout 按 16:9 从宽度推出，
                   任何屏宽下都与视频比例一致，不再出现卡内黑边。
                 -->
-                <io.github.niu0506.player.RatioFrameLayout
+                <io.github.niu0506.player.ui.common.RatioFrameLayout
                     android:id="@+id/np_video_stage_slot"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
@@ -125,7 +125,7 @@
                     app:aspectRatio="1.7778" />
 
                 <!-- 音频声纹牌：真实视觉主体，不伪造封面 -->
-                <io.github.niu0506.player.RatioFrameLayout
+                <io.github.niu0506.player.ui.common.RatioFrameLayout
                     android:id="@+id/np_audio_stage_outer"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
@@ -166,7 +166,7 @@
                                 android:background="@drawable/dot_playback" />
                         </LinearLayout>
 
-                        <io.github.niu0506.player.AudioSigilView
+                        <io.github.niu0506.player.ui.common.AudioSigilView
                             android:id="@+id/np_audio_wave"
                             android:layout_width="match_parent"
                             android:layout_height="0dp"
@@ -195,7 +195,7 @@
                                 android:textAppearance="@style/TextAppearance.Player.SigilGlyph" />
                         </LinearLayout>
                     </LinearLayout>
-                </io.github.niu0506.player.RatioFrameLayout>
+                </io.github.niu0506.player.ui.common.RatioFrameLayout>
 
                 <LinearLayout
                     android:layout_width="match_parent"
@@ -248,7 +248,7 @@
                     </LinearLayout>
                 </LinearLayout>
 
-                <io.github.niu0506.player.PrecisionSeekBar
+                <io.github.niu0506.player.ui.common.PrecisionSeekBar
                     android:id="@+id/np_seek"
                     android:layout_width="match_parent"
                     android:layout_height="@dimen/seek_touch_height"

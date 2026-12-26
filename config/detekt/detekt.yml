@@ -1,0 +1,16 @@
+# detekt 配置：在默认规则集之上做少量项目化调整。
+# 历史问题统一记录在 baseline.xml；新增代码不应再向基线追加条目。
+config:
+  validation: true
+  warningsAsErrors: false
+
+style:
+  MagicNumber:
+    active: false
+  MaxLineLength:
+    maxLineLength: 140
+  ReturnCount:
+    max: 4
+    excludeGuardClauses: true
+  ExplicitItLambdaParameter:
+    active: false

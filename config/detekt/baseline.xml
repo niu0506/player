@@ -1,0 +1,75 @@
+<?xml version="1.0" ?>
+<SmellBaseline>
+  <ManuallySuppressedIssues/>
+  <CurrentIssues>
+    <ID>ComplexCondition:MainActivity.kt:MainActivity$currentTab == AppTab.PLAY &amp;&amp; !surfaceController.isImmersive &amp;&amp; surfaceController.mode == PlayerSurfaceController.SurfaceMode.EXPANDED &amp;&amp; surfaceController.animationRunning().not()</ID>
+    <ID>ComplexCondition:PlayerSurfaceController.kt:PlayerSurfaceController$binding.playerCard.isVisible &amp;&amp; (binding.playerCard.width &lt;= 0 || binding.playerCard.height &lt;= 0 || lp.width &lt;= 0 || lp.height &lt;= 0)</ID>
+    <ID>ComplexCondition:PlayerSurfaceController.kt:PlayerSurfaceController$isFullscreen &amp;&amp; !isInPipMode &amp;&amp; !pipPreparing &amp;&amp; !scrubbing</ID>
+    <ID>ComplexCondition:PlayerUi.kt:HintHost$sameShowing || sameQueued || (request.message == lastMessage &amp;&amp; now - lastShownAt &lt; DEDUPE_MS)</ID>
+    <ID>ComplexCondition:PlayerViews.kt:QueueDragHandle$pressed &amp;&amp; !dragging &amp;&amp; (abs(event.rawX - downX) &gt; touchSlop || abs(event.rawY - downY) &gt; touchSlop)</ID>
+    <ID>CyclomaticComplexMethod:ExternalMediaStore.kt:ExternalMediaStore$suspend fun copyToAppStorage: Uri?</ID>
+    <ID>CyclomaticComplexMethod:LibraryAdapter.kt:LibraryAdapter$private fun bindMedia</ID>
+    <ID>CyclomaticComplexMethod:LibraryAdapter.kt:LibraryAdapter$private fun bindMeta</ID>
+    <ID>CyclomaticComplexMethod:MainActivity.kt:MainActivity$@OptIn(UnstableApi::class) private fun showTrackSelection</ID>
+    <ID>CyclomaticComplexMethod:MainActivity.kt:MainActivity$override fun onCreate</ID>
+    <ID>CyclomaticComplexMethod:MainActivity.kt:MainActivity$private fun alignSurfaceForNowPlaying</ID>
+    <ID>CyclomaticComplexMethod:MainActivity.kt:MainActivity$private fun applyAppChrome</ID>
+    <ID>CyclomaticComplexMethod:MainActivity.kt:MainActivity$private fun rebuildQueueIfNeeded</ID>
+    <ID>CyclomaticComplexMethod:MainActivity.kt:MainActivity$private fun refreshLibraryState</ID>
+    <ID>CyclomaticComplexMethod:MainActivity.kt:MainActivity$private fun syncPlaybackUi</ID>
+    <ID>CyclomaticComplexMethod:MainActivity.kt:MainActivity$private fun updatePlaybackProgressOnly</ID>
+    <ID>CyclomaticComplexMethod:ModernSheets.kt:SheetBuilder$fun addOption</ID>
+    <ID>CyclomaticComplexMethod:PlayerUi.kt:HintHost$private fun showNext</ID>
+    <ID>CyclomaticComplexMethod:PrecisionSeekBar.kt:PrecisionSeekBar$override fun onTouchEvent: Boolean</ID>
+    <ID>CyclomaticComplexMethod:QueueSheet.kt:internal fun AppCompatActivity.showQueueSheet: BottomSheetDialog</ID>
+    <ID>CyclomaticComplexMethod:ScanReconcile.kt:internal fun decidePruneCandidates: PruneCandidates</ID>
+    <ID>CyclomaticComplexMethod:UpdateStore.kt:UpdateStore$fun validateDownloadedApk: ApkValidationResult</ID>
+    <ID>LargeClass:MainActivity.kt:MainActivity : AppCompatActivity</ID>
+    <ID>LongMethod:ExternalMediaStore.kt:ExternalMediaStore$suspend fun copyToAppStorage: Uri?</ID>
+    <ID>LongMethod:GestureController.kt:GestureController.&lt;no name provided&gt;$override fun onScroll: Boolean</ID>
+    <ID>LongMethod:LibraryAdapter.kt:LibraryAdapter$private fun bindMedia</ID>
+    <ID>LongMethod:LibraryAdapter.kt:LibraryAdapter$private fun bindMeta</ID>
+    <ID>LongMethod:MainActivity.kt:MainActivity$@OptIn(UnstableApi::class) private fun showTrackSelection</ID>
+    <ID>LongMethod:MainActivity.kt:MainActivity$override fun onCreate</ID>
+    <ID>LongMethod:MainActivity.kt:MainActivity$override fun onStart</ID>
+    <ID>LongMethod:MainActivity.kt:MainActivity$private fun rebuildQueueIfNeeded</ID>
+    <ID>LongMethod:MainActivity.kt:MainActivity$private fun refreshLibraryState</ID>
+    <ID>LongMethod:MainActivity.kt:MainActivity$private fun setupControllerExtras</ID>
+    <ID>LongMethod:MainActivity.kt:MainActivity$private fun syncPlaybackUi</ID>
+    <ID>LongMethod:ModernSheets.kt:SheetBuilder$fun addOption</ID>
+    <ID>LongMethod:ModernSheets.kt:internal fun AppCompatActivity.showSpeedSheet</ID>
+    <ID>LongMethod:PlayerUi.kt:HintHost$private fun showNext</ID>
+    <ID>LongMethod:QueueSheet.kt:internal fun AppCompatActivity.showQueueSheet: BottomSheetDialog</ID>
+    <ID>LoopWithTooManyJumpStatements:ExternalMediaStore.kt:ExternalMediaStore$for</ID>
+    <ID>LoopWithTooManyJumpStatements:ExternalMediaStore.kt:ExternalMediaStore$while</ID>
+    <ID>LoopWithTooManyJumpStatements:PlaylistOperations.kt:for</ID>
+    <ID>LoopWithTooManyJumpStatements:PlaylistPolicy.kt:while</ID>
+    <ID>LoopWithTooManyJumpStatements:ScanReconcile.kt:for</ID>
+    <ID>NestedBlockDepth:QueueSheet.kt:internal fun AppCompatActivity.showQueueSheet: BottomSheetDialog</ID>
+    <ID>NestedBlockDepth:UpdateStore.kt:UpdateStore$fun validateDownloadedApk: ApkValidationResult</ID>
+    <ID>ReturnCount:MainActivity.kt:MainActivity$private fun refreshLibraryState</ID>
+    <ID>ReturnCount:PlayerViews.kt:QueueDragHandle$override fun onTouchEvent: Boolean</ID>
+    <ID>ReturnCount:PrecisionSeekBar.kt:PrecisionSeekBar$override fun onTouchEvent: Boolean</ID>
+    <ID>TooGenericExceptionCaught:ExternalMediaStore.kt:ExternalMediaStore$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:MainActivity.kt:MainActivity$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:MediaStoreScanner.kt:MediaStoreScanner$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:RepositoryCore.kt:RepositoryCore$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:RepositoryCore.kt:e: Exception</ID>
+    <ID>TooGenericExceptionCaught:UpdateManager.kt:UpdateManager$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:UpdateStore.kt:UpdateStore$e: Exception</ID>
+    <ID>TooManyFunctions:ExternalMediaStore.kt:ExternalMediaStore</ID>
+    <ID>TooManyFunctions:LibraryAdapter.kt:LibraryAdapter : Adapter</ID>
+    <ID>TooManyFunctions:MainActivity.kt:MainActivity : AppCompatActivity</ID>
+    <ID>TooManyFunctions:PlayerRepository.kt:PlayerRepository</ID>
+    <ID>TooManyFunctions:PlayerService.kt:PlayerService : MediaSessionServicePlaybackHost</ID>
+    <ID>TooManyFunctions:PlayerSurfaceController.kt:PlayerSurfaceController</ID>
+    <ID>TooManyFunctions:PlayerUi.kt:io.github.niu0506.player.ui.common.PlayerUi.kt</ID>
+    <ID>TooManyFunctions:PlaylistOperations.kt:io.github.niu0506.player.domain.PlaylistOperations.kt</ID>
+    <ID>TooManyFunctions:PlaylistStore.kt:PlaylistStore</ID>
+    <ID>TooManyFunctions:PrecisionSeekBar.kt:PrecisionSeekBar : View</ID>
+    <ID>TooManyFunctions:ProgressCache.kt:ProgressCache</ID>
+    <ID>TooManyFunctions:RepositoryCore.kt:RepositoryCore</ID>
+    <ID>TooManyFunctions:UpdateManager.kt:UpdateManager</ID>
+    <ID>TooManyFunctions:UpdateStore.kt:UpdateStore</ID>
+  </CurrentIssues>
+</SmellBaseline>

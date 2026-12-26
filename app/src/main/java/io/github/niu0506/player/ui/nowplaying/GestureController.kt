@@ -1,0 +1,387 @@
+package io.github.niu0506.player.ui.nowplaying
+
+import android.annotation.SuppressLint
+import android.app.Activity
+import android.content.Context
+import android.media.AudioManager
+import android.os.Handler
+import android.os.Looper
+import android.provider.Settings
+import android.view.GestureDetector
+import android.view.MotionEvent
+import android.view.View
+import android.widget.TextView
+import androidx.annotation.OptIn
+import androidx.core.content.edit
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.media3.common.C
+import androidx.media3.common.Player
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.session.MediaController
+import androidx.media3.ui.PlayerView
+import io.github.niu0506.player.R
+import io.github.niu0506.player.data.formatTime
+import io.github.niu0506.player.ui.common.MIN_SCREEN_BRIGHTNESS
+import io.github.niu0506.player.ui.common.TOP_EDGE_PROTECT_DP
+import io.github.niu0506.player.ui.common.brightnessTarget
+import io.github.niu0506.player.ui.common.seekTargetMs
+import io.github.niu0506.player.ui.common.systemBrightnessToFraction
+import io.github.niu0506.player.ui.common.topEdgeBandPx
+import io.github.niu0506.player.ui.common.volumePercent
+import io.github.niu0506.player.ui.common.volumeTarget
+import kotlin.math.abs
+import kotlin.math.max
+
+/**
+ * 播放器手势：单击显隐控制栏；双击左/中/右区域快退/播放暂停/快进；
+ * 横滑快进快退；左半屏调亮度、右半屏调音量。
+ * 顶边保护带内起手的手势整轮不响应，留给系统下拉菜单（见 [setup]）。
+ */
+@OptIn(UnstableApi::class)
+class GestureController(
+    private val activity: Activity,
+    private val playerView: PlayerView,
+    private val overlay: TextView,
+    private val controllerProvider: () -> MediaController?,
+    /** 仅在展开播放页 / 全屏时响应手势；迷你瓦片上的点击只用于展开。 */
+    private val gesturesActive: () -> Boolean = { true },
+    /** 自定义单击处理：全屏切换 chrome、迷你展开等。为 null 时沿用旧控制器显隐逻辑。 */
+    private val onSingleTap: (() -> Unit)? = null,
+) {
+    private companion object {
+        const val BRIGHTNESS_PREFS = "gesture_settings"
+        const val KEY_BRIGHTNESS = "manual_brightness"
+        const val OVERLAY_HIDE_DELAY_MS = 800L
+
+        /** 判定手势方向所需的最小累计位移，避免抖动与对角滑动在第一帧就被定型。 */
+        const val SWIPE_DIRECTION_SLOP_DP = 12f
+    }
+
+    /** 本轮手势类型；IGNORED 表示忽略本轮。 */
+    private enum class Gesture { NONE, SEEK, BRIGHTNESS, VOLUME, IGNORED }
+
+    private val handler = Handler(Looper.getMainLooper())
+
+    private val brightnessPrefs by lazy {
+        activity.getSharedPreferences(BRIGHTNESS_PREFS, Context.MODE_PRIVATE)
+    }
+    private var hideScheduled = false
+    private val hideOverlayRunnable = Runnable {
+        hideScheduled = false
+        overlay.visibility = View.GONE
+    }
+
+    private var gestureMode = Gesture.NONE
+
+    /** 本轮手势跟踪的指针；多指介入时用来判断该收尾还是该作废。 */
+    private var activePointerId = MotionEvent.INVALID_POINTER_ID
+
+    /** 按下点的横坐标，用于判定左半屏调亮度 / 右半屏调音量。 */
+    private var downX = 0f
+
+    /** 累计横向位移（右为正）。用增量累加而不是每次减按下点：指针切换时不会跳变。 */
+    private var seekDeltaPx = 0f
+
+    /** 累计竖向位移（上为正）。 */
+    private var swipeDeltaPx = 0f
+
+    private var seekStartPosition = 0L
+    private var seekTargetPosition = 0L
+    private var brightnessStart = 0f
+    private var volumeStart = 0
+    private val audioManager by lazy {
+        activity.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+    }
+
+    @SuppressLint("ClickableViewAccessibility")
+    fun setup() {
+        // 存在手动亮度值即表示手动模式；恢复“跟随系统”时会删除该键。
+        if (brightnessPrefs.contains(KEY_BRIGHTNESS)) {
+            applyBrightness(brightnessPrefs.getFloat(KEY_BRIGHTNESS, 0.5f), persist = false)
+        }
+        val detector = GestureDetector(activity, object : GestureDetector.SimpleOnGestureListener() {
+
+            override fun onDown(e: MotionEvent): Boolean = true
+
+            override fun onSingleTapConfirmed(e: MotionEvent): Boolean {
+                if (onSingleTap != null) {
+                    onSingleTap.invoke()
+                } else if (playerView.isControllerFullyVisible) {
+                    playerView.hideController()
+                } else {
+                    playerView.showController()
+                }
+                return true
+            }
+
+            // 双击：左 1/3 快退 15s / 中间 1/3 播放暂停 / 右 1/3 快进 15s
+            override fun onDoubleTap(e: MotionEvent): Boolean {
+                if (!gesturesActive()) return false
+                val ctrl = controllerProvider() ?: return true
+                val third = playerView.width / 3f
+                when {
+                    e.x < third -> {
+                        if (ctrl.isCommandAvailable(Player.COMMAND_SEEK_BACK)) {
+                            ctrl.seekBack()
+                            showGestureOverlay(activity.getString(R.string.gesture_seek_back))
+                        }
+                    }
+                    e.x > third * 2 -> {
+                        if (ctrl.isCommandAvailable(Player.COMMAND_SEEK_FORWARD)) {
+                            ctrl.seekForward()
+                            showGestureOverlay(activity.getString(R.string.gesture_seek_forward))
+                        }
+                    }
+                    else -> {
+                        if (ctrl.playWhenReady) {
+                            ctrl.pause()
+                            showGestureOverlay(activity.getString(R.string.gesture_paused))
+                        } else {
+                            ctrl.play()
+                            showGestureOverlay(activity.getString(R.string.gesture_playing))
+                        }
+                    }
+                }
+                return true
+            }
+
+            override fun onScroll(
+                e1: MotionEvent?, e2: MotionEvent, dX: Float, dY: Float
+            ): Boolean {
+                if (!gesturesActive()) return false
+                val ctrl = controllerProvider() ?: return false
+                if (gestureMode == Gesture.IGNORED) return true
+
+                // 累计每帧增量，而不是每次都减最初的按下点：多指介入或跟踪指针切换时，
+                // 从原点重算会把指间距当成位移，亮度/音量/进度会瞬间跳一大截。
+                seekDeltaPx -= dX
+                swipeDeltaPx += dY
+
+                // 位移足够大之前不判定方向，避免抖动和对角滑动被第一帧定型
+                if (gestureMode == Gesture.NONE) {
+                    val slop = SWIPE_DIRECTION_SLOP_DP *
+                        playerView.resources.displayMetrics.density
+                    if (max(abs(seekDeltaPx), abs(swipeDeltaPx)) < slop) return true
+                    val width = playerView.width
+                    val height = playerView.height
+                    if (width <= 0 || height <= 0) {
+                        // 尚未布局：没有可用的换算基准，本轮作废
+                        gestureMode = Gesture.IGNORED
+                        return true
+                    }
+                    if (playerView.isControllerFullyVisible) {
+                        playerView.hideController()
+                    }
+                    gestureMode = if (abs(seekDeltaPx) > abs(swipeDeltaPx)) {
+                        seekStartPosition = ctrl.currentPosition
+                        seekTargetPosition = seekStartPosition
+                        Gesture.SEEK
+                    } else if (downX < width / 2f) {
+                        brightnessStart = currentBrightness()
+                        Gesture.BRIGHTNESS
+                    } else {
+                        volumeStart = audioManager.getStreamVolume(AudioManager.STREAM_MUSIC)
+                        Gesture.VOLUME
+                    }
+                }
+                when (gestureMode) {
+                    Gesture.SEEK -> {
+                        val duration = ctrl.duration
+                        if (duration == C.TIME_UNSET || duration <= 0) {
+                            gestureMode = Gesture.IGNORED
+                            return true
+                        }
+                        val target = seekTargetMs(
+                            startMs = seekStartPosition,
+                            deltaPx = seekDeltaPx,
+                            durationMs = duration,
+                            widthPx = playerView.width,
+                        )
+                        seekTargetPosition = target
+                        val deltaSec = (target - seekStartPosition) / 1000
+                        val actionRes = if (deltaSec >= 0) R.string.gesture_seek_forward_action
+                        else R.string.gesture_seek_back_action
+                        showGestureOverlay(
+                            activity.getString(
+                                R.string.gesture_seek_text,
+                                activity.getString(actionRes),
+                                abs(deltaSec),
+                                formatTime(target),
+                                formatTime(duration)
+                            )
+                        )
+                    }
+                    Gesture.BRIGHTNESS -> {
+                        applyBrightness(
+                            brightnessTarget(brightnessStart, swipeDeltaPx, playerView.height),
+                            persist = false,
+                        )
+                        showGestureOverlay(
+                            activity.getString(
+                                R.string.gesture_brightness, (currentBrightness() * 100).toInt()
+                            )
+                        )
+                    }
+                    Gesture.VOLUME -> {
+                        val maxVolume =
+                            audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
+                        val target = volumeTarget(
+                            start = volumeStart,
+                            deltaPx = swipeDeltaPx,
+                            heightPx = playerView.height,
+                            maxVolume = maxVolume,
+                        )
+                        audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, target, 0)
+                        showGestureOverlay(
+                            activity.getString(
+                                R.string.gesture_volume, volumePercent(target, maxVolume)
+                            )
+                        )
+                    }
+                    Gesture.NONE, Gesture.IGNORED -> Unit
+                }
+                return true
+            }
+        })
+
+        playerView.setOnTouchListener { _, event ->
+            detector.onTouchEvent(event)
+
+            when (event.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    activePointerId = event.getPointerId(0)
+                    downX = event.x
+                    seekDeltaPx = 0f
+                    swipeDeltaPx = 0f
+                    // 顶边起手的是系统下拉菜单手势：系统栏隐藏后 App 仍会先收到前半段事件，
+                    // 不排除就会在拉菜单的同时把亮度 / 音量改掉。本轮整轮不响应，交给系统。
+                    gestureMode = if (event.rawY <= resolveTopEdgeBandPx()) {
+                        Gesture.IGNORED
+                    } else {
+                        Gesture.NONE
+                    }
+                }
+                MotionEvent.ACTION_POINTER_DOWN -> {
+                    // 第二根手指落下：指间距无法与单指位移区分，本轮作废，
+                    // 否则亮度/音量会跟着指间距跳变
+                    gestureMode = Gesture.IGNORED
+                }
+                MotionEvent.ACTION_POINTER_UP -> {
+                    val lifted = event.getPointerId(event.actionIndex)
+                    if (lifted == activePointerId) {
+                        // 跟踪的那根抬起，手势到此为止（seek 与亮度持久化在此提交）
+                        endGesture()
+                    } else {
+                        // 抬起的是别的手指：剩下的不是被跟踪的指针，本轮作废
+                        gestureMode = Gesture.IGNORED
+                    }
+                }
+                MotionEvent.ACTION_UP -> endGesture()
+                MotionEvent.ACTION_CANCEL -> cancelGesture()
+            }
+            true
+        }
+    }
+
+    /**
+     * 顶边保护带高度（像素）：系统手势区 / 状态栏 / 固定 dp 兜底取最大值。
+     * 每次按下时现算，旋转或进出全屏后不会用到过期的值。
+     */
+    private fun resolveTopEdgeBandPx(): Int {
+        val fallback = (TOP_EDGE_PROTECT_DP * playerView.resources.displayMetrics.density).toInt()
+        val insets = ViewCompat.getRootWindowInsets(playerView) ?: return fallback
+        return topEdgeBandPx(
+            fallbackPx = fallback,
+            gestureInsetPx = insets
+                .getInsetsIgnoringVisibility(WindowInsetsCompat.Type.systemGestures()).top,
+            statusInsetPx = insets
+                .getInsetsIgnoringVisibility(WindowInsetsCompat.Type.statusBars()).top,
+        )
+    }
+
+    /**
+     * 退后台时取消待执行的隐藏回调。浮层此刻可能正处于「即将隐藏」状态，
+     * 若不处理，回到前台后隐藏回调已不存在，浮层会一直停留。
+     * 控制栏仍可见时补排一次隐藏，已隐藏时立即收起。
+     */
+    fun cancelPendingHide() {
+        handler.removeCallbacks(hideOverlayRunnable)
+        if (!hideScheduled) return
+        if (playerView.isControllerFullyVisible) {
+            handler.postDelayed(hideOverlayRunnable, OVERLAY_HIDE_DELAY_MS)
+        } else {
+            hideOverlayRunnable.run()
+        }
+    }
+
+    private fun endGesture() {
+        when (gestureMode) {
+            Gesture.SEEK -> controllerProvider()?.seekTo(seekTargetPosition)
+            Gesture.BRIGHTNESS -> applyBrightness(currentBrightness(), persist = true)
+            Gesture.NONE, Gesture.VOLUME, Gesture.IGNORED -> Unit
+        }
+        gestureMode = Gesture.NONE
+        activePointerId = MotionEvent.INVALID_POINTER_ID
+        seekDeltaPx = 0f
+        swipeDeltaPx = 0f
+    }
+
+    /** 系统取消本轮手势：丢弃 seek，并撤回已经临时应用的亮度/音量。 */
+    private fun cancelGesture() {
+        when (gestureMode) {
+            Gesture.BRIGHTNESS -> applyBrightness(brightnessStart, persist = false)
+            Gesture.VOLUME -> {
+                val maxVolume = audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
+                audioManager.setStreamVolume(
+                    AudioManager.STREAM_MUSIC,
+                    volumeStart.coerceIn(0, maxVolume),
+                    0,
+                )
+            }
+            Gesture.SEEK, Gesture.NONE, Gesture.IGNORED -> Unit
+        }
+        gestureMode = Gesture.NONE
+        activePointerId = MotionEvent.INVALID_POINTER_ID
+        seekDeltaPx = 0f
+        swipeDeltaPx = 0f
+        handler.removeCallbacks(hideOverlayRunnable)
+        hideScheduled = false
+        overlay.visibility = View.GONE
+    }
+
+    private fun currentBrightness(): Float {
+        val b = activity.window.attributes.screenBrightness
+        if (b >= 0f) return b
+        val systemValue = runCatching {
+            Settings.System.getInt(activity.contentResolver, Settings.System.SCREEN_BRIGHTNESS)
+        }.getOrNull()
+        return systemBrightnessToFraction(systemValue)
+    }
+
+    private fun applyBrightness(value: Float, persist: Boolean) {
+        val lp = activity.window.attributes
+        lp.screenBrightness = value.coerceIn(MIN_SCREEN_BRIGHTNESS, 1f)
+        activity.window.attributes = lp
+        if (persist) brightnessPrefs.edit {
+            putFloat(KEY_BRIGHTNESS, lp.screenBrightness)
+        }
+    }
+
+    fun resetBrightnessToSystem() {
+        val lp = activity.window.attributes
+        lp.screenBrightness = -1f
+        activity.window.attributes = lp
+        brightnessPrefs.edit {
+            remove(KEY_BRIGHTNESS)
+        }
+    }
+
+    private fun showGestureOverlay(text: String) {
+        handler.removeCallbacks(hideOverlayRunnable)
+        overlay.text = text
+        overlay.visibility = View.VISIBLE
+        hideScheduled = true
+        handler.postDelayed(hideOverlayRunnable, OVERLAY_HIDE_DELAY_MS)
+    }
+}

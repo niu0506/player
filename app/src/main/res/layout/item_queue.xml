@@ -81,7 +81,7 @@
         android:textAppearance="@style/TextAppearance.Player.MonoCaption"
         android:singleLine="true" />
 
-    <io.github.niu0506.player.QueueDragHandle
+    <io.github.niu0506.player.ui.common.QueueDragHandle
         android:id="@+id/q_drag_touch"
         android:layout_width="@dimen/touch_min"
         android:layout_height="@dimen/touch_min">
@@ -94,5 +94,5 @@
             android:src="@drawable/ic_drag"
             app:tint="@color/text_tertiary"
             android:importantForAccessibility="no" />
-    </io.github.niu0506.player.QueueDragHandle>
+    </io.github.niu0506.player.ui.common.QueueDragHandle>
 </LinearLayout>

@@ -4,6 +4,8 @@ import java.util.Properties
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.ksp)
+    alias(libs.plugins.ktlint)
+    alias(libs.plugins.detekt)
 }
 
 // version.json 是版本号与更新说明的唯一来源（CI 校验 tag / notes / versionName 一致）
@@ -92,6 +94,16 @@ android {
 // Room schema 是迁移的审计基线，必须随源码保存；禁止用破坏性迁移掩盖漏写 Migration。
 ksp {
     arg("room.schemaLocation", "$projectDir/schemas")
+}
+
+ktlint {
+    version.set(libs.versions.ktlint.engine.get())
+}
+
+detekt {
+    buildUponDefaultConfig = true
+    config.setFrom("$rootDir/config/detekt/detekt.yml")
+    baseline = file("$rootDir/config/detekt/baseline.xml")
 }
 
 dependencies {

@@ -1,4 +1,4 @@
-/** 单元测试用的 Uri 替身：仅 equals/hashCode/toString 有效。 */
+// 单元测试用的 Uri 替身：仅 equals/hashCode/toString 有效。
 package android.net
 
 import android.os.Parcel

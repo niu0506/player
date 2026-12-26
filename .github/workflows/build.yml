@@ -61,6 +61,12 @@ jobs:
       - name: Run lint
         run: ./gradlew lintDebug --no-daemon
 
+      - name: Run ktlint
+        run: ./gradlew ktlintCheck --no-daemon
+
+      - name: Run detekt
+        run: ./gradlew detekt --no-daemon
+
       - name: Build unsigned release APK
         run: ./gradlew assembleRelease --no-daemon
 

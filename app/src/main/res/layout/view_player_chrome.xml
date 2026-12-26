@@ -112,7 +112,7 @@
                 android:singleLine="true"
                 android:textAppearance="@style/TextAppearance.Player.MediaMono" />
 
-            <io.github.niu0506.player.PrecisionSeekBar
+            <io.github.niu0506.player.ui.common.PrecisionSeekBar
                 android:id="@+id/fs_seek"
                 android:layout_width="0dp"
                 android:layout_height="48dp"
