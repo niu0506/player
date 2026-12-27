@@ -112,7 +112,7 @@
             android:visibility="gone" />
     </LinearLayout>
 
-    <!-- 普通头部：大标题 + 搜索 + 扫描 + 筛选/排序 -->
+    <!-- 普通头部：大标题 + 搜索 + 扫描 + 筛选 -->
     <LinearLayout
         android:id="@+id/lib_header"
         android:layout_width="match_parent"
@@ -163,54 +163,39 @@
             android:singleLine="true"
             android:textAppearance="@style/TextAppearance.Player.MonoCaption" />
 
-        <LinearLayout
+        <HorizontalScrollView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="12dp"
-            android:orientation="horizontal"
-            android:gravity="center_vertical">
+            android:scrollbars="none"
+            android:overScrollMode="never">
 
-            <HorizontalScrollView
-                android:layout_width="0dp"
+            <LinearLayout
+                android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:scrollbars="none"
-                android:overScrollMode="never">
+                android:orientation="horizontal"
+                android:gravity="center_vertical">
 
-                <LinearLayout
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:orientation="horizontal"
-                    android:gravity="center_vertical">
+                <TextView
+                    android:id="@+id/chip_all"
+                    style="@style/Widget.Player.Chip"
+                    android:layout_marginEnd="@dimen/space_8"
+                    android:background="@drawable/bg_chip_selected_solid"
+                    android:text="@string/filter_all"
+                    android:textColor="@color/on_primary" />
 
-                    <TextView
-                        android:id="@+id/chip_all"
-                        style="@style/Widget.Player.Chip"
-                        android:layout_marginEnd="@dimen/space_8"
-                        android:background="@drawable/bg_chip_selected_solid"
-                        android:text="@string/filter_all"
-                        android:textColor="@color/on_primary" />
+                <TextView
+                    android:id="@+id/chip_video"
+                    style="@style/Widget.Player.Chip"
+                    android:layout_marginEnd="@dimen/space_8"
+                    android:text="@string/filter_video" />
 
-                    <TextView
-                        android:id="@+id/chip_video"
-                        style="@style/Widget.Player.Chip"
-                        android:layout_marginEnd="@dimen/space_8"
-                        android:text="@string/filter_video" />
-
-                    <TextView
-                        android:id="@+id/chip_audio"
-                        style="@style/Widget.Player.Chip"
-                        android:text="@string/filter_audio" />
-                </LinearLayout>
-            </HorizontalScrollView>
-
-            <TextView
-                android:id="@+id/btn_sort"
-                style="@style/Widget.Player.SortButton"
-                android:layout_marginStart="@dimen/space_4"
-                app:drawableStartCompat="@drawable/ic_sort"
-                android:text="@string/sort_default" />
-        </LinearLayout>
+                <TextView
+                    android:id="@+id/chip_audio"
+                    style="@style/Widget.Player.Chip"
+                    android:text="@string/filter_audio" />
+            </LinearLayout>
+        </HorizontalScrollView>
     </LinearLayout>
 
     <ProgressBar

@@ -29,21 +29,6 @@ class PlaylistOrderModeTest {
     }
 
     @Test
-    fun `name mode sorts across folders with natural numerals`() {
-        val sorted = sortPlaylistForMode(items, PlaylistOrderMode.NAME).map { it.name }
-        // Alpha < 未知 < 第2集 < 第10集：自然序按数词段数值比较。
-        assertEquals(listOf("Alpha.mp3", "未知.mp3", "第2集.mkv", "第10集.mkv"), sorted)
-    }
-
-    @Test
-    fun `duration mode sorts short to long and unknown last`() {
-        assertEquals(
-            listOf("u2", "u1", "u3", "u4"),
-            sortPlaylistForMode(items, PlaylistOrderMode.DURATION).map { it.uri.toString() },
-        )
-    }
-
-    @Test
     fun `manual mode preserves the given order`() {
         val manual = listOf(items[2], items[3], items[0], items[1])
         assertEquals(manual, sortPlaylistForMode(manual, PlaylistOrderMode.MANUAL))
@@ -53,6 +38,8 @@ class PlaylistOrderModeTest {
     fun `unknown stored mode falls back to default`() {
         assertEquals(PlaylistOrderMode.DEFAULT, PlaylistOrderMode.fromKey(null))
         assertEquals(PlaylistOrderMode.DEFAULT, PlaylistOrderMode.fromKey("garbage"))
+        assertEquals(PlaylistOrderMode.DEFAULT, PlaylistOrderMode.fromKey("NAME"))
+        assertEquals(PlaylistOrderMode.DEFAULT, PlaylistOrderMode.fromKey("DURATION"))
         assertEquals(PlaylistOrderMode.MANUAL, PlaylistOrderMode.fromKey("MANUAL"))
     }
 
@@ -105,7 +92,7 @@ class PlaylistOrderModeTest {
         val manual = listOf(media("a", "a"), media("c", "c"))
         val appended = playlistWithExternalItem(manual, media("b", "b"), PlaylistOrderMode.MANUAL)
         assertEquals(listOf("a", "c", "b"), appended.map { it.name })
-        val sorted = playlistWithExternalItem(manual, media("b", "b"), PlaylistOrderMode.NAME)
+        val sorted = playlistWithExternalItem(manual, media("b", "b"))
         assertEquals(listOf("a", "b", "c"), sorted.map { it.name })
     }
 
@@ -140,24 +127,6 @@ class PlaylistOrderModeTest {
         assertEquals(listOf("v1", "v3"), result.playlist.map { it.uri.toString() })
         assertEquals(1, result.removedCount)
         assertEquals(0, result.addedCount)
-    }
-
-    @Test
-    fun `scan still sorts when mode is name or duration`() {
-        val scanned = listOf(
-            media("v1", "b.mkv", 60_000, "剧集"),
-            media("v2", "a.mkv", 120_000, "剧集"),
-        )
-        assertEquals(
-            listOf("v2", "v1"),
-            reconcilePlaylist(emptyList(), scanned, null, emptySet(), PlaylistOrderMode.NAME)
-                .playlist.map { it.uri.toString() },
-        )
-        assertEquals(
-            listOf("v1", "v2"),
-            reconcilePlaylist(emptyList(), scanned, null, emptySet(), PlaylistOrderMode.DURATION)
-                .playlist.map { it.uri.toString() },
-        )
     }
 
     @Test

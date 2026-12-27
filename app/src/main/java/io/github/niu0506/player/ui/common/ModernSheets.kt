@@ -27,8 +27,6 @@ import io.github.niu0506.player.data.formatTime
 import io.github.niu0506.player.domain.MediaKind
 import io.github.niu0506.player.domain.PlaybackMode
 import io.github.niu0506.player.domain.PlaybackProgressPolicy
-import io.github.niu0506.player.domain.PlaylistOrderMode
-import io.github.niu0506.player.domain.formatSpeedLabel
 import io.github.niu0506.player.model.MediaItemData
 import io.github.niu0506.player.ui.settings.ThemeController
 
@@ -99,23 +97,6 @@ internal class SheetBuilder(private val activity: AppCompatActivity) {
             }
             content.addView(helperView, hlp)
         }
-    }
-
-    fun addNote(text: CharSequence) {
-        val view = TextView(activity).apply {
-            this.text = text
-            setTextAppearance(R.style.TextAppearance_Player_Body)
-            setPadding(
-                dimen(activity, R.dimen.space_20),
-                dimen(activity, R.dimen.space_4),
-                dimen(activity, R.dimen.space_20),
-                dimen(activity, R.dimen.space_8),
-            )
-        }
-        content.addView(view, LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.MATCH_PARENT,
-            LinearLayout.LayoutParams.WRAP_CONTENT,
-        ))
     }
 
     fun addEmptyState(message: String) {
@@ -306,76 +287,6 @@ internal class SheetBuilder(private val activity: AppCompatActivity) {
     }
 }
 
-internal fun AppCompatActivity.showSpeedSheet(
-    levels: FloatArray,
-    selectedSpeed: Float,
-    immersive: Boolean,
-    onSelected: (Float) -> Unit,
-) {
-    val builder = SheetBuilder(this)
-    builder.addHandle()
-    builder.addTitle(getString(R.string.speed_dialog_title))
-    val grid = LinearLayout(this).apply {
-        orientation = LinearLayout.VERTICAL
-        val pad = dimen(this@showSpeedSheet, R.dimen.space_12)
-        setPadding(pad, pad, pad, 0)
-    }
-    val chunks = levels.toList().chunked(4)
-    chunks.forEach { rowItems ->
-        val row = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-        }
-        rowItems.forEach { speed ->
-            val label = formatSpeedLabel(speed)
-            val selected = kotlin.math.abs(speed - selectedSpeed) < 0.001f
-            val chip = TextView(this).apply {
-                text = label
-                setTextAppearance(R.style.TextAppearance_Player_BodyStrong)
-                gravity = Gravity.CENTER
-                setTextColor(
-                    ContextCompat.getColor(
-                        this@showSpeedSheet,
-                        if (selected) R.color.on_primary_container else R.color.text_secondary,
-                    )
-                )
-                setBackgroundResource(
-                    if (selected) R.drawable.bg_tool_chip_selected else R.drawable.bg_tool_chip
-                )
-                isClickable = true
-                isFocusable = true
-                contentDescription = getString(R.string.speed_dialog_title) + " " + label
-                setOnClickListener {
-                    builder.dismiss()
-                    onSelected(speed)
-                }
-            }
-            val gap = dimen(this@showSpeedSheet, R.dimen.space_4)
-            val lp = LinearLayout.LayoutParams(
-                0,
-                dimen(this@showSpeedSheet, R.dimen.touch_comfortable),
-                1f,
-            ).apply {
-                leftMargin = gap
-                rightMargin = gap
-                topMargin = gap
-                bottomMargin = gap
-            }
-            row.addView(chip, lp)
-        }
-        repeat(4 - rowItems.size) {
-            val gap = dimen(this@showSpeedSheet, R.dimen.space_4)
-            row.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f).apply {
-                leftMargin = gap
-                rightMargin = gap
-            })
-        }
-        grid.addView(row)
-    }
-    builder.addCustom(grid)
-    builder.addNote(getString(R.string.speed_sheet_note))
-    builder.show(immersive)
-}
-
 /** 播放模式单选抽屉：顺序 / 列表循环 / 单曲循环 / 随机，四者互斥。 */
 internal fun AppCompatActivity.showPlaybackModeSheet(
     current: PlaybackMode,
@@ -425,42 +336,6 @@ internal fun AppCompatActivity.showSingleChoiceSheet(
                 onSelected = { onSelected(index) },
             ))
         }
-    }
-    builder.show(immersive)
-}
-
-internal fun AppCompatActivity.showSortSheet(
-    current: PlaylistOrderMode,
-    immersive: Boolean,
-    onSelected: (PlaylistOrderMode) -> Unit,
-) {
-    val builder = SheetBuilder(this)
-    builder.addHandle()
-    builder.addTitle(getString(R.string.sort_sheet_title))
-    val modes = if (current == PlaylistOrderMode.MANUAL) {
-        listOf(PlaylistOrderMode.DEFAULT, PlaylistOrderMode.NAME, PlaylistOrderMode.DURATION, PlaylistOrderMode.MANUAL)
-    } else {
-        listOf(PlaylistOrderMode.DEFAULT, PlaylistOrderMode.NAME, PlaylistOrderMode.DURATION)
-    }
-    modes.forEach { mode ->
-        val titleRes = when (mode) {
-            PlaylistOrderMode.DEFAULT -> R.string.sort_default
-            PlaylistOrderMode.NAME -> R.string.sort_name
-            PlaylistOrderMode.DURATION -> R.string.sort_duration
-            PlaylistOrderMode.MANUAL -> R.string.sort_manual
-        }
-        val descRes = when (mode) {
-            PlaylistOrderMode.DEFAULT -> R.string.sort_default_desc
-            PlaylistOrderMode.NAME -> R.string.sort_name_desc
-            PlaylistOrderMode.DURATION -> R.string.sort_duration_desc
-            PlaylistOrderMode.MANUAL -> R.string.sort_manual_desc
-        }
-        builder.addOption(SheetOption(
-            title = getString(titleRes),
-            subtitle = getString(descRes),
-            selected = mode == current,
-            onSelected = { onSelected(mode) },
-        ))
     }
     builder.show(immersive)
 }

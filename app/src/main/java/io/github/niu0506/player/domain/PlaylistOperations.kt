@@ -250,18 +250,6 @@ private fun compareSortKeysDefault(a: PlaylistSortKey, b: PlaylistSortKey): Int 
     return a.uri.compareTo(b.uri)
 }
 
-private fun compareSortKeysByName(a: PlaylistSortKey, b: PlaylistSortKey): Int {
-    val byName = a.name.compareTo(b.name)
-    return if (byName != 0) byName else a.uri.compareTo(b.uri)
-}
-
-private fun compareSortKeysByDuration(a: PlaylistSortKey, b: PlaylistSortKey): Int {
-    val ad = if (a.item.duration > 0) a.item.duration else Long.MAX_VALUE
-    val bd = if (b.item.duration > 0) b.item.duration else Long.MAX_VALUE
-    val byDuration = ad.compareTo(bd)
-    return if (byDuration != 0) byDuration else compareSortKeysByName(a, b)
-}
-
 /** 文件夹分组（未分组置后）→ 名称自然序 → URI 兜底。 */
 internal fun comparePlaylistItems(a: MediaItemData, b: MediaItemData): Int {
     return compareSortKeysDefault(PlaylistSortKey(a), PlaylistSortKey(b))
@@ -273,12 +261,11 @@ internal fun sortPlaylist(items: List<MediaItemData>): List<MediaItemData> =
 /**
  * 播放列表的权威排序模式。
  *
- * - [DEFAULT]：文件夹自然序（原有行为，唯一显示分组头的模式）。
- * - [NAME] / [DURATION]：跨文件夹的名称自然序 / 时长升序；它们会真实改变播放顺序。
+ * - [DEFAULT]：文件夹自然序（唯一显示分组头的模式）。
  * - [MANUAL]：用户在播放队列中拖拽得到的自定义顺序；扫描只追加新项，不重排已有项。
  */
 enum class PlaylistOrderMode {
-    DEFAULT, NAME, DURATION, MANUAL;
+    DEFAULT, MANUAL;
 
     companion object {
         fun fromKey(raw: String?): PlaylistOrderMode =
@@ -286,28 +273,12 @@ enum class PlaylistOrderMode {
     }
 }
 
-/** 按名称自然序排列（跨文件夹）；同名时用 URI 兜底保证全序。 */
-private fun comparePlaylistByName(a: MediaItemData, b: MediaItemData): Int =
-    compareSortKeysByName(PlaylistSortKey(a), PlaylistSortKey(b))
-
-private fun sortPlaylistByName(items: List<MediaItemData>): List<MediaItemData> =
-    items.sortedWithKeys(::compareSortKeysByName)
-
-/** 按时长从短到长排列（跨文件夹）；时长未知的排最后，同时长按名称自然序。 */
-private fun comparePlaylistByDuration(a: MediaItemData, b: MediaItemData): Int =
-    compareSortKeysByDuration(PlaylistSortKey(a), PlaylistSortKey(b))
-
-private fun sortPlaylistByDuration(items: List<MediaItemData>): List<MediaItemData> =
-    items.sortedWithKeys(::compareSortKeysByDuration)
-
 /** 按模式产出权威顺序；[PlaylistOrderMode.MANUAL] 原样保留既有顺序。 */
 internal fun sortPlaylistForMode(
     items: List<MediaItemData>,
     mode: PlaylistOrderMode,
 ): List<MediaItemData> = when (mode) {
     PlaylistOrderMode.DEFAULT -> sortPlaylist(items)
-    PlaylistOrderMode.NAME -> sortPlaylistByName(items)
-    PlaylistOrderMode.DURATION -> sortPlaylistByDuration(items)
     PlaylistOrderMode.MANUAL -> items
 }
 
@@ -375,18 +346,12 @@ internal fun playlistWithExternalItem(
 ): List<MediaItemData> {
     if (indexOfMediaUri(items, item.uri.toString()) >= 0) return items
     if (orderMode == PlaylistOrderMode.MANUAL) return items + item
-    val comparator: (MediaItemData, MediaItemData) -> Int = when (orderMode) {
-        PlaylistOrderMode.DEFAULT -> ::comparePlaylistItems
-        PlaylistOrderMode.NAME -> ::comparePlaylistByName
-        PlaylistOrderMode.DURATION -> ::comparePlaylistByDuration
-        PlaylistOrderMode.MANUAL -> return items + item
-    }
     // 现有列表已经按 mode 有序，二分定位即可，避免每打开一个外部文件都全量排序。
     var low = 0
     var high = items.size
     while (low < high) {
         val mid = (low + high) ushr 1
-        if (comparator(items[mid], item) <= 0) low = mid + 1 else high = mid
+        if (comparePlaylistItems(items[mid], item) <= 0) low = mid + 1 else high = mid
     }
     val result = ArrayList<MediaItemData>(items.size + 1)
     result.addAll(items.subList(0, low))

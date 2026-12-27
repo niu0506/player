@@ -100,6 +100,7 @@ import io.github.niu0506.player.domain.isMediaStoreMediaUri
 import io.github.niu0506.player.domain.mediaKindOf
 import io.github.niu0506.player.domain.mediaMatchesFilter
 import io.github.niu0506.player.domain.mediaMatchesQuery
+import io.github.niu0506.player.domain.nextSpeedOnTap
 import io.github.niu0506.player.domain.planQueueDiff
 import io.github.niu0506.player.domain.playbackModeConfig
 import io.github.niu0506.player.domain.playbackModeOf
@@ -127,8 +128,6 @@ import io.github.niu0506.player.ui.common.showHint
 import io.github.niu0506.player.ui.common.showItemActionsSheet
 import io.github.niu0506.player.ui.common.showPlaybackModeSheet
 import io.github.niu0506.player.ui.common.showSingleChoiceSheet
-import io.github.niu0506.player.ui.common.showSortSheet
-import io.github.niu0506.player.ui.common.showSpeedSheet
 import io.github.niu0506.player.ui.common.showThemeSheet
 import io.github.niu0506.player.ui.common.snackError
 import io.github.niu0506.player.ui.common.snackErrorLong
@@ -235,8 +234,6 @@ class MainActivity : AppCompatActivity() {
         /** MediaStore.createDeleteRequest 的单次请求上限，避免 Binder 请求过大。 */
         const val SYSTEM_DELETE_BATCH_SIZE = 200
 
-        val speedLevels = floatArrayOf(0.5f, 0.75f, 1.0f, 1.25f, 1.5f, 2.0f, 3.0f)
-
         const val KEY_STATE_TAB = "inkglow.tab"
         const val KEY_STATE_LAST_CONTENT = "inkglow.lastContentTab"
         const val KEY_STATE_FILTER = "inkglow.filter"
@@ -259,7 +256,6 @@ class MainActivity : AppCompatActivity() {
     private var permissionDeniedCount: Int = 0
     private var updateStatusResetRunnable: Runnable? = null
     private var externalImportJob: Job? = null
-    private var playlistOrderJob: Job? = null
 
     /** 播放列表全部失败时的阻断提示；同时只保留一个。 */
     private var playbackFailedDialog: AlertDialog? = null
@@ -949,7 +945,7 @@ class MainActivity : AppCompatActivity() {
         np.npPlayPause.setOnClickListener { togglePlayPause() }
         np.npNext.setOnClickListener { skipNext() }
         np.npToolMode.setOnClickListener { openPlaybackModeSheet() }
-        np.npToolSpeed.setOnClickListener { showSpeedSelection() }
+        np.npToolSpeed.setOnClickListener { toggleSpeed() }
         np.npToolAudio.setOnClickListener {
             showTrackSelection(C.TRACK_TYPE_AUDIO, R.string.track_select_audio_title)
         }
@@ -989,7 +985,7 @@ class MainActivity : AppCompatActivity() {
             surfaceController.showChrome()
         }
         chrome.fsSpeed.setOnClickListener {
-            showSpeedSelection()
+            toggleSpeed()
             surfaceController.showChrome()
         }
         chrome.fsAudio.setOnClickListener {
@@ -1013,16 +1009,11 @@ class MainActivity : AppCompatActivity() {
         binding.playerChrome.fsSpeed.text = label
     }
 
-    private fun showSpeedSelection() {
+    /** 倍速按钮单击：在 1x 与 2x 之间互切。 */
+    private fun toggleSpeed() {
         val ctrl = controller ?: return
-        showSpeedSheet(
-            levels = speedLevels,
-            selectedSpeed = ctrl.playbackParameters.speed,
-            immersive = isImmersiveSelection,
-        ) { speed ->
-            controller?.setPlaybackSpeed(speed)
-            syncPlaybackUi()
-        }
+        ctrl.setPlaybackSpeed(nextSpeedOnTap(ctrl.playbackParameters.speed))
+        syncPlaybackUi()
     }
 
     /** 选择面板中的一项：自动 / 关闭 / 具体轨道。 */
@@ -1790,7 +1781,6 @@ class MainActivity : AppCompatActivity() {
         page.chipAll.setOnClickListener { setFilter(MediaFilter.ALL) }
         page.chipVideo.setOnClickListener { setFilter(MediaFilter.VIDEO) }
         page.chipAudio.setOnClickListener { setFilter(MediaFilter.AUDIO) }
-        page.btnSort.setOnClickListener { showSortSheetUi() }
         page.btnSelectionClose.setOnClickListener { exitSelection() }
         page.btnSelectAll.setOnClickListener { toggleSelectAll() }
         page.stateAction.setOnClickListener { stateActionHandler?.invoke() }
@@ -2084,21 +2074,6 @@ class MainActivity : AppCompatActivity() {
     private fun refreshLibraryChrome() {
         if (!::binding.isInitialized || !::adapter.isInitialized) return
         val page = binding.libraryPage
-        val mode = repository.getPlaylistOrderMode()
-        val sortLabelRes = when (mode) {
-            PlaylistOrderMode.DEFAULT -> R.string.sort_default
-            PlaylistOrderMode.NAME -> R.string.sort_name
-            PlaylistOrderMode.DURATION -> R.string.sort_duration
-            PlaylistOrderMode.MANUAL -> R.string.sort_manual
-        }
-        page.btnSort.text = getString(sortLabelRes)
-        val sortActive = mode != PlaylistOrderMode.DEFAULT
-        val sortColor = ContextCompat.getColor(
-            this,
-            if (sortActive) R.color.primary else R.color.text_tertiary,
-        )
-        page.btnSort.setTextColor(sortColor)
-        TextViewCompat.setCompoundDrawableTintList(page.btnSort, ColorStateList.valueOf(sortColor))
 
         // 筛选 Chip 带计数：让「有多少条」在点击前就能看到
         val videoCount = playlist.count { mediaKindOf(it) == MediaKind.VIDEO }
@@ -2282,42 +2257,6 @@ class MainActivity : AppCompatActivity() {
         adapter.submitList(playlist)
         binding.libraryPage.recyclerPlaylist.scrollToPosition(0)
         refreshLibraryChrome()
-    }
-
-    private fun showSortSheetUi() {
-        val current = repository.getPlaylistOrderMode()
-        showSortSheet(current, immersive = false) { selected -> onSortModeSelected(selected) }
-    }
-
-    private fun onSortModeSelected(mode: PlaylistOrderMode) {
-        val current = repository.getPlaylistOrderMode()
-        if (mode == current) return
-        if (current == PlaylistOrderMode.MANUAL) {
-            showConfirmDialog(
-                title = getString(R.string.sort_overwrite_title),
-                message = getString(R.string.sort_overwrite_message),
-                positive = getString(R.string.sort_overwrite_confirm),
-                negative = getString(R.string.cancel),
-            ) { applyPlaylistOrder(mode) }
-        } else {
-            applyPlaylistOrder(mode)
-        }
-    }
-
-    private fun applyPlaylistOrder(mode: PlaylistOrderMode) {
-        // 大列表重排移出主线程；连续切换排序时只让最后一次结果回写界面。
-        playlistOrderJob?.cancel()
-        playlistOrderJob = lifecycleScope.launch {
-            withContext(Dispatchers.Default) {
-                repository.setPlaylistOrder(mode)
-            }
-            if (isFinishing || isDestroyed) return@launch
-            // 重排期间可能有扫描/删除落库，回主线程时读取仓库最新权威列表，避免渲染旧快照。
-            renderPlaylist(repository.getPlaylist())
-            controller?.let(::rebuildQueueIfNeeded)
-            refreshLibraryChrome()
-            binding.libraryPage.recyclerPlaylist.scrollToPosition(0)
-        }
     }
 
     // ==================== 搜索 ====================

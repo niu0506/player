@@ -65,7 +65,7 @@ internal fun reconcilePlaylist(
     val appended = afterPrune + newItems
     val merged = mergeScannedMetadata(appended, scanned)
     // 自定义顺序下已有条目的相对顺序绝不被扫描改变，新发现条目追加在末尾；
-    // 默认 / 名称 / 时长模式按对应规则重排（默认模式与原有行为完全一致）。
+    // 默认模式按文件夹自然序重排（与原行为完全一致）。
     val ordered = sortPlaylistForMode(merged, orderMode)
     return ScanReconcileResult(
         playlist = ordered,

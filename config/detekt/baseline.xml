@@ -37,7 +37,6 @@
     <ID>LongMethod:MainActivity.kt:MainActivity$private fun setupControllerExtras</ID>
     <ID>LongMethod:MainActivity.kt:MainActivity$private fun syncPlaybackUi</ID>
     <ID>LongMethod:ModernSheets.kt:SheetBuilder$fun addOption</ID>
-    <ID>LongMethod:ModernSheets.kt:internal fun AppCompatActivity.showSpeedSheet</ID>
     <ID>LongMethod:PlayerUi.kt:HintHost$private fun showNext</ID>
     <ID>LongMethod:QueueSheet.kt:internal fun AppCompatActivity.showQueueSheet: BottomSheetDialog</ID>
     <ID>LoopWithTooManyJumpStatements:ExternalMediaStore.kt:ExternalMediaStore$for</ID>

@@ -63,10 +63,6 @@ internal class PlayerRepository(context: Context) {
     fun movePlaylistItemByKey(fromKey: String, toKey: String): List<MediaItemData> =
         playlistStore.movePlaylistItemByKey(fromKey, toKey)
 
-    /** 切换排序模式并立即重排权威列表；自定义顺序被覆盖前由界面确认。 */
-    fun setPlaylistOrder(mode: PlaylistOrderMode): List<MediaItemData> =
-        playlistStore.setPlaylistOrder(mode)
-
     /** 撤销删除：仍不存在时插回原位置。 */
     fun restorePlaylistItem(item: MediaItemData, index: Int): List<MediaItemData> =
         playlistStore.restorePlaylistItem(item, index)

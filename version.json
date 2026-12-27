@@ -1,5 +1,5 @@
 {
-  "versionCode": 93,
-  "versionName": "1.8.8",
-  "notes": "1.8.8：重构为 model/data/domain/playback/ui/update 分层结构，拆分数据存储与播放协调逻辑并补充单元测试；升级 Kotlin 2.5.0、KSP 2.3.16、ktlint 2.0 与 detekt 2.0 工具链，清理未使用代码，完善依赖锁定与静态检查。"
+  "versionCode": 94,
+  "versionName": "1.8.9",
+  "notes": "1.8.9：倍速按钮改为单击在 1x 与 2x 之间切换并移除 7 档倍速面板；媒体库固定使用默认排序，移除排序方式按钮及按名称/按时长排序；更新扫描按钮图标。"
 }

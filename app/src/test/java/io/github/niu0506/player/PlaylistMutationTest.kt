@@ -67,7 +67,7 @@ class PlaylistMutationTest {
     }
 
     @Test
-    fun `external item binary insertion matches full sort in every sorted mode`() {
+    fun `external item binary insertion matches full default sort`() {
         val base = listOf(
             item("content://video/10", "第10集.mp4", duration = 30_000L, folder = "剧/第2季"),
             item("content://audio/5", "第五首.mp3", duration = 10_000L, folder = "音乐"),
@@ -75,15 +75,9 @@ class PlaylistMutationTest {
             item("content://audio/1", "Alpha.mp3", duration = 20_000L, folder = ""),
         )
         val incoming = item("content://video/3", "第3集.mp4", duration = 15_000L, folder = "剧/第1季")
-        for (mode in listOf(
-            PlaylistOrderMode.DEFAULT,
-            PlaylistOrderMode.NAME,
-            PlaylistOrderMode.DURATION,
-        )) {
-            val sorted = sortPlaylistForMode(base, mode)
-            val inserted = playlistWithExternalItem(sorted, incoming, mode)
-            val expected = sortPlaylistForMode(base + incoming, mode)
-            assertEquals("mode=$mode", expected, inserted)
-        }
+        val sorted = sortPlaylistForMode(base, PlaylistOrderMode.DEFAULT)
+        val inserted = playlistWithExternalItem(sorted, incoming, PlaylistOrderMode.DEFAULT)
+        val expected = sortPlaylistForMode(base + incoming, PlaylistOrderMode.DEFAULT)
+        assertEquals(expected, inserted)
     }
 }

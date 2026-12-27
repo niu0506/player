@@ -52,16 +52,17 @@ internal class PlaylistStore(
     private var orderModeState: PlaylistOrderMode = PlaylistOrderMode.DEFAULT
 
     /**
-     * 加载完成前用户选择的排序模式。
+     * 加载完成前用户拖拽产生的自定义顺序。
      *
-     * 加载期间排序/拖拽会先改内存草稿；加载合并时优先采用它，避免被数据库里的旧模式覆盖。
+     * 加载期间拖拽会先改内存草稿并把模式记为 MANUAL；加载合并时优先采用它，
+     * 避免被数据库里的旧模式覆盖。
      * 成功加载后由 [clearPendingOrderModeLocked] 清空（受核心 stateLock 保护）。
      */
     private var pendingOrderMode: PlaylistOrderMode? = null
 
     fun getPlaylist(): List<MediaItemData> = playlistState
 
-    /** 当前权威排序模式；UI 展示排序名称与分组时读取。 */
+    /** 当前权威顺序模式；UI 判断是否按文件夹分组时读取。 */
     fun getPlaylistOrderMode(): PlaylistOrderMode = orderModeState
 
     /** 调用方需持有核心 stateLock。 */
@@ -70,17 +71,15 @@ internal class PlaylistStore(
         orderMode: PlaylistOrderMode,
     ): PlaylistLoadResult {
         val draft = playlistState
-        // 加载完成前用户选择的排序模式优先于数据库里的旧模式。
+        // 加载完成前用户拖拽产生的自定义顺序优先于数据库里的旧模式。
         val mode = pendingOrderMode ?: orderMode
         // 加载失败期间用户扫描/外链打开产生的内存草稿需保留，并按当前顺序模式重排。
         // 自定义顺序必须原样保留数据库里的顺序，不能在启动时被自然序冲掉。
         val merged = if (draft.isEmpty()) {
-            if (mode == PlaylistOrderMode.MANUAL) storedPlaylist
-            else sortPlaylistForMode(storedPlaylist, mode)
+            sortPlaylistForMode(storedPlaylist, mode)
         } else {
             val combined = mergePlaylistOnLoad(storedPlaylist, draft)
-            if (mode == PlaylistOrderMode.MANUAL) combined
-            else sortPlaylistForMode(combined, mode)
+            sortPlaylistForMode(combined, mode)
         }
         orderModeState = mode
         playlistState = merged
@@ -92,7 +91,7 @@ internal class PlaylistStore(
         persistedPlaylistEntities = entities
     }
 
-    /** 加载窗口内的排序选择已合并进内存并排队落盘，清掉待合并标记。 */
+    /** 加载窗口内的自定义顺序已合并进内存并排队落盘，清掉待合并标记。 */
     fun clearPendingOrderModeLocked() {
         pendingOrderMode = null
     }
@@ -280,28 +279,14 @@ internal class PlaylistStore(
             }
             moved
         }
-        if (switchedToManual) persistOrderMode(PlaylistOrderMode.MANUAL)
+        if (switchedToManual) persistOrderMode()
         return update.playlist
     }
 
-    /** 切换排序模式并立即重排权威列表；自定义顺序被覆盖前由界面确认。 */
-    fun setPlaylistOrder(mode: PlaylistOrderMode): List<MediaItemData> {
-        val previous = orderModeState
-        val update = mutatePlaylistState { current ->
-            orderModeState = mode
-            if (!core.isLoaded) pendingOrderMode = mode
-            sortPlaylistForMode(current, mode)
-        }
-        if (orderModeState == mode && (previous != mode || update.changed)) {
-            persistOrderMode(mode)
-        }
-        return update.playlist
-    }
-
-    private fun persistOrderMode(mode: PlaylistOrderMode) {
+    private fun persistOrderMode() {
         core.dispatchWrite(
             memPart = {},
-            dbPart = { kvDao().put(KvEntity(KEY_ORDER_MODE, mode.name)) },
+            dbPart = { kvDao().put(KvEntity(KEY_ORDER_MODE, orderModeState.name)) },
             onComplete = onAuxiliaryWriteResult,
         )
     }

@@ -66,7 +66,6 @@
     <string name="track_off">关闭字幕</string>
     <string name="track_fallback">轨道 %1$d</string>
     <string name="track_empty_hint">此视频没有可选的轨道</string>
-    <string name="speed_dialog_title">倍速播放</string>
     <string name="playback_mode_sheet_title">播放模式</string>
     <string name="playback_mode_shuffle">随机播放</string>
     <string name="playback_mode_order_desc">按列表顺序播放，播完停止</string>
@@ -135,18 +134,6 @@
     <string name="filter_all">全部</string>
     <string name="filter_video">视频</string>
     <string name="filter_audio">音频</string>
-    <string name="sort_default">默认排序</string>
-    <string name="sort_name">按名称</string>
-    <string name="sort_duration">按时长</string>
-    <string name="sort_manual">自定义</string>
-    <string name="sort_default_desc">按文件夹自然序，与原行为一致</string>
-    <string name="sort_name_desc">按文件名自然序排列（跨文件夹）</string>
-    <string name="sort_duration_desc">从短到长排列，时长未知的排最后（跨文件夹）</string>
-    <string name="sort_manual_desc">当前自定义顺序，可继续在播放队列中拖拽调整</string>
-    <string name="sort_sheet_title">排序方式</string>
-    <string name="sort_overwrite_title">重新排序？</string>
-    <string name="sort_overwrite_message">将按所选方式重新排列播放列表，当前的自定义顺序会被覆盖。正在播放的内容不会中断。</string>
-    <string name="sort_overwrite_confirm">重新排序</string>
     <string name="search_hint">搜索文件名或文件夹</string>
     <string name="search_desc">搜索媒体库</string>
     <string name="search_back">退出搜索</string>
@@ -229,7 +216,6 @@
     <string name="repeat_order">顺序播放</string>
     <string name="repeat_all">列表循环</string>
     <string name="repeat_one">单曲循环</string>
-    <string name="speed_sheet_note">倍速会一直保持到下次修改</string>
     <string name="audio_sigil_overline">本地音频 · LOCAL</string>
     <string name="audio_sigil_caption">声纹 · 本地音频</string>
     <string name="media_kind_fmt">%1$s · %2$s</string>

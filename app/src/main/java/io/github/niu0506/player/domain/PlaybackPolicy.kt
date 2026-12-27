@@ -6,6 +6,7 @@ import io.github.niu0506.player.model.MediaKey
 import io.github.niu0506.player.model.mediaKey
 import io.github.niu0506.player.playback.isPlaylistExhausted
 import io.github.niu0506.player.playback.planErrorSkip
+import kotlin.math.abs
 
 /*
  * 播放与媒体库的判定规则。
@@ -74,6 +75,10 @@ internal fun playbackModeOf(shuffleEnabled: Boolean, repeatMode: Int): PlaybackM
 /** 倍速展示文案：整数速度写成 `2x`，其余沿用 Float 文本（如 `1.5x`）。 */
 internal fun formatSpeedLabel(speed: Float): String =
     if (speed % 1f == 0f) "${speed.toInt()}x" else "${speed}x"
+
+/** 倍速按钮单击后的下一档速度：1x 与 2x 两档互切，其余历史速度一律回到 2x。 */
+internal fun nextSpeedOnTap(current: Float): Float =
+    if (abs(current - 2f) < 0.001f) 1f else 2f
 
 /**
  * Activity 进入 STOPPED 时是否要暂停播放。
