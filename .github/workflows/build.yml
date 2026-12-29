@@ -137,15 +137,9 @@ jobs:
           disable-animations: true
           script: |
             # Maven Central 偶发 429 限流会让 UTP 依赖解析失败，这里对 Gradle 调用做有限重试
-            retry() {
-              for attempt in 1 2 3; do
-                "$@" && return 0
-                [ "$attempt" -lt 3 ] || return 1
-                sleep $((attempt * 20))
-              done
-            }
-            retry ./gradlew connectedDebugAndroidTest --no-daemon
-            retry ./gradlew assembleStaging --no-daemon
+            # android-emulator-runner 逐行执行 script，重试必须写在单行内
+            for i in 1 2 3; do ./gradlew connectedDebugAndroidTest --no-daemon && break; if [ "$i" = 3 ]; then exit 1; fi; sleep $((i * 20)); done
+            for i in 1 2 3; do ./gradlew assembleStaging --no-daemon && break; if [ "$i" = 3 ]; then exit 1; fi; sleep $((i * 20)); done
             adb install -r app/build/outputs/apk/staging/app-staging.apk
             adb logcat -c
             adb shell am start -W -n io.github.niu0506.player.staging/io.github.niu0506.player.ui.MainActivity
