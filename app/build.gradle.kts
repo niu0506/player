@@ -132,8 +132,7 @@ dependencies {
     implementation(libs.lifecycle.viewmodel.savedstate)
     implementation(libs.material)
     implementation(libs.coroutines.android)
-    // 显式抬到 1.8.1：room-testing 2.8.5 的迁移代码按 1.8.1 生成，
-    // 而 lifecycle-viewmodel-savedstate 传递带入 1.7.3，锁文件会把 androidTest 运行时拉回旧版。
+    // 显式对齐 1.8.1：room-testing 2.8.5 的迁移代码按 1.8.1 生成，避免解析到 1.7.3。
     implementation(libs.kotlinx.serialization.core)
     testImplementation(libs.junit)
     testImplementation(libs.json)
