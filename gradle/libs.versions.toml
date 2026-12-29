@@ -14,6 +14,8 @@ lifecycle = "2.11.1"
 material = "1.14.0"
 room = "2.8.5"
 kotlinx-coroutines = "1.11.0"
+# 与 room-testing 2.8.5 的 kotlinx-serialization-json 1.8.1 对齐；1.7.3 会让 MigrationTestHelper 抛 AbstractMethodError
+kotlinx-serialization = "1.8.1"
 junit = "4.13.2"
 json = "20261213"
 detekt = "2.0.0-alpha.8"
@@ -37,6 +39,7 @@ room-runtime = { module = "androidx.room:room-runtime", version.ref = "room" }
 room-compiler = { module = "androidx.room:room-compiler", version.ref = "room" }
 room-testing = { module = "androidx.room:room-testing", version.ref = "room" }
 coroutines-android = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-android", version.ref = "kotlinx-coroutines" }
+kotlinx-serialization-core = { module = "org.jetbrains.kotlinx:kotlinx-serialization-core", version.ref = "kotlinx-serialization" }
 junit = { module = "junit:junit", version.ref = "junit" }
 json = { module = "org.json:json", version.ref = "json" }
 test-core = { module = "androidx.test:core", version.ref = "androidx-test" }
