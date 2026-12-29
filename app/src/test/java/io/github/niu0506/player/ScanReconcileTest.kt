@@ -1,6 +1,10 @@
 package io.github.niu0506.player
 
 import io.github.niu0506.player.data.MIN_SCAN_DURATION_MS
+import io.github.niu0506.player.data.MissingInfo
+import io.github.niu0506.player.data.encodeMissingJson
+import io.github.niu0506.player.data.mergeMissingRecords
+import io.github.niu0506.player.data.parseMissingJson
 import io.github.niu0506.player.data.reconcilePlaylist
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -133,5 +137,92 @@ class ScanReconcileTest {
         // 新扫描到的文件照常导入，不再因为静默扫描而丢弃
         assertEquals(1, result.addedCount)
         assertEquals(2, result.playlist.size)
+    }
+}
+
+class MissingRecordsTest {
+
+    @Test
+    fun `null or empty json returns empty map`() {
+        assertEquals(emptyMap<String, MissingInfo>(), parseMissingJson(null))
+        assertEquals(emptyMap<String, MissingInfo>(), parseMissingJson(""))
+    }
+
+    @Test
+    fun `garbage json returns empty map`() {
+        assertEquals(emptyMap<String, MissingInfo>(), parseMissingJson("{not valid json"))
+    }
+
+    @Test
+    fun `encode then parse round trips`() {
+        val state = mapOf(
+            "content://video/1" to MissingInfo(1_700_000_000_000L, 3),
+            "content://audio/2" to MissingInfo(1_700_000_001_000L, 0)
+        )
+        assertEquals(state, parseMissingJson(encodeMissingJson(state)))
+    }
+
+    @Test
+    fun `empty map round trips to empty string map`() {
+        assertEquals(emptyMap<String, MissingInfo>(), parseMissingJson(encodeMissingJson(emptyMap())))
+    }
+
+    @Test
+    fun `entries with non positive first missing time are dropped`() {
+        val json = """{"a":{"first":0,"count":5},"b":{"first":-1,"count":2},"c":{"first":123,"count":1}}"""
+        assertEquals(mapOf("c" to MissingInfo(123L, 1)), parseMissingJson(json))
+    }
+
+    @Test
+    fun `entry with missing time but no count defaults count to zero`() {
+        assertEquals(mapOf("a" to MissingInfo(100L, 0)), parseMissingJson("""{"a":{"first":100}}"""))
+    }
+
+    @Test
+    fun `non object values are skipped`() {
+        val json = """{"a":123,"b":"x"}"""
+        assertEquals(emptyMap<String, MissingInfo>(), parseMissingJson(json))
+    }
+}
+
+class MissingRecordsMergeTest {
+
+    private val now = 1_700_000_000_000L
+
+    @Test
+    fun `first miss starts at count one`() {
+        val result = mergeMissingRecords(emptyMap(), listOf("a"), emptyList(), emptySet(), now)
+        assertEquals(mapOf("a" to MissingInfo(now, 1)), result)
+    }
+
+    @Test
+    fun `repeated miss keeps first time and increments count`() {
+        val current = mapOf("a" to MissingInfo(now - 1_000, 2))
+        val result = mergeMissingRecords(current, listOf("a"), emptyList(), emptySet(), now)
+        assertEquals(mapOf("a" to MissingInfo(now - 1_000, 3)), result)
+    }
+
+    @Test
+    fun `observed uri is removed`() {
+        val current = mapOf(
+            "a" to MissingInfo(now - 1_000, 1),
+            "b" to MissingInfo(now - 1_000, 1)
+        )
+        val result = mergeMissingRecords(current, emptyList(), listOf("a"), emptySet(), now)
+        assertEquals(mapOf("b" to MissingInfo(now - 1_000, 1)), result)
+    }
+
+    @Test
+    fun `removed uri wins over missing and observed`() {
+        val current = mapOf("a" to MissingInfo(now - 1_000, 1))
+        val result = mergeMissingRecords(current, listOf("a"), listOf("a"), setOf("a"), now)
+        assertEquals(emptyMap<String, MissingInfo>(), result)
+    }
+
+    @Test
+    fun `same uri observed and missing stays missing and increments`() {
+        val current = mapOf("a" to MissingInfo(now - 1_000, 1))
+        val result = mergeMissingRecords(current, listOf("a"), listOf("a"), emptySet(), now)
+        assertEquals(mapOf("a" to MissingInfo(now - 1_000, 2)), result)
     }
 }

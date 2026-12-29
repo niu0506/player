@@ -31,6 +31,7 @@ import io.github.niu0506.player.databinding.ItemQueueBinding
 import io.github.niu0506.player.domain.queueDragAnchorIndex
 import io.github.niu0506.player.model.MediaItemData
 import io.github.niu0506.player.model.mediaKey
+import io.github.niu0506.player.ui.common.ShapeBackgrounds
 import java.util.Locale
 import kotlin.math.roundToInt
 
@@ -53,10 +54,10 @@ internal fun AppCompatActivity.showQueueSheet(
     fun dimen(@DimenRes id: Int): Int = resources.getDimensionPixelSize(id)
     val root = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL
-        setBackgroundResource(R.drawable.bg_bottom_sheet)
+        background = ShapeBackgrounds.bottomSheet(this@showQueueSheet)
         setPadding(0, 0, 0, dimen(R.dimen.space_20))
     }
-    val handle = View(this).apply { setBackgroundResource(R.drawable.bg_sheet_handle) }
+    val handle = View(this).apply { background = ShapeBackgrounds.sheetHandle(this@showQueueSheet) }
     root.addView(handle, LinearLayout.LayoutParams(
         dimen(R.dimen.sheet_handle_width),
         dimen(R.dimen.sheet_handle_height),
@@ -140,7 +141,7 @@ internal fun AppCompatActivity.showQueueSheet(
             gravity = Gravity.CENTER
             typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
             setTextColor(ContextCompat.getColor(this@showQueueSheet, R.color.on_primary_container))
-            setBackgroundResource(R.drawable.bg_tonal_pill)
+            background = ShapeBackgrounds.tonalPill(this@showQueueSheet)
             minHeight = dp(48f)
             minWidth = dp(48f)
             setPadding(dp(24f), dp(12f), dp(24f), dp(12f))
@@ -213,7 +214,7 @@ internal fun AppCompatActivity.showQueueSheet(
                         viewHolder.itemView.elevation = dp(6f).toFloat()
                         viewHolder.itemView.scaleX = 1.02f
                         viewHolder.itemView.scaleY = 1.02f
-                        viewHolder.itemView.setBackgroundResource(R.drawable.bg_queue_lifted)
+                        viewHolder.itemView.background = ShapeBackgrounds.queueLifted(this@showQueueSheet)
                         viewHolder.binding.qDrag.imageTintList = ColorStateList.valueOf(
                             ContextCompat.getColor(this@showQueueSheet, R.color.primary)
                         )
@@ -394,9 +395,11 @@ private class QueueAdapter(
             val context = binding.root.context
             val key = mediaKey(item.uri).value
             val isCurrent = key == currentKey
-            binding.qRoot.setBackgroundResource(
-                if (isCurrent) R.drawable.bg_queue_current else R.drawable.bg_sheet_option_ripple
-            )
+            binding.qRoot.background = if (isCurrent) {
+                ShapeBackgrounds.queueCurrent(context)
+            } else {
+                ShapeBackgrounds.sheetOptionRipple(context)
+            }
             // 当前项是 playback_container 面板，文字必须用 on_playback_container
             // （深 10.81:1 / 浅 9.05:1）。
             val contentColor = ContextCompat.getColor(

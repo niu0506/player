@@ -9,4 +9,7 @@
     <exclude domain="file" path="external_media/" />
     <!-- 系统删除确认的临时队列只属于当前安装，不参与备份 -->
     <exclude domain="file" path="pending_deletes/" />
+    <!-- 更新下载登记只属于当前安装，换机后没有意义 -->
+    <exclude domain="sharedpref" path="update_download.xml" />
+    <!-- 主题（appearance）与亮度（gesture_settings）是用户偏好，刻意保留在备份范围内 -->
 </full-backup-content>

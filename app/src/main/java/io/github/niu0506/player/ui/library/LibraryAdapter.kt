@@ -1,6 +1,5 @@
 package io.github.niu0506.player.ui.library
 
-import android.animation.ObjectAnimator
 import android.content.res.ColorStateList
 import android.graphics.Bitmap
 import android.view.LayoutInflater
@@ -23,7 +22,9 @@ import io.github.niu0506.player.domain.mediaMatchesFilter
 import io.github.niu0506.player.domain.mediaMatchesQuery
 import io.github.niu0506.player.model.MediaItemData
 import io.github.niu0506.player.model.mediaKey
+import io.github.niu0506.player.ui.common.EqualizerAnimator
 import io.github.niu0506.player.ui.common.MediaThumbnails
+import io.github.niu0506.player.ui.common.ShapeBackgrounds
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -249,7 +250,12 @@ internal class LibraryAdapter(
         return if (viewType == ViewType.HEADER.ordinal) {
             HeaderVH(ItemLibraryHeaderBinding.inflate(inflater, parent, false))
         } else {
-            MediaVH(ItemLibraryMediaBinding.inflate(inflater, parent, false))
+            val holder = MediaVH(ItemLibraryMediaBinding.inflate(inflater, parent, false))
+            val context = parent.context
+            holder.binding.tilePlaceholder.background = ShapeBackgrounds.videoPlaceholder(context)
+            holder.binding.ivThumb.background = ShapeBackgrounds.videoPlaceholder(context)
+            holder.binding.playingBadge.background = ShapeBackgrounds.eqBadge(context)
+            holder
         }
     }
 
@@ -291,13 +297,11 @@ internal class LibraryAdapter(
         val playingNow = active && isPlaying
 
         b.rowRoot.isSelected = selected
-        b.rowRoot.setBackgroundResource(
-            when {
-                selected -> R.drawable.bg_row_selected
-                active -> R.drawable.bg_row_current
-                else -> R.drawable.bg_row_ripple
-            }
-        )
+        b.rowRoot.background = when {
+            selected -> ShapeBackgrounds.rowSelected(context)
+            active -> ShapeBackgrounds.rowCurrent(context)
+            else -> ShapeBackgrounds.rowRipple(context)
+        }
         // 当前项（播放或暂停）：左侧青绿指示条 + 渐变底，只强调这一行
         b.curIndicator.visibility = if (active && !selected) View.VISIBLE else View.GONE
         // 分组内首行不画分隔线，让分组头成为视觉起点
@@ -318,7 +322,7 @@ internal class LibraryAdapter(
             b.playingBadge.visibility = View.GONE
             b.tvAudioIndex.text = String.format(Locale.US, "%02d", entry.globalIndex)
             if (active) {
-                b.audioTile.setBackgroundResource(R.drawable.bg_audio_tile_active)
+                b.audioTile.background = ShapeBackgrounds.audioTileActive(context)
                 b.tvAudioIndex.visibility = View.GONE
                 b.audioEq.visibility = View.VISIBLE
                 b.tvAudioIndex.setTextColor(ContextCompat.getColor(context, R.color.text_secondary))
@@ -327,7 +331,7 @@ internal class LibraryAdapter(
                     playing = playingNow,
                 )
             } else {
-                b.audioTile.setBackgroundResource(R.drawable.bg_audio_tile)
+                b.audioTile.background = ShapeBackgrounds.audioTile(context)
                 b.tvAudioIndex.visibility = View.VISIBLE
                 b.audioEq.visibility = View.GONE
                 b.tvAudioIndex.setTextColor(ContextCompat.getColor(context, R.color.text_secondary))
@@ -453,7 +457,7 @@ internal class LibraryAdapter(
 
     inner class MediaVH(val binding: ItemLibraryMediaBinding) :
         RecyclerView.ViewHolder(binding.root) {
-        private val animators = ArrayList<ObjectAnimator>()
+        private val equalizer = EqualizerAnimator()
 
         init {
             binding.rowRoot.setOnClickListener {
@@ -477,29 +481,10 @@ internal class LibraryAdapter(
             }
         }
 
-        fun startEqualizer(bars: Array<View>, playing: Boolean) {
-            cancelEqualizer()
-            if (!playing) return
-            // 仅当前可见行运行一个轻量循环；暂停/回收立即取消。
-            bars.forEachIndexed { index, bar ->
-                val animator = ObjectAnimator.ofFloat(bar, View.SCALE_Y, 0.45f, 1f, 0.55f, 0.95f, 0.45f)
-                animator.duration = 820L + index * 140L
-                animator.startDelay = index * 90L
-                animator.repeatCount = ObjectAnimator.INFINITE
-                animator.start()
-                animators.add(animator)
-            }
-        }
+        fun startEqualizer(bars: Array<View>, playing: Boolean) = equalizer.start(bars, playing)
 
         fun cancelEqualizer() {
-            animators.forEach { animator ->
-                try {
-                    animator.cancel()
-                } catch (_: Exception) {
-                    // 动画已结束或已取消时忽略。
-                }
-            }
-            animators.clear()
+            equalizer.cancel()
             // 重置可能残留的缩放
             binding.audioBar1.scaleY = 1f
             binding.audioBar2.scaleY = 1f

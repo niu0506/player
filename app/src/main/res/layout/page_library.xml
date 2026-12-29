@@ -83,7 +83,6 @@
             android:layout_height="48dp"
             android:layout_weight="1"
             android:layout_marginStart="2dp"
-            android:background="@drawable/bg_search_input"
             android:drawableStart="@drawable/ic_search"
             android:drawablePadding="10dp"
             android:drawableTint="@color/text_secondary"
@@ -180,7 +179,6 @@
                     android:id="@+id/chip_all"
                     style="@style/Widget.Player.Chip"
                     android:layout_marginEnd="@dimen/space_8"
-                    android:background="@drawable/bg_chip_selected_solid"
                     android:text="@string/filter_all"
                     android:textColor="@color/on_primary" />
 
@@ -225,7 +223,6 @@
         android:paddingEnd="4dp"
         android:paddingTop="2dp"
         android:paddingBottom="2dp"
-        android:background="@drawable/bg_banner"
         android:visibility="gone">
 
         <ImageView

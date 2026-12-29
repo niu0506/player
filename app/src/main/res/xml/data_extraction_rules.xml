@@ -2,13 +2,15 @@
 
 <!-- Android 12+ 备份 / 换机规则：排除数据库（进度/列表不迁移） -->
 <data-extraction-rules>
-    <cloud-backup>
+    <cloud-backup disableIfNoEncryptionCapabilities="true">
         <exclude domain="database" path="player.db" />
         <exclude domain="database" path="player.db-wal" />
         <exclude domain="database" path="player.db-shm" />
         <!-- 外部导入副本可随时从源文件重建，排除在云备份配额之外 -->
         <exclude domain="file" path="external_media/" />
         <exclude domain="file" path="pending_deletes/" />
+        <!-- 更新下载登记只属于当前安装，换机后没有意义 -->
+        <exclude domain="sharedpref" path="update_download.xml" />
     </cloud-backup>
     <device-transfer>
         <exclude domain="database" path="player.db" />
@@ -17,5 +19,7 @@
         <!-- 换机也不搬运可重建的外部副本 -->
         <exclude domain="file" path="external_media/" />
         <exclude domain="file" path="pending_deletes/" />
+        <!-- 更新下载登记只属于当前安装，换机后没有意义 -->
+        <exclude domain="sharedpref" path="update_download.xml" />
     </device-transfer>
 </data-extraction-rules>

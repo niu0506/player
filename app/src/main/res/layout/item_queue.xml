@@ -17,7 +17,6 @@
     android:gravity="center_vertical"
     android:paddingStart="@dimen/space_8"
     android:paddingEnd="0dp"
-    android:background="@drawable/bg_sheet_option_ripple"
     android:clickable="true"
     android:focusable="true">
 

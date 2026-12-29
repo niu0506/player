@@ -1,0 +1,277 @@
+// 播放画面卡的几何计算与变形动画，以及全屏控制栏的显隐、信息栏与电量刷新。
+package io.github.niu0506.player.ui.nowplaying
+
+import android.animation.Animator
+import android.animation.AnimatorListenerAdapter
+import android.animation.ValueAnimator
+import android.annotation.SuppressLint
+import android.content.Intent
+import android.content.IntentFilter
+import android.graphics.Rect
+import android.os.BatteryManager
+import android.os.Handler
+import android.text.format.DateFormat
+import android.view.Gravity
+import android.view.View
+import android.view.animation.PathInterpolator
+import android.widget.FrameLayout
+import androidx.appcompat.app.AppCompatActivity
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.session.MediaController
+import io.github.niu0506.player.R
+import io.github.niu0506.player.databinding.ActivityMainBinding
+import java.util.Date
+import kotlin.math.roundToInt
+
+/** 画面卡在根布局坐标系中的矩形计算与过渡动画。 */
+@UnstableApi
+@Suppress("TooManyFunctions")
+internal class PlayerSurfaceGeometry(
+    activity: AppCompatActivity,
+    private val binding: ActivityMainBinding,
+) {
+    val density: Float = activity.resources.displayMetrics.density
+
+    private var animator: ValueAnimator? = null
+
+    private val expandInterpolator = PathInterpolator(0.05f, 0.7f, 0.1f, 1f)
+    private val collapseInterpolator = PathInterpolator(0.3f, 0f, 0.8f, 0.15f)
+
+    fun animationRunning(): Boolean = animator?.isRunning == true
+
+    fun dp(value: Float): Int = (value * density).roundToInt()
+
+    fun rectOfSlot(slot: View): Rect {
+        val loc = IntArray(2)
+        val rootLoc = IntArray(2)
+        slot.getLocationInWindow(loc)
+        binding.root.getLocationInWindow(rootLoc)
+        val x = loc[0] - (rootLoc[0] + binding.root.paddingLeft)
+        val y = loc[1] - (rootLoc[1] + binding.root.paddingTop)
+        return Rect(x, y, x + slot.width, y + slot.height)
+    }
+
+    fun miniRect(): Rect {
+        val slot = binding.miniPlayer.miniTileSlot
+        val rect = rectOfSlot(slot)
+        if (slot.width <= 0 || slot.height <= 0) {
+            return Rect(rect.left, rect.top, rect.left + dp(64f), rect.top + dp(40f))
+        }
+        return rect
+    }
+
+    fun stageRect(): Rect {
+        val slot = binding.nowPlayingPage.npVideoStageSlot
+        val rect = rectOfSlot(slot)
+        if (slot.width <= 0 || slot.height <= 0) {
+            val margin = dp(16f)
+            val width = (binding.root.width - binding.root.paddingLeft - binding.root.paddingRight - margin * 2).coerceAtLeast(1)
+            val height = (width * 9f / 16f).roundToInt()
+            return Rect(margin, rect.top, margin + width, rect.top + height)
+        }
+        return rect
+    }
+
+    fun fullRect(): Rect = Rect(0, 0, binding.root.width.coerceAtLeast(1), binding.root.height.coerceAtLeast(1))
+
+    fun cancel() {
+        animator?.removeAllUpdateListeners()
+        animator?.removeAllListeners()
+        animator?.cancel()
+        animator = null
+    }
+
+    fun applyCardRect(rect: Rect, radius: Float) {
+        val lp = binding.playerCard.layoutParams as FrameLayout.LayoutParams
+        lp.gravity = Gravity.TOP or Gravity.START
+        lp.width = rect.width().coerceAtLeast(1)
+        lp.height = rect.height().coerceAtLeast(1)
+        lp.leftMargin = rect.left
+        lp.topMargin = rect.top
+        lp.rightMargin = 0
+        lp.bottomMargin = 0
+        binding.playerCard.layoutParams = lp
+        binding.playerCard.radius = radius
+        binding.playerCard.translationX = 0f
+        binding.playerCard.translationY = 0f
+        binding.playerCard.scaleX = 1f
+        binding.playerCard.scaleY = 1f
+    }
+
+    private fun currentRect(): Rect {
+        val lp = binding.playerCard.layoutParams as FrameLayout.LayoutParams
+        val w = lp.width.coerceAtLeast(1)
+        val h = lp.height.coerceAtLeast(1)
+        return Rect(lp.leftMargin, lp.topMargin, lp.leftMargin + w, lp.topMargin + h)
+    }
+
+    fun animateCardTo(
+        target: Rect,
+        endRadiusPx: Float,
+        durationMs: Long,
+        expanding: Boolean,
+        resizeMode: Int,
+        onEnd: (() -> Unit)? = null,
+    ) {
+        cancel()
+        binding.playerView.setResizeMode(resizeMode)
+        binding.playerCard.visibility = View.VISIBLE
+        if (durationMs <= 0L || binding.playerCard.width <= 0) {
+            applyCardRect(target, endRadiusPx)
+            onEnd?.invoke()
+            return
+        }
+        val start = currentRect()
+        val startRadius = binding.playerCard.radius
+        val anim = ValueAnimator.ofFloat(0f, 1f).apply {
+            duration = durationMs
+            interpolator = if (expanding) expandInterpolator else collapseInterpolator
+            addUpdateListener { valueAnimator ->
+                val f = valueAnimator.animatedValue as Float
+                val l = interpolateInt(start.left, target.left, f)
+                val t = interpolateInt(start.top, target.top, f)
+                val r = interpolateInt(start.right, target.right, f)
+                val b = interpolateInt(start.bottom, target.bottom, f)
+                applyCardRect(Rect(l, t, r, b), interpolateFloat(startRadius, endRadiusPx, f))
+            }
+            addListener(object : AnimatorListenerAdapter() {
+                private var cancelled = false
+                override fun onAnimationCancel(animation: Animator) {
+                    cancelled = true
+                }
+
+                override fun onAnimationEnd(animation: Animator) {
+                    if (animator === animation) animator = null
+                    if (!cancelled) {
+                        applyCardRect(target, endRadiusPx)
+                        onEnd?.invoke()
+                    }
+                }
+            })
+        }
+        animator = anim
+        anim.start()
+    }
+
+    private fun interpolateInt(from: Int, to: Int, fraction: Float): Int =
+        (from + (to - from) * fraction).roundToInt()
+
+    private fun interpolateFloat(from: Float, to: Float, fraction: Float): Float =
+        from + (to - from) * fraction
+}
+
+// 全屏播放 chrome：显隐、自动收起、信息栏与电量刷新。
+
+/** 全屏控制栏的显隐状态与自动收起计时。 */
+@UnstableApi
+internal class PlayerSurfaceChrome(
+    private val activity: AppCompatActivity,
+    private val binding: ActivityMainBinding,
+    private val controllerProvider: () -> MediaController?,
+    private val isFullscreen: () -> Boolean,
+    private val isInPipMode: () -> Boolean,
+    private val isPipBusy: () -> Boolean,
+    private val handler: Handler,
+) {
+    private var chromeVisible = false
+    private var scrubbing = false
+    private var infoTickerRunning = false
+
+    private val autoHideRunnable = Runnable {
+        if (isFullscreen() && !isPipBusy() && !scrubbing) setVisible(false)
+    }
+
+    private val infoTick = object : Runnable {
+        override fun run() {
+            refreshInfoBarContent()
+            if (isFullscreen() && chromeVisible && !isInPipMode()) {
+                handler.postDelayed(this, INFO_TICK_MS)
+            } else {
+                infoTickerRunning = false
+            }
+        }
+    }
+
+    fun setScrubbing(active: Boolean) {
+        scrubbing = active
+        if (active) {
+            handler.removeCallbacks(autoHideRunnable)
+            if (isFullscreen() && chromeVisible) refreshInfoBarContent()
+        } else if (isFullscreen() && chromeVisible) {
+            scheduleAutoHide()
+        }
+    }
+
+    fun show() {
+        if (!isFullscreen() || isPipBusy()) return
+        setVisible(true)
+        scheduleAutoHide()
+    }
+
+    fun toggle() {
+        if (!isFullscreen() || isPipBusy()) return
+        if (chromeVisible) setVisible(false) else show()
+    }
+
+    fun setVisible(visible: Boolean) {
+        val show = visible && isFullscreen() && !isPipBusy()
+        chromeVisible = show
+        val visibility = if (show) View.VISIBLE else View.GONE
+        binding.playerChrome.fsTopBar.visibility = visibility
+        binding.playerChrome.fsBottomPanel.visibility = visibility
+        handler.removeCallbacks(autoHideRunnable)
+        if (show) {
+            refreshInfoBarContent()
+            if (!infoTickerRunning) {
+                infoTickerRunning = true
+                handler.postDelayed(infoTick, INFO_TICK_MS)
+            }
+        } else if (infoTickerRunning) {
+            infoTickerRunning = false
+            handler.removeCallbacks(infoTick)
+        }
+    }
+
+    fun cancelAutoHide() {
+        handler.removeCallbacks(autoHideRunnable)
+    }
+
+    fun scheduleAutoHide() {
+        handler.removeCallbacks(autoHideRunnable)
+        if (!isFullscreen() || !chromeVisible || scrubbing) return
+        val ctrl = controllerProvider()
+        if (ctrl?.isPlaying == true) {
+            handler.postDelayed(autoHideRunnable, AUTO_HIDE_MS)
+        }
+    }
+
+    fun refreshInfoBarContent() {
+        if (!isFullscreen() || isInPipMode()) return
+        val ctrl = controllerProvider()
+        val title = ctrl?.currentMediaItem?.mediaMetadata?.title?.toString()?.takeIf { it.isNotBlank() }
+            ?: activity.getString(R.string.now_title_default)
+        binding.playerChrome.fsTitle.text = title
+        binding.playerChrome.fsClock.text = DateFormat.getTimeFormat(activity).format(Date())
+        val percent = batteryPercent()
+        binding.playerChrome.fsBattery.text = if (percent != null) {
+            activity.getString(R.string.fullscreen_battery_percent, percent)
+        } else {
+            ""
+        }
+    }
+
+    @SuppressLint("UnspecifiedRegisterReceiverFlag")
+    private fun batteryPercent(): Int? {
+        val intent = activity.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+            ?: return null
+        val level = intent.getIntExtra(BatteryManager.EXTRA_LEVEL, -1)
+        val scale = intent.getIntExtra(BatteryManager.EXTRA_SCALE, -1)
+        if (level < 0 || scale <= 0) return null
+        return level * 100 / scale
+    }
+
+    private companion object {
+        const val INFO_TICK_MS = 30_000L
+        const val AUTO_HIDE_MS = 3_000L
+    }
+}

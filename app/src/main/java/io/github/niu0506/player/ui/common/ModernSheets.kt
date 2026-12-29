@@ -28,7 +28,7 @@ import io.github.niu0506.player.domain.MediaKind
 import io.github.niu0506.player.domain.PlaybackMode
 import io.github.niu0506.player.domain.PlaybackProgressPolicy
 import io.github.niu0506.player.model.MediaItemData
-import io.github.niu0506.player.ui.settings.ThemeController
+import io.github.niu0506.player.ui.ThemeController
 
 internal data class SheetOption(
     val title: String,
@@ -49,13 +49,13 @@ internal class SheetBuilder(private val activity: AppCompatActivity) {
     val content = LinearLayout(activity).apply {
         orientation = LinearLayout.VERTICAL
         layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
-        setBackgroundResource(R.drawable.bg_bottom_sheet)
+        background = ShapeBackgrounds.bottomSheet(activity)
         setPadding(0, 0, 0, dimen(activity, R.dimen.space_24))
     }
 
     fun addHandle() {
         val handle = View(activity)
-        handle.setBackgroundResource(R.drawable.bg_sheet_handle)
+        handle.background = ShapeBackgrounds.sheetHandle(activity)
         val lp = LinearLayout.LayoutParams(
             dimen(activity, R.dimen.sheet_handle_width),
             dimen(activity, R.dimen.sheet_handle_height),
@@ -157,9 +157,11 @@ internal class SheetBuilder(private val activity: AppCompatActivity) {
             )
             isClickable = true
             isFocusable = true
-            setBackgroundResource(
-                if (option.selected) R.drawable.bg_sheet_option_selected else R.drawable.bg_sheet_option_ripple
-            )
+            background = if (option.selected) {
+                ShapeBackgrounds.sheetOptionSelected(activity)
+            } else {
+                ShapeBackgrounds.sheetOptionRipple(activity)
+            }
         }
         val contentColor = ContextCompat.getColor(
             activity,

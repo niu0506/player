@@ -60,3 +60,11 @@ private val TRANSIENT_URI_PARAMETERS = setOf(
     "token", "access_token", "auth", "signature", "sig", "expires", "expiry",
     "t", "player", "x", "foo",
 )
+
+/** 播放列表条目；[folderKey] 为空表示未分组（排序时置后）。 */
+data class MediaItemData(
+    val uri: Uri,
+    val name: String,
+    val duration: Long = 0L,
+    val folderKey: String = "",
+)

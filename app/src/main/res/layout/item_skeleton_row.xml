@@ -10,8 +10,7 @@
 
     <View
         android:layout_width="@dimen/row_media_thumb_width"
-        android:layout_height="@dimen/row_media_thumb_height"
-        android:background="@drawable/bg_skeleton" />
+        android:layout_height="@dimen/row_media_thumb_height"/>
 
     <LinearLayout
         android:layout_width="0dp"
@@ -23,13 +22,11 @@
         <View
             android:layout_width="match_parent"
             android:layout_height="@dimen/skeleton_title_height"
-            android:layout_marginEnd="@dimen/space_48"
-            android:background="@drawable/bg_skeleton" />
+            android:layout_marginEnd="@dimen/space_48"/>
 
         <View
             android:layout_width="120dp"
             android:layout_height="@dimen/skeleton_meta_height"
-            android:layout_marginTop="@dimen/space_8"
-            android:background="@drawable/bg_skeleton" />
+            android:layout_marginTop="@dimen/space_8"/>
     </LinearLayout>
 </LinearLayout>

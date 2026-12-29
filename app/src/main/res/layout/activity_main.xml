@@ -6,7 +6,7 @@
 
   几何规则（唯一事实来源是 @dimen/chrome_*，Kotlin 侧读 ChromeMetrics）：
     底部导航 60dp，迷你栏 62dp，多选栏 64dp，迷你栏与导航间距 8dp。
-    这些值同时被 PlayerSurfaceController 与 HintMetrics 使用，改一处必须同步改另一处。
+    这些值由 ChromeMetrics 读取并换算底部留白，改一处必须同步改另一处。
 -->
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
@@ -46,8 +46,7 @@
         android:baselineAligned="false"
         android:gravity="center_vertical"
         android:paddingStart="@dimen/space_16"
-        android:paddingEnd="@dimen/space_16"
-        android:background="@drawable/bg_bottom_nav">
+        android:paddingEnd="@dimen/space_16">
 
         <LinearLayout
             android:id="@+id/nav_media"
@@ -63,8 +62,7 @@
             <FrameLayout
                 android:id="@+id/nav_media_icon_wrap"
                 android:layout_width="56dp"
-                android:layout_height="28dp"
-                android:background="@drawable/bg_nav_indicator">
+                android:layout_height="28dp">
 
                 <ImageView
                     android:id="@+id/nav_media_icon"

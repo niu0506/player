@@ -50,7 +50,7 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="@dimen/space_8"
                 android:orientation="vertical"
-                android:background="@drawable/bg_settings_group">
+                android:id="@+id/setting_group_theme">
 
                 <LinearLayout
                     android:id="@+id/setting_theme"
@@ -70,7 +70,7 @@
                     <FrameLayout
                         android:layout_width="28dp"
                         android:layout_height="28dp"
-                        android:background="@drawable/bg_lead_icon">
+                        android:id="@+id/setting_icon_theme">
 
                         <ImageView
                             android:layout_width="16dp"
@@ -122,7 +122,7 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="@dimen/space_8"
                 android:orientation="vertical"
-                android:background="@drawable/bg_settings_group">
+                android:id="@+id/setting_group_brightness">
 
                 <LinearLayout
                     android:id="@+id/setting_brightness"
@@ -142,7 +142,7 @@
                     <FrameLayout
                         android:layout_width="28dp"
                         android:layout_height="28dp"
-                        android:background="@drawable/bg_lead_icon">
+                        android:id="@+id/setting_icon_brightness">
 
                         <ImageView
                             android:layout_width="16dp"
@@ -194,7 +194,7 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="@dimen/space_8"
                 android:orientation="vertical"
-                android:background="@drawable/bg_settings_group">
+                android:id="@+id/setting_group_reset">
 
                 <LinearLayout
                     android:id="@+id/setting_reset"
@@ -214,7 +214,7 @@
                     <FrameLayout
                         android:layout_width="28dp"
                         android:layout_height="28dp"
-                        android:background="@drawable/bg_lead_icon_danger">
+                        android:id="@+id/setting_icon_reset">
 
                         <ImageView
                             android:layout_width="16dp"
@@ -263,7 +263,7 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="@dimen/space_8"
                 android:orientation="vertical"
-                android:background="@drawable/bg_settings_group">
+                android:id="@+id/setting_group_update">
 
                 <LinearLayout
                     android:id="@+id/setting_update"
@@ -283,7 +283,7 @@
                     <FrameLayout
                         android:layout_width="28dp"
                         android:layout_height="28dp"
-                        android:background="@drawable/bg_lead_icon">
+                        android:id="@+id/setting_icon_update">
 
                         <ImageView
                             android:layout_width="16dp"

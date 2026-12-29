@@ -7,7 +7,7 @@
 
   当前项（播放或暂停）标识：
     · 左侧 2.5dp 青绿竖条 cur_indicator
-    · 背景从 playback_container 向右淡出（bg_row_current）
+    · 背景从 playback_container 向右淡出（代码生成：ShapeBackgrounds.rowCurrent）
   不再整行高饱和填充 —— 只让「这一行」被强调，而不是把它变成另一个组件。
 
   瓦片 56×40dp 圆角 7dp：视频真实缩略图 / 音频等宽编号牌。
@@ -18,7 +18,6 @@
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
     android:minHeight="@dimen/row_media_height"
-    android:background="@drawable/bg_row_ripple"
     android:clickable="true"
     android:focusable="true">
 
@@ -61,7 +60,6 @@
                 android:layout_width="match_parent"
                 android:layout_height="match_parent"
                 android:padding="12dp"
-                android:background="@drawable/bg_video_placeholder"
                 android:scaleType="centerInside"
                 android:src="@drawable/ic_film"
                 app:tint="@color/text_tertiary"
@@ -71,7 +69,6 @@
                 android:id="@+id/iv_thumb"
                 android:layout_width="match_parent"
                 android:layout_height="match_parent"
-                android:background="@drawable/bg_video_placeholder"
                 android:scaleType="centerCrop"
                 android:visibility="gone"
                 android:importantForAccessibility="no" />
@@ -81,7 +78,6 @@
                 android:id="@+id/audio_tile"
                 android:layout_width="match_parent"
                 android:layout_height="match_parent"
-                android:background="@drawable/bg_audio_tile"
                 android:visibility="gone">
 
                 <TextView
@@ -135,7 +131,6 @@
                 android:paddingEnd="4dp"
                 android:orientation="horizontal"
                 android:gravity="center"
-                android:background="@drawable/bg_eq_badge"
                 android:visibility="gone">
 
                 <View

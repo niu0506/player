@@ -4,9 +4,9 @@
       影音盒 · Modern Technology 尺寸系统
       ============================================================
       规则：
-        1. 只允许 4dp 基线的 8 档间距（space_2 例外，用于 1px 级微调）。
+        1. 间距以 4dp 为基线，space_2 / space_6 / space_10 用于 1px 级微调。
         2. 组件高度、圆角、触摸目标全部来自本文件，布局与代码里禁止再写死 dp。
-        3. 名称语义化：space_* 间距 / size_* 尺寸 / radius_* 圆角 / chrome_* 外壳。
+        3. 名称语义化：space_* 间距 / gutter_* 页面留白 / radius_* 圆角 / chrome_* 外壳 / row_* 行高。
     -->
 
     <!-- ==================== 间距（4dp grid） ==================== -->
@@ -105,4 +105,13 @@
     <dimen name="empty_art_size">84dp</dimen>
     <dimen name="skeleton_title_height">11dp</dimen>
     <dimen name="skeleton_meta_height">9dp</dimen>
+
+    <item name="a11y_seek_fwd_10" type="id" />
+    <item name="a11y_seek_back_10" type="id" />
+    <item name="a11y_seek_fwd_60" type="id" />
+    <item name="a11y_seek_back_60" type="id" />
+    <item name="a11y_queue_up" type="id" />
+    <item name="a11y_queue_down" type="id" />
+    <!-- 提示宿主挂在 decorView 上的 tag，用于跨 Activity 复用 -->
+    <item name="tag_hint_host" type="id" />
 </resources>

@@ -13,8 +13,7 @@
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:minHeight="@dimen/chrome_mini_height"
-    android:background="@drawable/bg_mini_player">
+    android:minHeight="@dimen/chrome_mini_height">
 
     <LinearLayout
         android:layout_width="match_parent"
@@ -37,7 +36,6 @@
                 android:id="@+id/mini_audio_tile"
                 android:layout_width="match_parent"
                 android:layout_height="match_parent"
-                android:background="@drawable/bg_audio_sigil"
                 android:paddingStart="22dp"
                 android:paddingEnd="22dp"
                 android:paddingTop="10dp"

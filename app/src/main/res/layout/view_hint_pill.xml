@@ -16,7 +16,6 @@
     android:minHeight="@dimen/snackbar_min_height"
     android:orientation="horizontal"
     android:gravity="center_vertical"
-    android:background="@drawable/bg_hint_pill"
     android:elevation="6dp"
     android:paddingStart="@dimen/space_12"
     android:paddingEnd="@dimen/space_4"

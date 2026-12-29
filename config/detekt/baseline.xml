@@ -14,7 +14,6 @@
     <ID>CyclomaticComplexMethod:MainActivity.kt:MainActivity$override fun onCreate</ID>
     <ID>CyclomaticComplexMethod:MainActivity.kt:MainActivity$private fun alignSurfaceForNowPlaying</ID>
     <ID>CyclomaticComplexMethod:MainActivity.kt:MainActivity$private fun applyAppChrome</ID>
-    <ID>CyclomaticComplexMethod:MainActivity.kt:MainActivity$private fun rebuildQueueIfNeeded</ID>
     <ID>CyclomaticComplexMethod:MainActivity.kt:MainActivity$private fun refreshLibraryState</ID>
     <ID>CyclomaticComplexMethod:MainActivity.kt:MainActivity$private fun syncPlaybackUi</ID>
     <ID>CyclomaticComplexMethod:MainActivity.kt:MainActivity$private fun updatePlaybackProgressOnly</ID>
@@ -22,7 +21,7 @@
     <ID>CyclomaticComplexMethod:PlayerUi.kt:HintHost$private fun showNext</ID>
     <ID>CyclomaticComplexMethod:PrecisionSeekBar.kt:PrecisionSeekBar$override fun onTouchEvent: Boolean</ID>
     <ID>CyclomaticComplexMethod:QueueSheet.kt:internal fun AppCompatActivity.showQueueSheet: BottomSheetDialog</ID>
-    <ID>CyclomaticComplexMethod:ScanReconcile.kt:internal fun decidePruneCandidates: PruneCandidates</ID>
+    <ID>CyclomaticComplexMethod:PlaylistStore.kt:internal fun decidePruneCandidates: PruneCandidates</ID>
     <ID>CyclomaticComplexMethod:UpdateStore.kt:UpdateStore$fun validateDownloadedApk: ApkValidationResult</ID>
     <ID>LargeClass:MainActivity.kt:MainActivity : AppCompatActivity</ID>
     <ID>LongMethod:ExternalMediaStore.kt:ExternalMediaStore$suspend fun copyToAppStorage: Uri?</ID>
@@ -32,7 +31,6 @@
     <ID>LongMethod:MainActivity.kt:MainActivity$@OptIn(UnstableApi::class) private fun showTrackSelection</ID>
     <ID>LongMethod:MainActivity.kt:MainActivity$override fun onCreate</ID>
     <ID>LongMethod:MainActivity.kt:MainActivity$override fun onStart</ID>
-    <ID>LongMethod:MainActivity.kt:MainActivity$private fun rebuildQueueIfNeeded</ID>
     <ID>LongMethod:MainActivity.kt:MainActivity$private fun refreshLibraryState</ID>
     <ID>LongMethod:MainActivity.kt:MainActivity$private fun setupControllerExtras</ID>
     <ID>LongMethod:MainActivity.kt:MainActivity$private fun syncPlaybackUi</ID>
@@ -43,7 +41,7 @@
     <ID>LoopWithTooManyJumpStatements:ExternalMediaStore.kt:ExternalMediaStore$while</ID>
     <ID>LoopWithTooManyJumpStatements:PlaylistOperations.kt:for</ID>
     <ID>LoopWithTooManyJumpStatements:PlaylistPolicy.kt:while</ID>
-    <ID>LoopWithTooManyJumpStatements:ScanReconcile.kt:for</ID>
+    <ID>LoopWithTooManyJumpStatements:PlaylistStore.kt:for</ID>
     <ID>NestedBlockDepth:QueueSheet.kt:internal fun AppCompatActivity.showQueueSheet: BottomSheetDialog</ID>
     <ID>NestedBlockDepth:UpdateStore.kt:UpdateStore$fun validateDownloadedApk: ApkValidationResult</ID>
     <ID>ReturnCount:MainActivity.kt:MainActivity$private fun refreshLibraryState</ID>
@@ -66,7 +64,7 @@
     <ID>TooManyFunctions:PlaylistOperations.kt:io.github.niu0506.player.domain.PlaylistOperations.kt</ID>
     <ID>TooManyFunctions:PlaylistStore.kt:PlaylistStore</ID>
     <ID>TooManyFunctions:PrecisionSeekBar.kt:PrecisionSeekBar : View</ID>
-    <ID>TooManyFunctions:ProgressCache.kt:ProgressCache</ID>
+    <ID>TooManyFunctions:PlaybackCoordinator.kt:ProgressCache</ID>
     <ID>TooManyFunctions:RepositoryCore.kt:RepositoryCore</ID>
     <ID>TooManyFunctions:UpdateManager.kt:UpdateManager</ID>
     <ID>TooManyFunctions:UpdateStore.kt:UpdateStore</ID>

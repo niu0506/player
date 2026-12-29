@@ -1,6 +1,7 @@
 // 界面组件：提示胶囊与通用播放 UI 计算；手势控制器见 GestureController.kt。
 package io.github.niu0506.player.ui.common
 
+import android.animation.ObjectAnimator
 import android.app.Activity
 import android.os.Handler
 import android.os.Looper
@@ -21,6 +22,7 @@ import androidx.media3.common.C
 import androidx.media3.common.VideoSize
 import androidx.media3.session.MediaController
 import io.github.niu0506.player.R
+import io.github.niu0506.player.domain.PlaybackMode
 import kotlin.math.max
 
 /** 提示语义：决定图标与强调色。 */
@@ -210,7 +212,7 @@ private class HintHost(private val activity: Activity) {
                 HintKind.INFO -> R.color.primary
             }
         )
-        view.setBackgroundResource(if (isError) R.drawable.bg_hint_error else R.drawable.bg_hint_pill)
+        view.background = if (isError) ShapeBackgrounds.hintError(activity) else ShapeBackgrounds.hintPill(activity)
         text.setTextColor(activity.getColor(if (isError) R.color.on_error_container else R.color.text_primary))
         action.setTextColor(activity.getColor(if (isError) R.color.on_error_container else R.color.primary))
         text.text = request.message
@@ -396,3 +398,47 @@ internal const val TOP_EDGE_PROTECT_DP = 32f
  */
 internal fun topEdgeBandPx(fallbackPx: Int, gestureInsetPx: Int, statusInsetPx: Int): Int =
     maxOf(fallbackPx, gestureInsetPx, statusInsetPx)
+
+/** 播放模式对应的文案资源（顺序 / 列表循环 / 单曲循环 / 随机）。 */
+internal fun playbackModeLabelRes(mode: PlaybackMode): Int = when (mode) {
+    PlaybackMode.ORDER -> R.string.repeat_order
+    PlaybackMode.REPEAT_ALL -> R.string.repeat_all
+    PlaybackMode.REPEAT_ONE -> R.string.repeat_one
+    PlaybackMode.SHUFFLE -> R.string.playback_mode_shuffle
+}
+
+/** 播放模式对应的图标资源：随机用交叉箭头，其余用循环箭头。 */
+internal fun playbackModeIconRes(mode: PlaybackMode): Int =
+    if (mode == PlaybackMode.SHUFFLE) R.drawable.ic_shuffle else R.drawable.ic_repeat
+
+/**
+ * 行内均衡条动画：仅当前可见行运行一个轻量循环；暂停/回收立即取消。
+ * 动画器由调用方持有，[start] 会先取消上一轮。
+ */
+internal class EqualizerAnimator {
+    private val animators = ArrayList<ObjectAnimator>()
+
+    fun start(bars: Array<View>, playing: Boolean) {
+        cancel()
+        if (!playing) return
+        bars.forEachIndexed { index, bar ->
+            val animator = ObjectAnimator.ofFloat(bar, View.SCALE_Y, 0.45f, 1f, 0.55f, 0.95f, 0.45f)
+            animator.duration = 820L + index * 140L
+            animator.startDelay = index * 90L
+            animator.repeatCount = ObjectAnimator.INFINITE
+            animator.start()
+            animators.add(animator)
+        }
+    }
+
+    fun cancel() {
+        animators.forEach { animator ->
+            try {
+                animator.cancel()
+            } catch (_: Exception) {
+                // 动画已结束或已取消时忽略。
+            }
+        }
+        animators.clear()
+    }
+}

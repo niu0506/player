@@ -1,8 +1,19 @@
 package io.github.niu0506.player
 
+import android.net.FakeUri
+import androidx.media3.common.Player
+import io.github.niu0506.player.data.findMediaItemIndexByUri
+import io.github.niu0506.player.domain.PlaybackProgressPolicy
+import io.github.niu0506.player.domain.ProgressWriteDecision
+import io.github.niu0506.player.domain.displayedProgressValue
+import io.github.niu0506.player.domain.resumablePositionMs
+import io.github.niu0506.player.domain.shouldKeepLivePositionOnSelect
+import io.github.niu0506.player.domain.shouldSeekOnRestore
 import io.github.niu0506.player.playback.PlaybackCoordinator
 import io.github.niu0506.player.playback.PlaybackErrorEvent
 import io.github.niu0506.player.playback.PlaybackHost
+import io.github.niu0506.player.playback.isExplicitSeekToZero
+import io.github.niu0506.player.playback.shouldCacheOldItemOnDiscontinuity
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -85,5 +96,242 @@ class PlaybackCoordinatorTest {
         coordinator.dropProgress(listOf("content://song/2", "content://song/1"))
 
         assertEquals(setOf("content://song/2", "content://song/1"), deleted)
+    }
+}
+
+class SeekToZeroTest {
+
+    @Test
+    fun `same item seek from positive to zero clears`() {
+        assertTrue(
+            isExplicitSeekToZero(Player.DISCONTINUITY_REASON_SEEK, true, 5_000, 0)
+        )
+    }
+
+    @Test
+    fun `seek from zero does not clear`() {
+        assertFalse(
+            isExplicitSeekToZero(Player.DISCONTINUITY_REASON_SEEK, true, 0, 0)
+        )
+    }
+
+    @Test
+    fun `cross item seek does not clear`() {
+        assertFalse(
+            isExplicitSeekToZero(Player.DISCONTINUITY_REASON_SEEK, false, 5_000, 0)
+        )
+    }
+
+    @Test
+    fun `non seek discontinuity does not clear`() {
+        assertFalse(
+            isExplicitSeekToZero(Player.DISCONTINUITY_REASON_INTERNAL, true, 5_000, 0)
+        )
+    }
+}
+
+class RestoreLastPlayedSeekTest {
+
+    @Test
+    fun `resume point is restored when the current item still sits at the start`() {
+        // 队列刚重建：播放器停在开头，按记忆续播
+        assertTrue(
+            shouldSeekOnRestore(hasResumePosition = true, isCurrentItem = true, livePositionMs = 0)
+        )
+    }
+
+    @Test
+    fun `background playback is never rewound to a stale record`() {
+        // 后台已经播到 30 分钟，落盘记录还停在 10 分钟：不能 seek 回去
+        assertFalse(
+            shouldSeekOnRestore(
+                hasResumePosition = true,
+                isCurrentItem = true,
+                livePositionMs = 30 * 60_000L,
+            )
+        )
+    }
+
+    @Test
+    fun `finished current item keeps its position and memory`() {
+        val duration = 180_000L
+        assertFalse(
+            shouldSeekOnRestore(
+                hasResumePosition = false,
+                isCurrentItem = true,
+                livePositionMs = duration,
+            )
+        )
+        assertFalse(
+            shouldSeekOnRestore(hasResumePosition = false, isCurrentItem = true, livePositionMs = 0)
+        )
+    }
+
+    @Test
+    fun `another item is always selected`() {
+        assertTrue(
+            shouldSeekOnRestore(hasResumePosition = false, isCurrentItem = false, livePositionMs = 0)
+        )
+        assertTrue(
+            shouldSeekOnRestore(hasResumePosition = true, isCurrentItem = false, livePositionMs = 0)
+        )
+        // 播放器停在别的条目上时，即使它位置很靠后也要切回上次播放的条目
+        assertTrue(
+            shouldSeekOnRestore(
+                hasResumePosition = true,
+                isCurrentItem = false,
+                livePositionMs = 30 * 60_000L,
+            )
+        )
+    }
+
+    @Test
+    fun `internal seek to zero would be mistaken for an explicit restart`() {
+        val duration = 180_000L
+        // 后台播完写入的是完成标记（总时长），随后不再有可续播位置
+        assertEquals(
+            ProgressWriteDecision.Store(duration),
+            PlaybackProgressPolicy.writeDecision(duration, duration)
+        )
+        assertNull(resumablePositionMs(duration, duration))
+        // 这时若还 seek 回 0，服务会按「用户显式回到开头」清掉这条播放记忆
+        assertTrue(isExplicitSeekToZero(Player.DISCONTINUITY_REASON_SEEK, true, duration, 0))
+        // 所以恢复上次播放时必须跳过这次 seek
+        assertFalse(
+            shouldSeekOnRestore(
+                hasResumePosition = false,
+                isCurrentItem = true,
+                livePositionMs = duration,
+            )
+        )
+    }
+}
+
+class SelectPlayingItemSeekTest {
+
+    @Test
+    fun `tapping the item that is already playing keeps the live position`() {
+        assertTrue(
+            shouldKeepLivePositionOnSelect(
+                isCurrentItem = true,
+                ended = false,
+                livePositionMs = 30 * 60_000L,
+            )
+        )
+    }
+
+    @Test
+    fun `tapping a finished item still restarts from the beginning`() {
+        assertFalse(
+            shouldKeepLivePositionOnSelect(
+                isCurrentItem = true,
+                ended = true,
+                livePositionMs = 180_000L,
+            )
+        )
+    }
+
+    @Test
+    fun `tapping another item resumes that item`() {
+        assertFalse(
+            shouldKeepLivePositionOnSelect(
+                isCurrentItem = false,
+                ended = false,
+                livePositionMs = 30 * 60_000L,
+            )
+        )
+    }
+
+    @Test
+    fun `item sitting at the start is positioned by its record`() {
+        assertFalse(
+            shouldKeepLivePositionOnSelect(
+                isCurrentItem = true,
+                ended = false,
+                livePositionMs = 0,
+            )
+        )
+    }
+}
+
+class DisplayedProgressTest {
+
+    @Test
+    fun `playing item follows the live position`() {
+        assertEquals(60_000L, displayedProgressValue(50_000, 60_000, 180_000))
+    }
+
+    @Test
+    fun `live position at the end shows the stored completion marker`() {
+        // 列表时长 190s 大于播放器时长 180s：实时位置在末尾，但必须显示完成标记
+        assertEquals(190_000L, displayedProgressValue(190_000, 180_000, 180_000))
+    }
+
+    @Test
+    fun `missing record or unknown player duration keeps the live position`() {
+        assertEquals(180_000L, displayedProgressValue(0, 180_000, 180_000))
+        assertEquals(180_000L, displayedProgressValue(190_000, 180_000, 0))
+        assertEquals(60_000L, displayedProgressValue(190_000, 60_000, 0))
+    }
+}
+
+class MediaQueueLookupTest {
+
+    @Test
+    fun `finds queue item by normalized uri`() {
+        val queue = listOf(FakeUri("content://media/audio/1"), null, FakeUri("content://media/audio/2"))
+
+        assertEquals(
+            0,
+            findMediaItemIndexByUri(queue.size, { queue[it] }, FakeUri("content://media/audio/1"))
+        )
+        assertEquals(
+            2,
+            findMediaItemIndexByUri(queue.size, { queue[it] }, FakeUri("content://media/audio/2?x=1"))
+        )
+    }
+
+    @Test
+    fun `missing uri returns minus one`() {
+        val queue = listOf(FakeUri("content://media/audio/1"))
+        assertEquals(
+            -1,
+            findMediaItemIndexByUri(queue.size, { queue[it] }, FakeUri("content://media/audio/9"))
+        )
+    }
+
+    @Test
+    fun `empty queue returns minus one`() {
+        assertEquals(-1, findMediaItemIndexByUri(0, { null }, FakeUri("content://media/audio/1")))
+    }
+}
+
+class CrossItemProgressCacheTest {
+
+    @Test
+    fun `auto advance and user seek both cache the previous item`() {
+        assertTrue(shouldCacheOldItemOnDiscontinuity(Player.DISCONTINUITY_REASON_AUTO_TRANSITION))
+        assertTrue(shouldCacheOldItemOnDiscontinuity(Player.DISCONTINUITY_REASON_SEEK))
+    }
+
+    @Test
+    fun `removal adjustment and internal changes do not write progress`() {
+        assertFalse(shouldCacheOldItemOnDiscontinuity(Player.DISCONTINUITY_REASON_REMOVE))
+        assertFalse(shouldCacheOldItemOnDiscontinuity(Player.DISCONTINUITY_REASON_SEEK_ADJUSTMENT))
+        assertFalse(shouldCacheOldItemOnDiscontinuity(Player.DISCONTINUITY_REASON_INTERNAL))
+        assertFalse(shouldCacheOldItemOnDiscontinuity(Player.DISCONTINUITY_REASON_SILENCE_SKIP))
+    }
+
+    @Test
+    fun `storing the next item duration would read as unfinished`() {
+        val finished = 600_000L
+        // 修复前：换项时把下一项（3 分钟）的时长当成上一项（10 分钟）的完成标记
+        val nextItemDuration = 180_000L
+        assertFalse(PlaybackProgressPolicy.isFinished(nextItemDuration, finished))
+        assertEquals(nextItemDuration, resumablePositionMs(nextItemDuration, finished))
+
+        // 上一项自己的时长才是完成标记：读侧认「已看完」且不再留续播点
+        assertTrue(PlaybackProgressPolicy.isFinished(finished, finished))
+        assertNull(resumablePositionMs(finished, finished))
     }
 }

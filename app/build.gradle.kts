@@ -39,6 +39,7 @@ android {
         targetSdk = 37
         versionCode = appVersionCode
         versionName = appVersionName
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
     signingConfigs {
@@ -79,8 +80,21 @@ android {
                 signingConfig = null
             }
         }
+        create("staging") {
+            // 与 release 相同的 R8 混淆 / 资源压缩，仅改用 debug 签名，
+            // 用于在模拟器上验证混淆后的包仍能启动并跑通冒烟测试。
+            initWith(getByName("release"))
+            signingConfig = signingConfigs.getByName(
+                if (providers.gradleProperty("debugStore").orNull != null) "debugLocal" else "debug"
+            )
+            applicationIdSuffix = ".staging"
+        }
     }
     buildFeatures { viewBinding = true }
+    sourceSets {
+        // 导出的 Room schema 作为 androidTest assets 打包，MigrationTestHelper 依赖它校验迁移结果
+        getByName("androidTest").assets.srcDirs("$projectDir/schemas")
+    }
     testOptions {
         // 单元测试中未实现的 Android API 返回默认值而非抛异常
         unitTests.isReturnDefaultValues = true
@@ -123,4 +137,11 @@ dependencies {
 
     implementation(libs.room.runtime)
     ksp(libs.room.compiler)
+
+    androidTestImplementation(libs.test.ext.junit)
+    androidTestImplementation(libs.test.runner)
+    androidTestImplementation(libs.test.rules)
+    androidTestImplementation(libs.test.core)
+    androidTestImplementation(libs.espresso.core)
+    androidTestImplementation(libs.room.testing)
 }

@@ -31,6 +31,7 @@ import io.github.niu0506.player.ui.MainActivity
 internal val MediaItem?.uriString: String?
     get() = this?.localConfiguration?.uri?.toString()
 
+/** 后台播放服务：托管 ExoPlayer 与 MediaSession，负责断点续播、进度落盘与失败跳过。 */
 class PlayerService : MediaSessionService(), PlaybackHost {
 
     private var mediaSession: MediaSession? = null
@@ -428,84 +429,4 @@ class PlayerService : MediaSessionService(), PlaybackHost {
 
         private const val RESUME_START_TOLERANCE_MS = 1_000L
     }
-}
-
-/** 是否显式 seek 回 0（仅此时清除断点）。 */
-internal fun isExplicitSeekToZero(
-    reason: Int,
-    sameItem: Boolean,
-    oldPositionMs: Long,
-    newPositionMs: Long,
-): Boolean = reason == Player.DISCONTINUITY_REASON_SEEK &&
-    sameItem &&
-    oldPositionMs > 0L &&
-    newPositionMs == 0L
-
-/**
- * 跨条目位置跳变时是否要按旧条目补记进度。
- *
- * 用户 seek 与自动连播都会换到新条目：换项那一刻播放器已经是新条目，旧条目的位置与
- * 时长只剩 [Player.PositionInfo] 里可靠（自动连播时旧位置正是上一项的精确末尾），
- * 据此写入上一项的完成标记。
- */
-internal fun shouldCacheOldItemOnDiscontinuity(reason: Int): Boolean =
-    reason == Player.DISCONTINUITY_REASON_SEEK ||
-        reason == Player.DISCONTINUITY_REASON_AUTO_TRANSITION
-
-/**
- * 本轮失败 run 是否已经覆盖整个队列。
- *
- * 用「试过的条目数」而不是「连续错误次数」：从列表中间开始播时，错误次数永远达不到
- * 队列长度。[attempts] 只在拿不到 uri、集合无法增长时负责收敛。
- */
-internal fun isPlaylistExhausted(
-    itemCount: Int,
-    attemptedCount: Int,
-    attempts: Int,
-): Boolean = itemCount > 0 && (attemptedCount >= itemCount || attempts >= itemCount)
-
-/**
- * 出错后下一个要尝试的条目下标；返回 -1 表示不再自动跳过。
- *
- * 顺着队列往前后若前面还有没试过的条目，就回到最前面那一条继续，这样「整份列表都
- * 无法播放」才可能真正达成；单曲循环不做这个回绕，保持原有语义。
- */
-internal fun planErrorSkip(
-    exhausted: Boolean,
-    hasNext: Boolean,
-    nextIndex: Int,
-    repeatOne: Boolean,
-    untriedIndex: Int,
-): Int = when {
-    exhausted -> -1
-    hasNext -> nextIndex
-    repeatOne -> -1
-    else -> untriedIndex
-}
-
-internal fun shouldRestoreResume(
-    reason: Int,
-    currentPositionMs: Long,
-    toleranceMs: Long,
-): Boolean = reason != Player.MEDIA_ITEM_TRANSITION_REASON_SEEK ||
-    currentPositionMs <= toleranceMs
-
-/**
- * 换项后是否恢复断点。
- *
- * 播放列表变化也会产生换项：当前项被删除/替换时新条目需要恢复断点；
- * 启动建队等场景 [previousUri] 为空或与 [newUri] 相同，保持原位不动。
- */
-internal fun shouldRestoreResumeOnTransition(
-    reason: Int,
-    previousUri: String?,
-    newUri: String?,
-): Boolean = when (reason) {
-    Player.MEDIA_ITEM_TRANSITION_REASON_AUTO,
-    Player.MEDIA_ITEM_TRANSITION_REASON_SEEK -> true
-
-    Player.MEDIA_ITEM_TRANSITION_REASON_PLAYLIST_CHANGED ->
-        previousUri != null && newUri != null && previousUri != newUri
-
-    else -> false
 }
