@@ -321,11 +321,11 @@ internal class LibraryAdapter(
             b.audioTile.visibility = View.VISIBLE
             b.playingBadge.visibility = View.GONE
             b.tvAudioIndex.text = String.format(Locale.US, "%02d", entry.globalIndex)
+            b.tvAudioIndex.setTextColor(ContextCompat.getColor(context, R.color.text_secondary))
             if (active) {
                 b.audioTile.background = ShapeBackgrounds.audioTileActive(context)
                 b.tvAudioIndex.visibility = View.GONE
                 b.audioEq.visibility = View.VISIBLE
-                b.tvAudioIndex.setTextColor(ContextCompat.getColor(context, R.color.text_secondary))
                 holder.startEqualizer(
                     bars = arrayOf(b.audioBar1, b.audioBar2, b.audioBar3),
                     playing = playingNow,
@@ -334,7 +334,6 @@ internal class LibraryAdapter(
                 b.audioTile.background = ShapeBackgrounds.audioTile(context)
                 b.tvAudioIndex.visibility = View.VISIBLE
                 b.audioEq.visibility = View.GONE
-                b.tvAudioIndex.setTextColor(ContextCompat.getColor(context, R.color.text_secondary))
             }
         } else {
             b.audioTile.visibility = View.GONE

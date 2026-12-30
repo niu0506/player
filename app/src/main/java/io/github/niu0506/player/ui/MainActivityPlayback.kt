@@ -67,7 +67,7 @@ internal fun MainActivity.showPlaybackAllFailedDialog() {
         positive = getString(R.string.scan_local),
         negative = getString(R.string.cancel),
     ) {
-        if (hasStoragePermission()) startScan(silent = false) else requestStoragePermission()
+        scanOrRequestStoragePermission()
     }
     dialog.setOnDismissListener {
         if (playbackFailedDialog === dialog) playbackFailedDialog = null
@@ -198,11 +198,7 @@ internal fun MainActivity.syncPlaybackUi() {
 internal fun MainActivity.showQueueSheetUi() {
     val ctrl = controller
     // 同时只保留一个队列抽屉；重复点击时先把旧实例收起，避免回调串到旧列表。
-    try {
-        queueSheet?.dismiss()
-    } catch (_: Exception) {
-        // 旧队列面板已失效时忽略。
-    }
+    queueSheet?.dismiss()
     val dialog = showQueueSheet(
         items = playlist.toList(),
         currentUri = ctrl?.currentMediaItem?.uriString,
@@ -225,11 +221,7 @@ internal fun MainActivity.showQueueSheetUi() {
  * 因此进入沉浸形态或用户上滑离开前必须显式 dismiss，并清掉引用。
  */
 internal fun MainActivity.dismissQueueSheet() {
-    try {
-        queueSheet?.dismiss()
-    } catch (_: Exception) {
-        // 忽略收起失败，继续清理引用。
-    }
+    queueSheet?.dismiss()
     queueSheet = null
 }
 
@@ -268,8 +260,8 @@ internal fun MainActivity.collectStateEvents() {
             launch {
                 playback.errorEvents.collect { event ->
                     when {
-                        // 全部失败：升级为阻断弹窗，引导重新扫描
-                        event.exhausted -> showPlaybackAllFailedDialog()
+                        // 全部失败由 fatalFailures 统一补弹，这里不重复触发
+                        event.exhausted -> Unit
                         // 还能自动跳过：静默处理，不逐条打断
                         event.hasNext -> Unit
                         else -> {

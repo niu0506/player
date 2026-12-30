@@ -274,7 +274,7 @@ class PlayerSurfaceController(
                     binding.playerCard.visibility = View.VISIBLE
                     chrome.setVisible(true)
                     geometry.animateCardTo(geometry.fullRect(), 0f, 220L, true, AspectRatioFrameLayout.RESIZE_MODE_FIT)
-                    // 自动收起不再依赖变形动画的 onEnd：配置变化等路径会取消该动画。
+                    // 自动收起不再依赖变形动画结束回调：配置变化等路径会取消该动画。
                     chrome.scheduleAutoHide()
                 } else if (!isFullscreen && !isInPipMode && !pipPreparing) {
                     chrome.setVisible(false)

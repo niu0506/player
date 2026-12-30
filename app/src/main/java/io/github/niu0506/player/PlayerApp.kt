@@ -175,7 +175,7 @@ internal class LibraryScanCoordinator(
             scannedVideos = scannedVideos,
             scannedAudios = scannedAudios,
             removedUris = prune.removedUris,
-        )
+        ) ?: return // 扫描期间仓库已重置：结果作废，不再发布陈旧终态
         outcomeState.value = ScanOutcome.Finished(
             result = result,
             silent = silent,

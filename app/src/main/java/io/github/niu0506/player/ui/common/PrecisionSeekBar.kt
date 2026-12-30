@@ -99,9 +99,7 @@ class PrecisionSeekBar @JvmOverloads constructor(
         val clamped = target.coerceIn(0L, durationMs.coerceAtLeast(0L))
         if (fine && durationMs > 0L) {
             val sec = clamped / 1000
-            if (lastTickSecond != Long.MIN_VALUE && sec != lastTickSecond &&
-                abs(sec - lastTickSecond) >= 1
-            ) {
+            if (lastTickSecond != Long.MIN_VALUE && sec != lastTickSecond) {
                 performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
             }
             lastTickSecond = sec

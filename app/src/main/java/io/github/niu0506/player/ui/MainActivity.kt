@@ -309,7 +309,7 @@ class MainActivity : AppCompatActivity() {
             onOpenAppSettings = ::openAppSettings,
             onRequestStoragePermission = ::requestStoragePermission,
             onEmptyLibraryAction = {
-                if (hasStoragePermission()) startScan(silent = false) else requestStoragePermission()
+                scanOrRequestStoragePermission()
             },
         )
         savedInstanceState?.let { state ->

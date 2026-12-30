@@ -239,7 +239,7 @@ internal fun AppCompatActivity.showQueueSheet(
                         recycler.post {
                             val lo = minOf(from, to)
                             val hi = maxOf(from, to)
-                            if (lo != RecyclerView.NO_POSITION && hi != RecyclerView.NO_POSITION) {
+                            if (lo != RecyclerView.NO_POSITION) {
                                 adapter.notifyItemRangeChanged(lo, hi - lo + 1)
                             }
                         }

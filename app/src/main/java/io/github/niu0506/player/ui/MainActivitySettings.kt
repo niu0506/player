@@ -32,7 +32,9 @@ import io.github.niu0506.player.ui.common.showThemeSheet
 import io.github.niu0506.player.ui.common.snackSuccess
 import io.github.niu0506.player.ui.library.LibraryAdapter
 import io.github.niu0506.player.ui.library.SwipeDeleteCallback
+import io.github.niu0506.player.ui.nowplaying.GESTURE_PREFS_NAME
 import io.github.niu0506.player.ui.nowplaying.GestureController
+import io.github.niu0506.player.ui.nowplaying.KEY_MANUAL_BRIGHTNESS
 import io.github.niu0506.player.ui.nowplaying.PlaybackUiController
 import io.github.niu0506.player.ui.nowplaying.PlayerSurfaceController
 import io.github.niu0506.player.update.UpdateManager
@@ -48,7 +50,7 @@ internal fun MainActivity.setupShell() {
     binding.navSettings.setOnClickListener { selectTab(AppTab.SETTINGS) }
 
     page.btnScan.setOnClickListener {
-        if (hasStoragePermission()) startScan(silent = false) else requestStoragePermission()
+        scanOrRequestStoragePermission()
     }
     page.btnSearch.setOnClickListener { openSearch() }
     page.btnSearchBack.setOnClickListener { closeSearch() }
@@ -91,12 +93,8 @@ internal fun MainActivity.setupShell() {
     settings.settingTheme.setOnClickListener {
         val current = ThemeController.read(this)
         showThemeSheet(current, immersive = false) { mode ->
-            if (mode == current) {
-                refreshSettingsUi()
-            } else {
-                ThemeController.set(this, mode)
-                refreshSettingsUi()
-            }
+            if (mode != current) ThemeController.set(this, mode)
+            refreshSettingsUi()
         }
     }
     settings.settingBrightness.setOnClickListener {
@@ -160,14 +158,12 @@ internal fun MainActivity.refreshSettingsUi() {
     val settings = binding.settingsPage
     val mode = ThemeController.read(this)
     settings.tvThemeValue.text = getString(mode.labelRes)
-    val brightnessPrefs = getSharedPreferences("gesture_settings", android.content.Context.MODE_PRIVATE)
+    val brightnessPrefs = getSharedPreferences(GESTURE_PREFS_NAME, android.content.Context.MODE_PRIVATE)
     settings.tvBrightnessValue.text = getString(
-        if (brightnessPrefs.contains("manual_brightness")) R.string.settings_brightness_manual
+        if (brightnessPrefs.contains(KEY_MANUAL_BRIGHTNESS)) R.string.settings_brightness_manual
         else R.string.settings_brightness_system
     )
-    val version = runCatching {
-        packageManager.getPackageInfo(packageName, 0).versionName
-    }.getOrNull().orEmpty()
+    val version = packageManager.getPackageInfo(packageName, 0).versionName.orEmpty()
     settings.tvSettingsVersion.text = getString(R.string.settings_version, version)
     settings.tvUpdateSummary.text = getString(R.string.settings_update_summary, version)
 }
@@ -204,18 +200,13 @@ internal fun MainActivity.selectTab(tab: AppTab) {
         syncPlaybackUi()
         playbackUi.alignSurfaceForNowPlaying(animated = true)
     } else if (previous == AppTab.PLAY) {
-        val item = playbackUi.currentMediaItem(controller)
-        if (item != null && mediaKindOf(item) == MediaKind.VIDEO) {
-            surfaceController.collapseToMini(animated = true)
-        } else {
-            surfaceController.hideSurface()
-        }
+        collapsePlaybackSurface()
     }
 }
 
 internal fun MainActivity.openNowPlaying() {
     if (currentTab == AppTab.PLAY) return
-    if (currentTab != AppTab.PLAY) lastContentTab = currentTab
+    lastContentTab = currentTab
     selectTab(AppTab.PLAY)
 }
 
@@ -225,6 +216,12 @@ internal fun MainActivity.collapseNowPlaying() {
     val target = lastContentTab.takeIf { it != AppTab.PLAY } ?: AppTab.MEDIA
     currentTab = target
     applyAppChrome()
+    collapsePlaybackSurface()
+}
+
+/** 离开播放页时按当前媒体类型收起到迷你栏或完全隐藏画面。 */
+@OptIn(UnstableApi::class)
+private fun MainActivity.collapsePlaybackSurface() {
     val item = playbackUi.currentMediaItem(controller)
     if (item != null && mediaKindOf(item) == MediaKind.VIDEO) {
         surfaceController.collapseToMini(animated = true)
@@ -302,6 +299,11 @@ internal fun MainActivity.updateHintMetrics() {
 }
 
 internal fun MainActivity.hasStoragePermission(): Boolean = hasAnyMediaReadAccess(this, includePartial = true)
+
+/** 开始手动扫描；无读取权限时先申请，授权后由 Launcher 回调继续。 */
+internal fun MainActivity.scanOrRequestStoragePermission() {
+    if (hasStoragePermission()) startScan(silent = false) else requestStoragePermission()
+}
 
 internal fun MainActivity.requestStoragePermission() {
     if (Build.VERSION.SDK_INT >= 34) {

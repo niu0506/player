@@ -4,6 +4,7 @@ package io.github.niu0506.player.data
 
 import android.content.Context
 import android.net.Uri
+import android.util.Log
 import androidx.core.net.toUri
 import androidx.room.withTransaction
 import io.github.niu0506.player.domain.PlaylistOrderMode
@@ -13,6 +14,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.launch
+import org.json.JSONException
 import org.json.JSONObject
 import kotlin.time.Duration.Companion.milliseconds
 
@@ -53,7 +55,7 @@ internal class PlayerRepository(context: Context) {
         scannedVideos: List<MediaItemData>?,
         scannedAudios: List<MediaItemData>?,
         removedUris: Set<String>,
-    ): ScanReconcileResult = playlistStore.applyScanResult(scannedVideos, scannedAudios, removedUris)
+    ): ScanReconcileResult? = playlistStore.applyScanResult(scannedVideos, scannedAudios, removedUris)
 
     /** 删除播放列表条目；内存立即生效，落盘异步合并。 */
     fun removePlaylistItem(uri: Uri): List<MediaItemData> = playlistStore.removePlaylistItem(uri)
@@ -160,7 +162,7 @@ internal class PlayerRepository(context: Context) {
         val storedEntities = database.playlistDao().getAll()
         val storedPlaylist = storedEntities.map {
             MediaItemData(it.uri.toUri(), it.name, it.duration, it.folder)
-        }
+        }.distinctBy { mediaKey(it.uri) }
         val rawProgress = database.progressDao().getAll()
         val progress = canonicalizeProgressMap(
             rawProgress.associate { it.uri to it.positionMs }
@@ -260,28 +262,28 @@ internal class PlaybackStateStore(
         onPersisted: (Boolean) -> Unit = {}
     ) {
         // 0 不覆盖旧值：内存与数据库共用同一次过滤
-        val validWrites = buildMap {
+        val positiveWrites = buildMap {
             for ((key, value) in writes) {
                 if (value > 0) put(mediaKey(key).value, value)
             }
         }
         val removesSnapshot = removes.mapTo(HashSet()) { mediaKey(it).value }
-        if (validWrites.isEmpty() && removesSnapshot.isEmpty()) {
+        if (positiveWrites.isEmpty() && removesSnapshot.isEmpty()) {
             onPersisted(true)
             return
         }
         core.dispatchWrite(
             memPart = {
-                progressState = mergeProgressMap(progressState, validWrites, removesSnapshot)
+                progressState = mergeProgressMap(progressState, positiveWrites, removesSnapshot)
             },
             dbPart = {
                 // 绑定参数有上限，批量删除按块提交
                 for (chunk in removesSnapshot.chunked(PROGRESS_DELETE_CHUNK)) {
                     progressDao().deleteAll(chunk.toSet())
                 }
-                if (validWrites.isNotEmpty()) {
+                if (positiveWrites.isNotEmpty()) {
                     progressDao().upsertAll(
-                        validWrites.map { ProgressEntity(it.key, it.value) }
+                        positiveWrites.map { ProgressEntity(it.key, it.value) }
                     )
                 }
             },
@@ -469,6 +471,8 @@ internal fun mergeMissingRecords(
     return newState
 }
 
+private const val LOG_TAG = "PlayerRepository"
+
 /** 解析缺失记录 JSON；非法数据跳过。 */
 internal fun parseMissingJson(json: String?): Map<String, MissingInfo> {
     if (json.isNullOrEmpty()) return emptyMap()
@@ -482,7 +486,8 @@ internal fun parseMissingJson(json: String?): Map<String, MissingInfo> {
                 if (first > 0L) put(key, MissingInfo(first, count))
             }
         }
-    } catch (_: Exception) {
+    } catch (e: JSONException) {
+        Log.w(LOG_TAG, "缺失记录解析失败，忽略损坏数据", e)
         emptyMap()
     }
 }

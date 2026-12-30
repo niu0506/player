@@ -30,6 +30,8 @@ import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
 
+internal const val APK_MIME = "application/vnd.android.package-archive"
+
 /** 解析 SHA-256（支持裸 hex 或 `sha256:` 前缀）。 */
 internal fun parseSha256Digest(raw: String?): String? {
     val trimmed = raw?.trim().orEmpty()
@@ -77,12 +79,11 @@ internal fun isDownloadedVersionInstalled(downloaded: String, installed: String?
  */
 class UpdateManager(
     private val activity: AppCompatActivity,
-    private val onUpToDate: (() -> Unit)? = null,
+    private val onUpToDate: () -> Unit,
 ) {
 
     companion object {
         private const val TAG = "UpdateManager"
-        private const val APK_MIME = "application/vnd.android.package-archive"
 
         /** 与 AndroidManifest 中 FileProvider 的 authorities 保持一致。 */
         private const val FILE_PROVIDER_SUFFIX = ".fileprovider"
@@ -118,6 +119,7 @@ class UpdateManager(
     private suspend fun handleDownloadOutcome(id: Long, feedback: Boolean = false) {
         val pending = store.readPendingDownload()?.takeIf { it.id == id } ?: return
         when (withContext(Dispatchers.IO) { store.queryDownloadStatus(id) }) {
+            null -> if (feedback) activity.snackError(R.string.update_check_failed)
             DownloadManager.STATUS_FAILED -> failDownload()
             DownloadManager.STATUS_SUCCESSFUL -> {
                 if (validatingDownload) return
@@ -141,9 +143,6 @@ class UpdateManager(
             }
             DownloadManager.STATUS_PAUSED -> {
                 if (feedback) activity.snack(R.string.update_download_paused)
-            }
-            else -> {
-                if (feedback) activity.snackError(R.string.update_check_failed)
             }
         }
     }
@@ -206,8 +205,7 @@ class UpdateManager(
                         activity.snackError(R.string.update_check_failed)
                     !UpdateChecker.isNewer(release.version, current) ->
                         // 结果内联到「更多」入口，不再弹底部提示
-                        onUpToDate?.invoke()
-                            ?: activity.snack(R.string.update_up_to_date_short)
+                        onUpToDate()
                     else -> whenResumed { presentUpdateDialog(release) }
                 }
             }

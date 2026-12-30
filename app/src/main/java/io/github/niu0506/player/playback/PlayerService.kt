@@ -2,11 +2,16 @@
 package io.github.niu0506.player.playback
 
 import android.app.PendingIntent
+import android.content.BroadcastReceiver
+import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
 import androidx.annotation.OptIn
+import androidx.core.content.ContextCompat
+import androidx.core.net.toUri
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
@@ -21,11 +26,16 @@ import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
 import io.github.niu0506.player.PlayerApp
 import io.github.niu0506.player.data.PlayerRepository
+import io.github.niu0506.player.domain.MediaKind
 import io.github.niu0506.player.domain.PlaybackErrorTracker
 import io.github.niu0506.player.domain.PlaybackProgressPolicy
+import io.github.niu0506.player.domain.mediaKindOf
 import io.github.niu0506.player.domain.playlistDurationFor
 import io.github.niu0506.player.domain.playlistDurationIndex
+import io.github.niu0506.player.domain.shouldPauseVideoOnScreenOff
+import io.github.niu0506.player.domain.shouldResumeVideoOnScreenOn
 import io.github.niu0506.player.model.MediaItemData
+import io.github.niu0506.player.model.mediaKey
 import io.github.niu0506.player.ui.MainActivity
 
 internal val MediaItem?.uriString: String?
@@ -41,6 +51,9 @@ class PlayerService : MediaSessionService(), PlaybackHost {
     private lateinit var focusController: PlaybackFocusController
 
     private lateinit var repository: PlayerRepository
+
+    /** 本次暂停由息屏触发：只接管视频，亮屏时恢复；用户手动恢复播放后清除。 */
+    private var pausedByScreenOff = false
 
     private val player: Player?
         get() = mediaSession?.player
@@ -88,6 +101,8 @@ class PlayerService : MediaSessionService(), PlaybackHost {
 
         override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
             focusController.onPlayWhenReadyChanged(playWhenReady)
+            // 用户/通知栏主动恢复播放后，不再需要亮屏自动续播
+            if (playWhenReady) pausedByScreenOff = false
         }
 
         override fun onPlaybackStateChanged(playbackState: Int) {
@@ -117,9 +132,7 @@ class PlayerService : MediaSessionService(), PlaybackHost {
             ) {
                 this@PlayerService.player
                     ?.currentMediaItem
-                    ?.localConfiguration
-                    ?.uri
-                    ?.toString()
+                    ?.uriString
                     ?.let(progress::clear)
             }
             // 跨条目跳变（seek / 自动连播）：先按旧条目的位置与时长补记。
@@ -171,6 +184,44 @@ class PlayerService : MediaSessionService(), PlaybackHost {
         errorTracker.reset()
     }
 
+    /**
+     * 息屏 / 亮屏接收器：视频息屏暂停、亮屏恢复；音频不接管，继续后台播放。
+     *
+     * 在服务层监听而不是界面层：息屏后 Activity 会 stop 并释放控制器，只有服务一直活着。
+     */
+    private val screenReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            when (intent?.action) {
+                Intent.ACTION_SCREEN_OFF -> onScreenOff()
+                Intent.ACTION_SCREEN_ON -> onScreenOn()
+            }
+        }
+    }
+
+    private fun onScreenOff() {
+        val player = player ?: return
+        val pause = shouldPauseVideoOnScreenOff(isCurrentItemVideo(player), player.playWhenReady)
+        pausedByScreenOff = pause
+        if (pause) player.pause()
+    }
+
+    private fun onScreenOn() {
+        val player = player ?: return
+        val resume = shouldResumeVideoOnScreenOn(isCurrentItemVideo(player), pausedByScreenOff)
+        pausedByScreenOff = false
+        if (resume) player.play()
+    }
+
+    /** 当前队列条目是否属于视频：优先用媒体库里的条目名，找不到时退回队列条目的 URI / 标题。 */
+    private fun isCurrentItemVideo(player: Player): Boolean {
+        val mediaItem = player.currentMediaItem ?: return false
+        val uri = mediaItem.uriString ?: return false
+        val playlistItem = repository.getPlaylist()
+            .firstOrNull { mediaKey(it.uri).value == mediaKey(uri).value }
+        val name = playlistItem?.name ?: mediaItem.mediaMetadata.title?.toString().orEmpty()
+        return mediaKindOf(playlistItem ?: MediaItemData(uri.toUri(), name)) == MediaKind.VIDEO
+    }
+
     override fun dropProgressForSession(keys: Set<String>) {
         progress.drop(keys, player?.currentMediaItem?.uriString)
     }
@@ -184,6 +235,7 @@ class PlayerService : MediaSessionService(), PlaybackHost {
     }
 
     override fun prepareForLibraryReset() {
+        pausedByScreenOff = false
         focusController.release()
         player?.stop()
         player?.clearMediaItems()
@@ -253,6 +305,15 @@ class PlayerService : MediaSessionService(), PlaybackHost {
         focusController = PlaybackFocusController(this, player)
         player.addListener(playerEventListener)
         mediaSession = buildMediaSession(player)
+        ContextCompat.registerReceiver(
+            this,
+            screenReceiver,
+            IntentFilter().apply {
+                addAction(Intent.ACTION_SCREEN_OFF)
+                addAction(Intent.ACTION_SCREEN_ON)
+            },
+            ContextCompat.RECEIVER_NOT_EXPORTED,
+        )
     }
 
     @OptIn(UnstableApi::class)
@@ -385,9 +446,7 @@ class PlayerService : MediaSessionService(), PlaybackHost {
         val player = this.player ?: return
         // URI 离开队列后解除抑制，避免集合无限增长
         if (progress.hasPendingDrops()) {
-            val present = (0 until player.mediaItemCount)
-                .mapNotNull { player.getMediaItemAt(it).uriString }
-                .toSet()
+            val present = playerItemUris(player).filterNotNull().toSet()
             progress.retainPending(present)
         }
         cacheCurrentPosition(player)
@@ -420,6 +479,7 @@ class PlayerService : MediaSessionService(), PlaybackHost {
 
     override fun onDestroy() {
         destroyed = true
+        unregisterReceiver(screenReceiver)
         cancelProgressTicker()
         persistProgress()
         focusController.release()

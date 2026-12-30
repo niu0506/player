@@ -142,9 +142,7 @@ internal class ExternalOpenCoordinator(
     private fun consumePending() {
         if (abandoned || !controllerReady || !playlistReady) return
         val uri = state.pendingOpenUri ?: return
-        val name = state.pendingOpenName?.takeIf { it.isNotBlank() } ?: host.unknownName()
-        state.pendingOpenUri = null
-        state.pendingOpenName = null
+        val name = state.pendingOpenName ?: host.unknownName()
 
         var index = host.indexOf(uri.toString())
         if (index < 0) {
@@ -153,7 +151,10 @@ internal class ExternalOpenCoordinator(
             host.renderPlaylist(updated)
             index = host.indexOf(uri.toString())
         }
+        // 添加被拒绝时保留待打开状态，等下一次就绪再消费，不能静默丢掉请求。
         if (index < 0) return
+        state.pendingOpenUri = null
+        state.pendingOpenName = null
         host.rebuildQueue()
         host.playAt(index)
         // 外部打开请求优先于列表点击

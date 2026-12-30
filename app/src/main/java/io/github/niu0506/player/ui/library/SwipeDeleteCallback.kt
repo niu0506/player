@@ -104,7 +104,6 @@ internal class SwipeDeleteCallback(
                 val baseline = itemView.top + itemView.height / 2f - (fm.ascent + fm.descent) / 2f
                 c.drawText(deleteLabel, (iconRight + dp(8f)).toFloat(), baseline, textPaint)
                 textPaint.alpha = 255
-                bgPaint.alpha = 255
             }
             bgPaint.alpha = 255
         }

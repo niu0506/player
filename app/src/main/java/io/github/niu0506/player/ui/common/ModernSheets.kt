@@ -66,7 +66,7 @@ internal class SheetBuilder(private val activity: AppCompatActivity) {
         content.addView(handle, lp)
     }
 
-    fun addTitle(title: String, helper: CharSequence? = null) {
+    fun addTitle(title: String) {
         val titleView = TextView(activity).apply {
             text = title
             setTextAppearance(R.style.TextAppearance_Player_Headline)
@@ -80,23 +80,6 @@ internal class SheetBuilder(private val activity: AppCompatActivity) {
             topMargin = dimen(activity, R.dimen.space_12)
         }
         content.addView(titleView, lp)
-        if (!helper.isNullOrBlank()) {
-            val helperView = TextView(activity).apply {
-                text = helper
-                setTextAppearance(R.style.TextAppearance_Player_Body)
-                setTextColor(ContextCompat.getColor(activity, R.color.text_tertiary))
-            }
-            val hlp = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT,
-            ).apply {
-                leftMargin = dimen(activity, R.dimen.space_20)
-                rightMargin = dimen(activity, R.dimen.space_20)
-                topMargin = dimen(activity, R.dimen.space_6)
-                bottomMargin = dimen(activity, R.dimen.space_8)
-            }
-            content.addView(helperView, hlp)
-        }
     }
 
     fun addEmptyState(message: String) {
@@ -253,12 +236,6 @@ internal class SheetBuilder(private val activity: AppCompatActivity) {
             ))
         }
         dialog.setContentView(scroll)
-        try {
-            dialog.behavior.skipCollapsed = true
-            dialog.behavior.state = BottomSheetBehavior.STATE_EXPANDED
-        } catch (_: Exception) {
-            // 对话框尚未显示时 behavior 可能不可用。
-        }
         dialog.window?.let { window ->
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
                 window.attributes = window.attributes.apply {
@@ -299,17 +276,15 @@ internal fun AppCompatActivity.showPlaybackModeSheet(
     builder.addHandle()
     builder.addTitle(getString(R.string.playback_mode_sheet_title))
     val modes = listOf(
-        PlaybackMode.ORDER to (R.string.repeat_order to R.string.playback_mode_order_desc),
-        PlaybackMode.REPEAT_ALL to (R.string.repeat_all to R.string.playback_mode_repeat_all_desc),
-        PlaybackMode.REPEAT_ONE to (R.string.repeat_one to R.string.playback_mode_repeat_one_desc),
-        PlaybackMode.SHUFFLE to (R.string.playback_mode_shuffle to R.string.playback_mode_shuffle_desc),
+        PlaybackMode.ORDER to R.string.playback_mode_order_desc,
+        PlaybackMode.REPEAT_ALL to R.string.playback_mode_repeat_all_desc,
+        PlaybackMode.REPEAT_ONE to R.string.playback_mode_repeat_one_desc,
+        PlaybackMode.SHUFFLE to R.string.playback_mode_shuffle_desc,
     )
-    modes.forEach { entry ->
-        val mode = entry.first
-        val labels = entry.second
+    modes.forEach { [mode, descRes] ->
         builder.addOption(SheetOption(
-            title = getString(labels.first),
-            subtitle = getString(labels.second),
+            title = getString(playbackModeLabelRes(mode)),
+            subtitle = getString(descRes),
             selected = mode == current,
             onSelected = { onSelected(mode) },
         ))

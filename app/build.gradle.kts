@@ -144,6 +144,5 @@ dependencies {
     androidTestImplementation(libs.test.runner)
     androidTestImplementation(libs.test.rules)
     androidTestImplementation(libs.test.core)
-    androidTestImplementation(libs.espresso.core)
     androidTestImplementation(libs.room.testing)
 }

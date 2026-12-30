@@ -131,8 +131,7 @@ internal class PlaylistStore(
                 return PlaylistUpdate(playlistState, changed = false)
             }
             val previous = playlistState
-            // 兜底去重，避免主键冲突写出脏数据
-            val candidate = transform(previous).distinctBy { mediaKey(it.uri) }
+            val candidate = transform(previous)
             if (candidate == previous) {
                 PlaylistUpdate(previous, changed = false)
             } else {
@@ -233,14 +232,19 @@ internal class PlaylistStore(
         }
     }
 
-    /** 扫描对账：基于当前权威列表原子合并，并返回本次增删结果。 */
+    /**
+     * 扫描对账：基于当前权威列表原子合并，并返回本次增删结果。
+     *
+     * 重置期间写代际会变化，此时本次扫描结果作废，返回 null 由调用方丢弃，
+     * 不能伪装成「0 增 0 删」的成功结果。
+     */
     fun applyScanResult(
         scannedVideos: List<MediaItemData>?,
         scannedAudios: List<MediaItemData>?,
         removedUris: Set<String>,
-    ): ScanReconcileResult {
+    ): ScanReconcileResult? {
         var result: ScanReconcileResult? = null
-        val update = mutatePlaylistState { current ->
+        mutatePlaylistState { current ->
             reconcilePlaylist(
                 current = current,
                 scannedVideos = scannedVideos,
@@ -249,11 +253,7 @@ internal class PlaylistStore(
                 orderMode = orderModeState,
             ).also { result = it }.playlist
         }
-        return result ?: ScanReconcileResult(
-            playlist = update.playlist,
-            addedCount = 0,
-            removedCount = 0,
-        )
+        return result
     }
 
     /** 删除播放列表条目；内存立即生效，落盘异步合并。 */

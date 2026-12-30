@@ -432,13 +432,7 @@ internal class EqualizerAnimator {
     }
 
     fun cancel() {
-        animators.forEach { animator ->
-            try {
-                animator.cancel()
-            } catch (_: Exception) {
-                // 动画已结束或已取消时忽略。
-            }
-        }
+        animators.forEach { it.cancel() }
         animators.clear()
     }
 }

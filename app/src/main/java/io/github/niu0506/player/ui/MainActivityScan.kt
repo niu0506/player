@@ -202,7 +202,6 @@ internal class ScanUiAdapter(private val activity: MainActivity) : ScanUi {
         } else {
             page.btnScan.text = activity.getString(R.string.scan_local)
             page.btnScan.isEnabled = true
-            page.btnScan.alpha = 1f
             page.libProgress.visibility = View.GONE
             activity.refreshLibraryChrome()
         }
@@ -368,11 +367,8 @@ internal fun MainActivity.showBanner(
 }
 
 /** 列表顶部的轻提示：扫描结果、数据加载失败等状态内联显示，不弹底部提示。 */
-internal fun MainActivity.showScanNotice(
-    text: CharSequence,
-    durationMs: Long = MainActivity.SCAN_NOTICE_HIDE_MS,
-) {
-    showBanner(text, BannerKind.INFO, durationMs)
+internal fun MainActivity.showScanNotice(text: CharSequence) {
+    showBanner(text, BannerKind.INFO, MainActivity.SCAN_NOTICE_HIDE_MS)
 }
 
 internal fun MainActivity.hideScanNotice() {
@@ -422,10 +418,6 @@ internal fun MainActivity.resetLocalData() {
         libraryChrome.onLoadResult(failed = false)
         renderPlaylist(repository.getPlaylist())
         snackSuccess(R.string.reset_data_done)
-        if (hasStoragePermission()) {
-            startScan(silent = false)
-        } else {
-            requestStoragePermission()
-        }
+        scanOrRequestStoragePermission()
     }
 }

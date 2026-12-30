@@ -35,7 +35,7 @@ Android 本地音视频播放器：Kotlin + 单 Activity + `MediaSessionService`
 
 ## 技术栈
 
-Kotlin、Media3 / ExoPlayer、Room、AndroidX、ViewBinding、Material 3、Kotlin Coroutines；JUnit 4、AndroidX Test / Espresso / room-testing、ktlint、detekt。
+Kotlin、Media3 / ExoPlayer、Room、AndroidX、ViewBinding、Material 3、Kotlin Coroutines；JUnit 4、AndroidX Test / room-testing、ktlint、detekt。
 
 ## 项目结构
 

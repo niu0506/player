@@ -111,14 +111,12 @@ internal class PlayerSurfaceGeometry(
         durationMs: Long,
         expanding: Boolean,
         resizeMode: Int,
-        onEnd: (() -> Unit)? = null,
     ) {
         cancel()
         binding.playerView.setResizeMode(resizeMode)
         binding.playerCard.visibility = View.VISIBLE
         if (durationMs <= 0L || binding.playerCard.width <= 0) {
             applyCardRect(target, endRadiusPx)
-            onEnd?.invoke()
             return
         }
         val start = currentRect()
@@ -144,7 +142,6 @@ internal class PlayerSurfaceGeometry(
                     if (animator === animation) animator = null
                     if (!cancelled) {
                         applyCardRect(target, endRadiusPx)
-                        onEnd?.invoke()
                     }
                 }
             })

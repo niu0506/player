@@ -1,15 +1,21 @@
 package io.github.niu0506.player
 
+import android.net.FakeUri
 import androidx.media3.common.Player
 import io.github.niu0506.player.data.mergeProgressMap
 import io.github.niu0506.player.data.withOrderedRetry
+import io.github.niu0506.player.domain.MediaKind
 import io.github.niu0506.player.domain.PlaybackErrorTracker
 import io.github.niu0506.player.domain.PlaybackMode
 import io.github.niu0506.player.domain.PlaybackProgressPolicy
 import io.github.niu0506.player.domain.firstUntriedIndex
+import io.github.niu0506.player.domain.mediaKindOf
 import io.github.niu0506.player.domain.playbackModeConfig
 import io.github.niu0506.player.domain.playbackModeOf
 import io.github.niu0506.player.domain.shouldPauseOnStopped
+import io.github.niu0506.player.domain.shouldPauseVideoOnScreenOff
+import io.github.niu0506.player.domain.shouldResumeVideoOnScreenOn
+import io.github.niu0506.player.model.MediaItemData
 import io.github.niu0506.player.model.MediaKey
 import io.github.niu0506.player.playback.isPlaylistExhausted
 import io.github.niu0506.player.playback.planErrorSkip
@@ -195,6 +201,60 @@ class PipStopPolicyTest {
             isInPipMode = false,
             isScreenInteractive = true,
         ))
+    }
+}
+
+/** 息屏暂停 / 亮屏续播只接管视频，音频留在后台继续播放。 */
+class ScreenOffVideoPolicyTest {
+
+    @Test
+    fun `video playing pauses when screen turns off`() {
+        assertTrue(shouldPauseVideoOnScreenOff(isVideo = true, playWhenReady = true))
+    }
+
+    @Test
+    fun `audio keeps playing when screen turns off`() {
+        assertFalse(shouldPauseVideoOnScreenOff(isVideo = false, playWhenReady = true))
+    }
+
+    @Test
+    fun `user paused video is not taken over`() {
+        assertFalse(shouldPauseVideoOnScreenOff(isVideo = true, playWhenReady = false))
+    }
+
+    @Test
+    fun `screen on resumes video paused by screen off`() {
+        assertTrue(shouldResumeVideoOnScreenOn(isVideo = true, pausedByScreenOff = true))
+    }
+
+    @Test
+    fun `screen on does not resume user paused video`() {
+        assertFalse(shouldResumeVideoOnScreenOn(isVideo = true, pausedByScreenOff = false))
+    }
+
+    @Test
+    fun `screen on does not resume audio after item switch`() {
+        assertFalse(shouldResumeVideoOnScreenOn(isVideo = false, pausedByScreenOff = true))
+    }
+
+    @Test
+    fun `media kind falls back to uri path and file extension`() {
+        assertEquals(
+            MediaKind.AUDIO,
+            mediaKindOf(MediaItemData(FakeUri("content://media/external/audio/media/1"), "song.mp3")),
+        )
+        assertEquals(
+            MediaKind.VIDEO,
+            mediaKindOf(MediaItemData(FakeUri("content://media/external/video/media/2"), "movie.mp4")),
+        )
+        assertEquals(
+            MediaKind.AUDIO,
+            mediaKindOf(MediaItemData(FakeUri("content://private/copy"), "voice.flac")),
+        )
+        assertEquals(
+            MediaKind.VIDEO,
+            mediaKindOf(MediaItemData(FakeUri("content://private/copy"), "clip.mkv")),
+        )
     }
 }
 

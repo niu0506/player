@@ -28,12 +28,11 @@ internal class FileDeletionController(
         single.delete(uri, onFinished)
     }
 
-    fun deleteFile(uri: Uri, onFinished: (() -> Unit)? = null) = single.delete(uri, onFinished)
+    fun deleteFile(uri: Uri) = single.delete(uri)
 
     fun deleteFiles(uris: List<Uri>) {
         if (uris.isEmpty()) return
         if (platform.sdkInt >= Build.VERSION_CODES.R) {
-            pending.pendingBatchDeleteRemainderUris = null
             batch.requestSystemDeleteBatch(uris)
         } else {
             batch.enqueueLegacy(uris)
@@ -81,13 +80,9 @@ private class SingleFileDeletion(
     fun delete(uri: Uri, onFinished: (() -> Unit)? = null) {
         pendingCompletion = onFinished
         when (resolveDeleteStrategy(platform.sdkInt, platform.hasLegacyWritePermission())) {
-            DeleteStrategy.SYSTEM_DELETE_REQUEST -> {
-                if (platform.sdkInt >= Build.VERSION_CODES.R) deleteWithSystemRequest(uri)
-            }
+            DeleteStrategy.SYSTEM_DELETE_REQUEST -> deleteWithSystemRequest(uri)
 
-            DeleteStrategy.DIRECT_DELETE_WITH_CONSENT -> {
-                if (platform.sdkInt >= Build.VERSION_CODES.Q) deleteOnQ(uri, allowConsent = true)
-            }
+            DeleteStrategy.DIRECT_DELETE_WITH_CONSENT -> deleteOnQ(uri, allowConsent = true)
 
             DeleteStrategy.DIRECT_DELETE_LEGACY -> deleteFileOnLegacy(uri)
 
@@ -197,7 +192,6 @@ private class BatchFileDeletion(
     private var queuedFileDeleteRunning = false
 
     fun requestSystemDeleteBatch(uris: List<Uri>) {
-        if (uris.isEmpty() || platform.sdkInt < Build.VERSION_CODES.R) return
         val batch = uris.take(SYSTEM_DELETE_BATCH_SIZE)
         pending.pendingBatchDeleteUris = batch
         pending.pendingBatchDeleteRemainderUris = uris.drop(batch.size).ifEmpty { null }

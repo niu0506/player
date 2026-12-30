@@ -85,9 +85,10 @@ internal class DeletionCoordinator(
     private fun undoDelete() {
         val pending = pendingDeletion ?: return
         pendingDeletion = null
-        // 撤销窗口内扫描可能已把该文件加回，避免重复插入
-        if (indexOfMediaUri(editor.getPlaylist(), pending.item.uri.toString()) < 0) {
-            val updated = editor.restoreItem(pending.item, pending.index)
+        // 撤销窗口内扫描可能已把该文件加回；仓库的恢复逻辑本身幂等，这里只避免重复渲染。
+        val before = editor.getPlaylist()
+        val updated = editor.restoreItem(pending.item, pending.index)
+        if (updated !== before) {
             ui.renderPlaylist(updated)
             ui.rebuildQueue()
         }
@@ -113,10 +114,7 @@ internal class DeletionCoordinator(
             if (idx >= 0) item to idx else null
         }.sortedBy { it.second }
         if (indexed.isEmpty()) return
-        deleteHint?.dismiss()
-        pendingDeletion?.let(::commitPendingDeletion)
-        batchDeleteHint?.dismiss()
-        pendingBatchRemoval?.let(::commitPendingBatchRemoval)
+        settlePending()
         val updated = editor.removeItems(indexed.map { it.first.uri.toString() })
         ui.renderPlaylist(updated)
         ui.rebuildQueueAndClearPending()
@@ -158,10 +156,7 @@ internal class DeletionCoordinator(
         val current = editor.getPlaylist()
         if (index !in current.indices) return
         // 上一笔删除先落定，避免撤销窗口叠加
-        deleteHint?.dismiss()
-        pendingDeletion?.let(::commitPendingDeletion)
-        batchDeleteHint?.dismiss()
-        pendingBatchRemoval?.let(::commitPendingBatchRemoval)
+        settlePending()
         val item = current[index]
         ui.removeFromQueue(item.uri)
         val updated = editor.removeItem(item.uri)

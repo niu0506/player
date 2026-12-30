@@ -125,15 +125,12 @@ class MediaStoreScanner(private val context: Context) {
     }
 
     private fun folderKeyOf(cursor: Cursor, folderIdx: Int): String {
-        if (folderIdx < 0) return ""
-        return runCatching {
-            val raw = cursor.getString(folderIdx) ?: return@runCatching ""
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                folderKeyFromRelativePath(raw)
-            } else {
-                folderKeyFromAbsolutePath(raw, storageRoot)
-            }
-        }.getOrDefault("")
+        val raw = cursor.getString(folderIdx) ?: return ""
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            folderKeyFromRelativePath(raw)
+        } else {
+            folderKeyFromAbsolutePath(raw, storageRoot)
+        }
     }
 }
 

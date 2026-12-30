@@ -8,7 +8,6 @@
     xmlns:app="http://schemas.android.com/apk/res-auto">
 
     <LinearLayout
-        android:id="@+id/np_top_bar"
         android:layout_width="match_parent"
         android:layout_height="@dimen/np_topbar_height"
         android:orientation="horizontal"
@@ -300,7 +299,6 @@
                   同一行内统一高度与宽度，倍速与播放模式/音轨保持同一水平线。
                 -->
                 <LinearLayout
-                    android:id="@+id/np_tool_grid"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="@dimen/space_12"
@@ -309,7 +307,6 @@
                     android:paddingEnd="@dimen/gutter_page">
 
                     <LinearLayout
-                        android:id="@+id/np_tool_row_primary"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:orientation="horizontal"

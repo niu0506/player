@@ -29,12 +29,10 @@ class ExternalOpenCoordinatorTest {
         var onResolve: suspend (Uri) -> String? = { "clip.mp4" }
         var onCanUseOriginal: suspend (Uri, Int) -> Boolean = { _, _ -> true }
         var onCopy: suspend (Uri, String) -> Uri? = { _, _ -> FakeUri("file:///copy/clip.mp4") }
-        val resolved = mutableListOf<Uri>()
         val flagValues = mutableListOf<Int>()
         val copied = mutableListOf<Uri>()
 
         override suspend fun resolveDisplayName(uri: Uri): String? {
-            resolved += uri
             return onResolve(uri)?.takeIf { it.isNotBlank() }
         }
 

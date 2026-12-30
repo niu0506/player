@@ -120,8 +120,6 @@ class QueueBinderTest {
         var resetCalls = 0
         var clearPendingDropsCalls = 0
         var persistCalls = 0
-        var clearForResetCalls = 0
-        var prepareResetCalls = 0
 
         override fun resetErrorRun() {
             resetCalls++
@@ -137,13 +135,9 @@ class QueueBinderTest {
             persistCalls++
         }
 
-        override fun clearProgressForReset() {
-            clearForResetCalls++
-        }
+        override fun clearProgressForReset() = Unit
 
-        override fun prepareForLibraryReset() {
-            prepareResetCalls++
-        }
+        override fun prepareForLibraryReset() = Unit
     }
 
     private class FakeQueueEnvironment(initial: List<MediaItemData>) : QueueEnvironment {

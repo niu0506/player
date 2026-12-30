@@ -8,12 +8,15 @@
 
   注意：activity_main 里 <include> 的 layout_height 会覆盖本文件根布局高度，
   因此这里用 minHeight + 精确内容高度保证最终仍是 62dp。
+  根节点不能用 <merge>：include 的 id 与 ViewBinding 的 binding.miniPlayer 依赖根布局。
 -->
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
+    xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:minHeight="@dimen/chrome_mini_height">
+    android:minHeight="@dimen/chrome_mini_height"
+    tools:ignore="MergeRootFrame">
 
     <LinearLayout
         android:layout_width="match_parent"

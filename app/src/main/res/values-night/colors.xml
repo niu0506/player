@@ -61,7 +61,5 @@
     <color name="media_scrim_bottom">#CC000000</color>
     <color name="media_black">#FF05070B</color>
     <color name="media_on_accent">#FF04121F</color>
-    <!-- 媒体控件涟漪：叠在画面上，固定浅色半透明 -->
-    <color name="media_ripple">#33FFFFFF</color>
     <color name="eq_on_media">#FF3FD9C2</color>
 </resources>

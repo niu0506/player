@@ -63,7 +63,7 @@ internal class UpdateStore(context: Context) {
         )
     }
 
-    fun persistDownload(pending: PendingDownload) {
+    private fun persistDownload(pending: PendingDownload) {
         downloadPrefs.edit {
             putLong(KEY_DOWNLOAD_ID, pending.id)
                 .putString(KEY_DOWNLOAD_VERSION, pending.version)
@@ -90,32 +90,39 @@ internal class UpdateStore(context: Context) {
         }
     }
 
-    /** 查询下载状态；失败按 STATUS_FAILED 处理。 */
-    fun queryDownloadStatus(id: Long): Int {
-        val cursor = try {
-            downloadManager.query(DownloadManager.Query().setFilterById(id))
-        } catch (_: Exception) {
-            return DownloadManager.STATUS_FAILED
-        } ?: return DownloadManager.STATUS_FAILED
-        return cursor.use {
-            if (it.moveToFirst()) {
-                it.getInt(it.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS))
-            } else {
-                DownloadManager.STATUS_FAILED
+    /**
+     * 查询下载状态；查询本身失败返回 null，由调用方按「未知」保守处理。
+     *
+     * 不能把查询异常映射成 STATUS_FAILED：那会被当成下载失败而清掉登记、重复入队。
+     */
+    fun queryDownloadStatus(id: Long): Int? {
+        return try {
+            val cursor = downloadManager.query(DownloadManager.Query().setFilterById(id))
+                ?: return null
+            cursor.use {
+                if (it.moveToFirst()) {
+                    it.getInt(it.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS))
+                } else {
+                    DownloadManager.STATUS_FAILED
+                }
             }
+        } catch (e: Exception) {
+            Log.w(TAG, "查询下载状态失败: $id", e)
+            null
         }
     }
 
     fun hasActiveDownload(): Boolean {
         val pending = readPendingDownload() ?: return false
-        return queryDownloadStatus(pending.id) != DownloadManager.STATUS_FAILED
+        val status = queryDownloadStatus(pending.id) ?: return true
+        return status != DownloadManager.STATUS_FAILED
     }
 
     /**
      * 入队下载到应用专属外部目录，下载产物即最终校验位置，不再复制第二份。
      * DownloadManager 只接受 file://，这里用 setDestinationInExternalFilesDir 满足该限制。
      */
-    fun enqueueDownload(url: String, version: String, sha256: String?): PendingDownload {
+    fun enqueueDownload(url: String, version: String, sha256: String?) {
         val fileName = apkFileName(version)
         // 丢弃上次校验的副本，避免指向旧版本
         cleanupUpdateApks()
@@ -126,7 +133,7 @@ internal class UpdateStore(context: Context) {
             .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
             .setDestinationInExternalFilesDir(appContext, VERIFIED_APK_DIR, fileName)
         val id = downloadManager.enqueue(request)
-        return PendingDownload(id, version, sha256).also(::persistDownload)
+        persistDownload(PendingDownload(id, version, sha256))
     }
 
     fun installedVersionName(): String? = try {
@@ -169,9 +176,7 @@ internal class UpdateStore(context: Context) {
                     return ApkValidationResult(ApkValidation.INVALID)
                 }
                 val actualVersion = info.versionName
-                if (pending.version.isNotBlank() &&
-                    (actualVersion.isNullOrBlank() || actualVersion != pending.version)
-                ) {
+                if (actualVersion.isNullOrBlank() || actualVersion != pending.version) {
                     return ApkValidationResult(ApkValidation.INVALID)
                 }
                 val actualHash = toHex(digest.digest())
@@ -204,7 +209,6 @@ internal class UpdateStore(context: Context) {
         const val KEY_DOWNLOAD_VERSION = "downloadVersion"
         const val KEY_DOWNLOAD_SHA256 = "downloadSha256"
         const val KEY_INSTALL_DECLINED = "installDeclined"
-        const val APK_MIME = "application/vnd.android.package-archive"
         const val APK_NAME_PREFIX = "player-v"
         const val APK_NAME_SUFFIX = "-release.apk"
         const val VERIFIED_APK_DIR = "updates"

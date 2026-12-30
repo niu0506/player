@@ -31,10 +31,6 @@ internal fun item(uri: String): MediaItemData = MediaItemData(FakeUri(uri), uri)
 internal fun item(uri: String, name: String, duration: Long = 0L, folder: String = "") =
     MediaItemData(FakeUri(uri), name, duration, folder)
 
-/** Redesign 逻辑测试使用的媒体条目构造。 */
-internal fun media(uri: String, name: String, duration: Long = 0L, folder: String = "") =
-    MediaItemData(FakeUri(uri), name, duration, folder)
-
 internal class FakePlaylistEditor(initial: List<MediaItemData>) : PlaylistEditor {
     var items: List<MediaItemData> = initial
 
@@ -121,35 +117,26 @@ internal data class BatchConfirmCall(
 )
 
 internal class FakeDeletionUi : DeletionUi {
-    val renders = mutableListOf<List<MediaItemData>>()
     val snacks = mutableListOf<SnackCall>()
     val undoHints = mutableListOf<UndoHintCall>()
     val removeFromQueueCalls = mutableListOf<Uri>()
     val batchConfirms = mutableListOf<BatchConfirmCall>()
     var rebuildQueueCalls = 0
-    var rebuildQueueAndClearPendingCalls = 0
     var syncPlaybackUiCalls = 0
-    var syncAdapterCalls = 0
     var exitSelectionCalls = 0
     var deleteConfirmItem: MediaItemData? = null
     var deleteConfirmAction: (() -> Unit)? = null
     var batchConfirmAction: (() -> Unit)? = null
 
-    override fun syncAdapterPlayingState() {
-        syncAdapterCalls++
-    }
+    override fun syncAdapterPlayingState() = Unit
 
-    override fun renderPlaylist(list: List<MediaItemData>) {
-        renders += list
-    }
+    override fun renderPlaylist(list: List<MediaItemData>) = Unit
 
     override fun rebuildQueue() {
         rebuildQueueCalls++
     }
 
-    override fun rebuildQueueAndClearPending() {
-        rebuildQueueAndClearPendingCalls++
-    }
+    override fun rebuildQueueAndClearPending() = Unit
 
     override fun syncPlaybackUi() {
         syncPlaybackUiCalls++

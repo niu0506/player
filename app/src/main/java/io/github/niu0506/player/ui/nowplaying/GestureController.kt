@@ -33,6 +33,9 @@ import io.github.niu0506.player.ui.common.volumeTarget
 import kotlin.math.abs
 import kotlin.math.max
 
+internal const val GESTURE_PREFS_NAME = "gesture_settings"
+internal const val KEY_MANUAL_BRIGHTNESS = "manual_brightness"
+
 /**
  * 播放器手势：单击显隐控制栏；双击左/中/右区域快退/播放暂停/快进；
  * 横滑快进快退；左半屏调亮度、右半屏调音量。
@@ -50,8 +53,6 @@ class GestureController(
     private val onSingleTap: (() -> Unit)? = null,
 ) {
     private companion object {
-        const val BRIGHTNESS_PREFS = "gesture_settings"
-        const val KEY_BRIGHTNESS = "manual_brightness"
         const val OVERLAY_HIDE_DELAY_MS = 800L
 
         /** 判定手势方向所需的最小累计位移，避免抖动与对角滑动在第一帧就被定型。 */
@@ -64,7 +65,7 @@ class GestureController(
     private val handler = Handler(Looper.getMainLooper())
 
     private val brightnessPrefs by lazy {
-        activity.getSharedPreferences(BRIGHTNESS_PREFS, Context.MODE_PRIVATE)
+        activity.getSharedPreferences(GESTURE_PREFS_NAME, Context.MODE_PRIVATE)
     }
     private var hideScheduled = false
     private val hideOverlayRunnable = Runnable {
@@ -97,8 +98,8 @@ class GestureController(
     @SuppressLint("ClickableViewAccessibility")
     fun setup() {
         // 存在手动亮度值即表示手动模式；恢复“跟随系统”时会删除该键。
-        if (brightnessPrefs.contains(KEY_BRIGHTNESS)) {
-            applyBrightness(brightnessPrefs.getFloat(KEY_BRIGHTNESS, 0.5f), persist = false)
+        if (brightnessPrefs.contains(KEY_MANUAL_BRIGHTNESS)) {
+            applyBrightness(brightnessPrefs.getFloat(KEY_MANUAL_BRIGHTNESS, 0.5f), persist = false)
         }
         val detector = GestureDetector(activity, object : GestureDetector.SimpleOnGestureListener() {
 
@@ -364,7 +365,7 @@ class GestureController(
         lp.screenBrightness = value.coerceIn(MIN_SCREEN_BRIGHTNESS, 1f)
         activity.window.attributes = lp
         if (persist) brightnessPrefs.edit {
-            putFloat(KEY_BRIGHTNESS, lp.screenBrightness)
+            putFloat(KEY_MANUAL_BRIGHTNESS, lp.screenBrightness)
         }
     }
 
@@ -373,7 +374,7 @@ class GestureController(
         lp.screenBrightness = -1f
         activity.window.attributes = lp
         brightnessPrefs.edit {
-            remove(KEY_BRIGHTNESS)
+            remove(KEY_MANUAL_BRIGHTNESS)
         }
     }
 

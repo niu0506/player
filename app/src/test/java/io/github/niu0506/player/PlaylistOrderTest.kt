@@ -91,10 +91,10 @@ class PlaylistLoadOrderTest {
 class PlaylistOrderModeTest {
 
     private val items = listOf(
-        media("u1", "第10集.mkv", 120_000, "剧集/第1季"),
-        media("u2", "第2集.mkv", 60_000, "剧集/第1季"),
-        media("u3", "Alpha.mp3", 300_000, "音乐"),
-        media("u4", "未知.mp3", 0, "音乐"),
+        item("u1", "第10集.mkv", 120_000, "剧集/第1季"),
+        item("u2", "第2集.mkv", 60_000, "剧集/第1季"),
+        item("u3", "Alpha.mp3", 300_000, "音乐"),
+        item("u4", "未知.mp3", 0, "音乐"),
     )
 
     @Test
@@ -122,7 +122,7 @@ class PlaylistOrderModeTest {
 
     @Test
     fun `move item uses final position semantics`() {
-        val original = listOf("a", "b", "c", "d").mapIndexed { i, s -> media("u$i", s) }
+        val original = listOf("a", "b", "c", "d").mapIndexed { i, s -> item("u$i", s) }
         // 0 -> 2：移除 A 后插到最终下标 2
         assertEquals(
             listOf("b", "c", "a", "d"),
@@ -142,7 +142,7 @@ class PlaylistOrderModeTest {
 
     @Test
     fun `invalid or identity moves return same instance`() {
-        val original = listOf(media("u0", "a"), media("u1", "b"))
+        val original = listOf(item("u0", "a"), item("u1", "b"))
         assertTrue(movePlaylistItem(original, 0, 0) === original)
         assertTrue(movePlaylistItem(original, -1, 1) === original)
         assertTrue(movePlaylistItem(original, 0, 2) === original)
@@ -151,14 +151,14 @@ class PlaylistOrderModeTest {
 
     @Test
     fun `move by key matches normalized uri`() {
-        val original = listOf(media("content://x/a?token=1", "a"), media("content://x/b", "b"), media("content://x/c", "c"))
+        val original = listOf(item("content://x/a?token=1", "a"), item("content://x/b", "b"), item("content://x/c", "c"))
         val moved = movePlaylistItemByKey(original, "content://x/c", "content://x/a/")
         assertEquals(listOf("c", "a", "b"), moved.map { it.name })
     }
 
     @Test
     fun `batch removal drops missing keys and duplicates safely`() {
-        val original = listOf(media("a", "a"), media("b", "b"), media("c", "c"))
+        val original = listOf(item("a", "a"), item("b", "b"), item("c", "c"))
         val result = playlistWithoutUris(original, listOf("a?t=1", "c", "missing"))
         assertEquals(listOf("b"), result.map { it.name })
         assertTrue(playlistWithoutUris(original, emptyList()) === original)
@@ -166,23 +166,23 @@ class PlaylistOrderModeTest {
 
     @Test
     fun `external item appends at end in manual mode and sorts otherwise`() {
-        val manual = listOf(media("a", "a"), media("c", "c"))
-        val appended = playlistWithExternalItem(manual, media("b", "b"), PlaylistOrderMode.MANUAL)
+        val manual = listOf(item("a", "a"), item("c", "c"))
+        val appended = playlistWithExternalItem(manual, item("b", "b"), PlaylistOrderMode.MANUAL)
         assertEquals(listOf("a", "c", "b"), appended.map { it.name })
-        val sorted = playlistWithExternalItem(manual, media("b", "b"))
+        val sorted = playlistWithExternalItem(manual, item("b", "b"))
         assertEquals(listOf("a", "b", "c"), sorted.map { it.name })
     }
 
     @Test
     fun `scan keeps manual order and appends new items`() {
         val current = listOf(
-            media("v1", "第3集.mkv", 60_000, "剧集"),
-            media("v2", "第1集.mkv", 60_000, "剧集"),
+            item("v1", "第3集.mkv", 60_000, "剧集"),
+            item("v2", "第1集.mkv", 60_000, "剧集"),
         )
         val scanned = listOf(
-            media("v1", "第3集.mkv", 60_000, "剧集"),
-            media("v2", "第1集.mkv", 60_000, "剧集"),
-            media("v3", "第2集.mkv", 60_000, "剧集"),
+            item("v1", "第3集.mkv", 60_000, "剧集"),
+            item("v2", "第1集.mkv", 60_000, "剧集"),
+            item("v3", "第2集.mkv", 60_000, "剧集"),
         )
         val result = reconcilePlaylist(current, scanned, emptyList(), emptySet(), PlaylistOrderMode.MANUAL)
         assertEquals(listOf("v1", "v2", "v3"), result.playlist.map { it.uri.toString() })
@@ -192,13 +192,13 @@ class PlaylistOrderModeTest {
     @Test
     fun `scan removes missing items without disturbing manual order of survivors`() {
         val current = listOf(
-            media("v1", "c.mkv", 60_000, "剧集"),
-            media("v2", "a.mkv", 60_000, "剧集"),
-            media("v3", "b.mkv", 60_000, "剧集"),
+            item("v1", "c.mkv", 60_000, "剧集"),
+            item("v2", "a.mkv", 60_000, "剧集"),
+            item("v3", "b.mkv", 60_000, "剧集"),
         )
         val scanned = listOf(
-            media("v1", "c.mkv", 60_000, "剧集"),
-            media("v3", "b.mkv", 60_000, "剧集"),
+            item("v1", "c.mkv", 60_000, "剧集"),
+            item("v3", "b.mkv", 60_000, "剧集"),
         )
         val result = reconcilePlaylist(current, scanned, null, setOf("v2"), PlaylistOrderMode.MANUAL)
         assertEquals(listOf("v1", "v3"), result.playlist.map { it.uri.toString() })
@@ -208,10 +208,10 @@ class PlaylistOrderModeTest {
 
     @Test
     fun `scan default mode behavior is unchanged`() {
-        val current = listOf(media("v2", "a.mkv", 60_000, "剧集"))
+        val current = listOf(item("v2", "a.mkv", 60_000, "剧集"))
         val scanned = listOf(
-            media("v2", "a.mkv", 60_000, "剧集"),
-            media("v1", "b.mkv", 60_000, "剧集"),
+            item("v2", "a.mkv", 60_000, "剧集"),
+            item("v1", "b.mkv", 60_000, "剧集"),
         )
         val result = reconcilePlaylist(current, scanned, null, emptySet())
         assertEquals(listOf("v2", "v1"), result.playlist.map { it.uri.toString() })
