@@ -150,7 +150,6 @@
                 android:id="@+id/btn_scan"
                 style="@style/Widget.Player.ScanButton"
                 android:layout_marginStart="@dimen/space_4"
-                app:drawableStartCompat="@drawable/ic_scan"
                 android:text="@string/scan_local" />
         </LinearLayout>
 

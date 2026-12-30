@@ -38,6 +38,8 @@ class PlayerService : MediaSessionService(), PlaybackHost {
 
     private lateinit var playback: PlaybackCoordinator
 
+    private lateinit var focusController: PlaybackFocusController
+
     private lateinit var repository: PlayerRepository
 
     private val player: Player?
@@ -84,7 +86,12 @@ class PlayerService : MediaSessionService(), PlaybackHost {
             }
         }
 
+        override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+            focusController.onPlayWhenReadyChanged(playWhenReady)
+        }
+
         override fun onPlaybackStateChanged(playbackState: Int) {
+            focusController.onPlaybackStateChanged(playbackState)
             if (playbackState != Player.STATE_ENDED) return
             val player = this@PlayerService.player ?: return
             // 顺序播放到末尾后主动暂停
@@ -177,6 +184,7 @@ class PlayerService : MediaSessionService(), PlaybackHost {
     }
 
     override fun prepareForLibraryReset() {
+        focusController.release()
         player?.stop()
         player?.clearMediaItems()
         resetErrorRun()
@@ -232,7 +240,8 @@ class PlayerService : MediaSessionService(), PlaybackHost {
                     .setUsage(C.USAGE_MEDIA)
                     .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
                     .build(),
-                true
+                // 焦点由 PlaybackFocusController 自管：失焦后保留播放意图并自动续播
+                false
             )
             // 本地播放期间保持 CPU 唤醒（无需 Wi-Fi 锁）
             .setWakeMode(C.WAKE_MODE_LOCAL)
@@ -241,6 +250,7 @@ class PlayerService : MediaSessionService(), PlaybackHost {
             .setSeekBackIncrementMs(15_000)
             .setSeekForwardIncrementMs(15_000)
             .build()
+        focusController = PlaybackFocusController(this, player)
         player.addListener(playerEventListener)
         mediaSession = buildMediaSession(player)
     }
@@ -412,6 +422,7 @@ class PlayerService : MediaSessionService(), PlaybackHost {
         destroyed = true
         cancelProgressTicker()
         persistProgress()
+        focusController.release()
         mediaSession?.run {
             player.release()
             release()
