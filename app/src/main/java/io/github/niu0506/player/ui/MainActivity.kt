@@ -1,4 +1,3 @@
-// 界面入口：服务连接与生命周期；列表、播放、扫描、设置等职责拆在同包 MainActivity*.kt。
 package io.github.niu0506.player.ui
 
 import android.content.Intent
@@ -26,33 +25,21 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.session.MediaController
 import com.google.android.material.bottomsheet.BottomSheetDialog
 import com.google.common.util.concurrent.ListenableFuture
+import io.github.niu0506.player.LibraryResetCoordinator
 import io.github.niu0506.player.LibraryScanCoordinator
+import io.github.niu0506.player.MediaFilter
+import io.github.niu0506.player.MediaItemData
+import io.github.niu0506.player.PlaybackCoordinator
 import io.github.niu0506.player.PlayerApp
+import io.github.niu0506.player.PlayerRepository
+import io.github.niu0506.player.PlayerService
+import io.github.niu0506.player.QueueBinder
 import io.github.niu0506.player.R
-import io.github.niu0506.player.data.PlayerRepository
+import io.github.niu0506.player.UpdateManager
 import io.github.niu0506.player.databinding.ActivityMainBinding
-import io.github.niu0506.player.domain.MediaFilter
-import io.github.niu0506.player.model.MediaItemData
-import io.github.niu0506.player.playback.LibraryResetCoordinator
-import io.github.niu0506.player.playback.PlaybackCoordinator
-import io.github.niu0506.player.playback.PlayerService
-import io.github.niu0506.player.playback.uriString
-import io.github.niu0506.player.ui.common.ChromeMetrics
-import io.github.niu0506.player.ui.common.HintMetrics
-import io.github.niu0506.player.ui.common.clearHintHost
-import io.github.niu0506.player.ui.common.hasPlayableVideo
-import io.github.niu0506.player.ui.common.snackError
-import io.github.niu0506.player.ui.deletion.DeletionCoordinator
-import io.github.niu0506.player.ui.external.ExternalOpenCoordinator
-import io.github.niu0506.player.ui.library.LibraryAdapter
-import io.github.niu0506.player.ui.library.LibraryChromeController
-import io.github.niu0506.player.ui.library.ScanFeedbackController
-import io.github.niu0506.player.ui.nowplaying.GestureController
-import io.github.niu0506.player.ui.nowplaying.PlaybackUiController
-import io.github.niu0506.player.ui.nowplaying.PlayerSurfaceController
-import io.github.niu0506.player.ui.nowplaying.TrackSelectionController
-import io.github.niu0506.player.ui.queue.QueueBinder
-import io.github.niu0506.player.update.UpdateManager
+import io.github.niu0506.player.uriString
+
+// 界面入口：服务连接与生命周期；列表、播放、扫描、设置等职责拆在同包 MainActivity*.kt。
 
 /** 单 Activity 入口：承载外壳与生命周期，具体职责由同包 MainActivity*.kt 扩展拆分。 */
 @OptIn(UnstableApi::class)
@@ -174,13 +161,6 @@ class MainActivity : AppCompatActivity() {
         ActivityResultContracts.StartIntentSenderForResult()
     ) { result ->
         deletionCoordinator.fileDeletion.onSystemDeleteResult(result.resultCode == RESULT_OK)
-    }
-
-    /** API 28 及以下删除公共存储文件所需的写权限。 */
-    internal val writeStoragePermission = registerForActivityResult(
-        ActivityResultContracts.RequestPermission()
-    ) { granted ->
-        deletionCoordinator.fileDeletion.onWritePermissionResult(granted)
     }
 
     internal val mainHandler = Handler(Looper.getMainLooper())

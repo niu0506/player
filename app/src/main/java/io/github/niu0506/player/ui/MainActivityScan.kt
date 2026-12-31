@@ -1,4 +1,3 @@
-// 扫描、外部打开、删除与本地数据重置：MainActivity 的适配器与扩展。
 @file:Suppress("TooManyFunctions")
 package io.github.niu0506.player.ui
 
@@ -8,33 +7,15 @@ import android.view.View
 import androidx.annotation.StringRes
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
+import io.github.niu0506.player.ExternalMediaStore
+import io.github.niu0506.player.MediaItemData
 import io.github.niu0506.player.R
-import io.github.niu0506.player.data.ExternalMediaStore
-import io.github.niu0506.player.data.findMediaItemIndexByUri
-import io.github.niu0506.player.model.MediaItemData
-import io.github.niu0506.player.ui.common.HintHandle
-import io.github.niu0506.player.ui.common.HintKind
-import io.github.niu0506.player.ui.common.ShapeBackgrounds
-import io.github.niu0506.player.ui.common.showConfirmDialog
-import io.github.niu0506.player.ui.common.showHint
-import io.github.niu0506.player.ui.common.snackErrorLong
-import io.github.niu0506.player.ui.common.snackMessage
-import io.github.niu0506.player.ui.common.snackSuccess
-import io.github.niu0506.player.ui.deletion.AndroidFileDeletePlatform
-import io.github.niu0506.player.ui.deletion.DeletionCoordinator
-import io.github.niu0506.player.ui.deletion.DeletionUi
-import io.github.niu0506.player.ui.deletion.FileDeletionController
-import io.github.niu0506.player.ui.deletion.PlaylistEditor
-import io.github.niu0506.player.ui.external.AndroidExternalOpenPlatform
-import io.github.niu0506.player.ui.external.ExternalOpenCoordinator
-import io.github.niu0506.player.ui.external.ExternalOpenHost
-import io.github.niu0506.player.ui.library.ScanCommands
-import io.github.niu0506.player.ui.library.ScanFeedbackController
-import io.github.niu0506.player.ui.library.ScanHost
-import io.github.niu0506.player.ui.library.ScanUi
+import io.github.niu0506.player.findMediaItemIndexByUri
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+
+// 扫描、外部打开、删除与本地数据重置：MainActivity 的适配器与扩展。
 
 /** 删除协调器到界面的适配：把 [DeletionUi] 调用映射回 Activity 现有的渲染与提示。 */
 internal class DeletionUiAdapter(private val activity: MainActivity) : DeletionUi {
@@ -84,17 +65,6 @@ internal class DeletionUiAdapter(private val activity: MainActivity) : DeletionU
     ) {
         val message = if (arg == null) activity.getString(messageRes) else activity.getString(messageRes, arg)
         activity.snackMessage(message, long = long, kind = kind)
-    }
-
-    override fun showDeleteFileConfirm(item: MediaItemData, onConfirm: () -> Unit) {
-        activity.showConfirmDialog(
-            title = activity.getString(R.string.delete_file_title),
-            message = activity.getString(R.string.delete_file_message, item.name),
-            positive = activity.getString(R.string.delete_file_confirm),
-            negative = activity.getString(R.string.cancel),
-            destructive = true,
-            onConfirm = onConfirm,
-        )
     }
 
     override fun showBatchDeleteConfirm(
@@ -151,15 +121,9 @@ internal fun MainActivity.createDeletionCoordinator(): DeletionCoordinator {
                             androidx.activity.result.IntentSenderRequest.Builder(sender).build()
                         )
                     },
-                    launchWritePermission = {
-                        writeStoragePermission.launch(
-                            android.Manifest.permission.WRITE_EXTERNAL_STORAGE
-                        )
-                    },
                 ),
                 ui = ui,
                 callbacks = callbacks,
-                scope = lifecycleScope,
             )
         },
     )

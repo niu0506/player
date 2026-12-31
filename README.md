@@ -7,7 +7,7 @@ Android 本地音视频播放器：Kotlin + 单 Activity + `MediaSessionService`
 - **媒体库**：扫描 MediaStore 视频与音频，按文件夹自然序分组；支持搜索与全部 / 视频 / 音频筛选。
 - **播放**：后台与锁屏播放、按 URI 断点续播、顺序 / 列表循环 / 单曲循环 / 随机四种模式、1x / 2x 两档倍速、多音轨与内嵌字幕。
 - **播放界面**：迷你栏、播放页、全屏、画中画共用同一个 `PlayerView`；全屏支持双击快进快退、横滑 seek、亮度 / 音量手势。
-- **播放队列**：底部队列抽屉显示权威顺序，支持拖拽排序与 TalkBack 上移 / 下移；按 URI key 提交，列表扫描更新时不会移错条目。
+- **播放队列**：底部队列抽屉显示当前权威顺序并高亮正在播放项，点击条目即可切换播放。
 - **媒体管理**：多选、左滑删除、操作抽屉；设备文件走系统删除确认，外部文件只移出播放列表，删除支持撤销。
 - **外部文件**：`ACTION_VIEW` / `ACTION_SEND` 打开的文件可直接加入播放；库内已有文件在具备读取权限时引用原 URI，其他来源优先申请持久读权限，否则复制到应用私有目录。
 - **更新**：GitHub Releases 检查更新，`DownloadManager` 下载，安装前校验包名、`versionName` 与 SHA-256。
@@ -15,52 +15,66 @@ Android 本地音视频播放器：Kotlin + 单 Activity + `MediaSessionService`
 
 ## 构建
 
-要求 JDK 21 与 Android SDK（`compileSdk` / `targetSdk` 37，`minSdk` 24，源码兼容 Java 17）；SDK 路径写入 `local.properties` 的 `sdk.dir`。
+要求 JDK 21 与 Android SDK（`compileSdk` / `targetSdk` 37，`minSdk` 30，源码兼容 Java 17）；SDK 路径写入 `local.properties` 的 `sdk.dir`。
 
 ```bash
 ./gradlew assembleDebug             # 调试包
 ./gradlew assembleRelease           # 发布包（无签名信息时产出 *-unsigned.apk）
 ./gradlew assembleStaging           # 同 release 混淆 / 资源压缩的预发布包（debug 签名，包名 .staging）
 ./gradlew testDebugUnitTest         # JVM 单元测试
-./gradlew connectedDebugAndroidTest # 模拟器 / 真机：Room 迁移回归与冷启动冒烟
+./gradlew connectedDebugAndroidTest # 模拟器 / 真机：冷启动冒烟
 ./gradlew lintDebug                 # 静态检查
 ./gradlew ktlintCheck               # Kotlin 代码风格检查
 ./gradlew detekt                    # Kotlin 静态分析
 ```
 
 - ktlint 规则见 `.editorconfig`（与紧凑换行冲突的纯排版规则暂未启用）；detekt 配置与历史基线见 `config/detekt/`。
-- `androidTest` 将 `app/schemas` 作为 assets 打包，供 `MigrationTestHelper` 校验 `MIGRATION_1_2` / `MIGRATION_2_3`。
 - 签名优先读环境变量 `KEYSTORE_FILE` / `KEYSTORE_PASSWORD` / `KEY_ALIAS` / `KEY_PASSWORD`，其次 `keystore.properties`；均缺失时本地跳过签名。
 - 版本号与更新说明统一维护在 `version.json`，发布时更新并推送同名 `v<versionName>` tag。
 
 ## 技术栈
 
-Kotlin、Media3 / ExoPlayer、Room、AndroidX、ViewBinding、Material 3、Kotlin Coroutines；JUnit 4、AndroidX Test / room-testing、ktlint、detekt。
+Kotlin、Media3 / ExoPlayer、Room、AndroidX、ViewBinding、Material 3、Kotlin Coroutines；JUnit 4、AndroidX Test、ktlint、detekt。
 
 ## 项目结构
 
+约束：`app/src` 下每个 Kotlin 文件不超过 500 行；主源码只保留根核心包与 `ui` 两个包。
+
 ```
 app/src/main/java/io/github/niu0506/player/
-├── PlayerApp.kt        # 入口、依赖容器 AppContainer、媒体库扫描协调
-├── model/MediaKey.kt   # 播放列表条目模型、媒体身份键与 URI 归一化
-├── data/
-│   ├── PlayerRepository.kt    # 数据层门面：播放列表 / 播放状态 / 缺失记录 store
-│   ├── RepositoryCore.kt      # 持久化引擎、KV 键、Room 实体 / DAO / 数据库与迁移
-│   ├── PlaylistStore.kt       # 播放列表状态、排序与扫描对账
-│   ├── MediaStoreScanner.kt   # MediaStore 扫描、读取权限与查询辅助
-│   └── ExternalMediaStore.kt  # 外部文件持久授权与私有目录复制
-├── domain/             # PlaybackPolicy / PlaylistPolicy / PlaylistOperations（纯逻辑与状态机）
-├── playback/           # PlayerService（MediaSessionService）、PlaybackCoordinator（含重置与进度缓存）
-├── update/             # UpdateManager（检查 / 下载 / 安装）、UpdateStore（下载登记与校验）
+├── PlayerApp.kt               # 入口、依赖容器 AppContainer、媒体库扫描协调
+├── MediaStore.kt              # MediaStore 扫描、读取权限、外部文件授权与私有副本
+├── RepositoryCore.kt          # Room 实体 / DAO / 数据库、持久化引擎、KV 键
+├── PlayerRepository.kt        # 数据层门面：播放列表 / 进度 / 缺失记录 store
+├── PlaylistStore.kt           # 播放列表状态、排序与扫描对账
+├── PlaylistOperations.kt      # 列表纯逻辑：自然排序、增删改与落盘差分
+├── PlaylistPolicy.kt          # MediaKey / MediaItemData、队列差分与列表判定规则
+├── PlaybackPolicy.kt          # 播放模式、倍速、进度与息屏策略
+├── PlaybackCoordinator.kt     # 播放协调、重置协调、进度缓存与跳过策略
+├── PlaybackFocusController.kt # 音频焦点自管理
+├── PlayerService.kt           # MediaSessionService 播放服务
+├── QueueBinder.kt             # 播放队列绑定、差分重建与断点恢复
+├── UpdateManager.kt           # 检查 / 下载 / 校验 / 安装更新
+├── UpdateStore.kt             # 下载登记与 APK 校验
 └── ui/
-    ├── MainActivity*.kt       # 入口及媒体库 / 播放 / 扫描 / 设置扩展
-    ├── MainViewModel.kt       # 界面状态保存与主题偏好
-    ├── common/                # 提示、抽屉、自定义 View、进度条、代码背景与 chrome 尺寸
-    ├── library/               # 适配器、空态 / 骨架屏与扫描反馈、左滑删除
-    ├── nowplaying/            # 画面宿主与几何动画、播放界面渲染、手势、队列抽屉、轨道选择
-    ├── deletion/              # 删除 / 撤销编排与文件删除调度
-    ├── external/              # 外部打开导入与待处理请求消费
-    └── queue/                 # 播放队列绑定与差分重建
+    ├── MainActivity.kt               # 入口与外壳
+    ├── MainActivityLibrary.kt        # 媒体库扩展 + MainViewModel / ThemeController / AppTab
+    ├── MainActivityPlayback.kt       # 播放扩展与队列抽屉入口
+    ├── MainActivityScan.kt           # 扫描 / 外部打开 / 删除 / 重置扩展
+    ├── MainActivitySettings.kt       # 主题 / 设置 / 外壳装配 / 权限
+    ├── PlayerUi.kt                   # 提示胶囊、PiP/手势/进度辅助、均衡条动画
+    ├── ShapeBackgrounds.kt           # 代码生成背景、ChromeMetrics、NavColors
+    ├── ModernSheets.kt               # 底部抽屉构建器、选项与确认框
+    ├── PlayerViews.kt                # 自定义 View（声纹、比例容器、缩略图）+ 队列抽屉
+    ├── PrecisionSeekBar.kt           # 精确进度条 + 左滑删除回调
+    ├── PlayerSurfaceController.kt    # 唯一播放画面宿主
+    ├── PlayerSurfaceGeometry.kt      # 画面几何 / 变形动画 / 全屏 chrome + 轨道选择
+    ├── GestureController.kt          # 播放器手势
+    ├── PlaybackUiController.kt       # 迷你栏 / 播放页 / 全屏渲染
+    ├── LibraryAdapter.kt             # 媒体库列表适配器
+    ├── LibraryChromeController.kt    # 列表空态 / 骨架屏与扫描反馈
+    ├── DeletionCoordinator.kt        # 删除 / 撤销编排 + 文件删除调度
+    └── ExternalOpenCoordinator.kt    # 外部打开导入与待处理请求
 ```
 
 ## 核心机制

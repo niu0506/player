@@ -1,4 +1,3 @@
-// 外壳、页面切换、设置与权限：MainActivity 的扩展。
 @file:Suppress("TooManyFunctions")
 package io.github.niu0506.player.ui
 
@@ -19,26 +18,15 @@ import androidx.media3.common.util.UnstableApi
 import androidx.recyclerview.widget.DefaultItemAnimator
 import androidx.recyclerview.widget.ItemTouchHelper
 import androidx.recyclerview.widget.LinearLayoutManager
+import io.github.niu0506.player.MediaFilter
+import io.github.niu0506.player.MediaKind
 import io.github.niu0506.player.R
-import io.github.niu0506.player.data.hasAnyMediaReadAccess
+import io.github.niu0506.player.UpdateManager
 import io.github.niu0506.player.databinding.ActivityMainBinding
-import io.github.niu0506.player.domain.MediaFilter
-import io.github.niu0506.player.domain.MediaKind
-import io.github.niu0506.player.domain.mediaKindOf
-import io.github.niu0506.player.ui.common.HintMetrics
-import io.github.niu0506.player.ui.common.NavColors
-import io.github.niu0506.player.ui.common.ShapeBackgrounds
-import io.github.niu0506.player.ui.common.showThemeSheet
-import io.github.niu0506.player.ui.common.snackSuccess
-import io.github.niu0506.player.ui.library.LibraryAdapter
-import io.github.niu0506.player.ui.library.SwipeDeleteCallback
-import io.github.niu0506.player.ui.nowplaying.GESTURE_PREFS_NAME
-import io.github.niu0506.player.ui.nowplaying.GestureController
-import io.github.niu0506.player.ui.nowplaying.KEY_MANUAL_BRIGHTNESS
-import io.github.niu0506.player.ui.nowplaying.PlaybackUiController
-import io.github.niu0506.player.ui.nowplaying.PlayerSurfaceController
-import io.github.niu0506.player.update.UpdateManager
+import io.github.niu0506.player.hasAnyMediaReadAccess
+import io.github.niu0506.player.mediaKindOf
 
+// 外壳、页面切换、设置与权限：MainActivity 的扩展。
 @Suppress("LongMethod")
 internal fun MainActivity.setupShell() {
     val page = binding.libraryPage

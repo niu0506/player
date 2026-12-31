@@ -2,23 +2,6 @@ package io.github.niu0506.player
 
 import android.net.FakeUri
 import androidx.media3.common.Player
-import io.github.niu0506.player.data.mergeProgressMap
-import io.github.niu0506.player.data.withOrderedRetry
-import io.github.niu0506.player.domain.MediaKind
-import io.github.niu0506.player.domain.PlaybackErrorTracker
-import io.github.niu0506.player.domain.PlaybackMode
-import io.github.niu0506.player.domain.PlaybackProgressPolicy
-import io.github.niu0506.player.domain.firstUntriedIndex
-import io.github.niu0506.player.domain.mediaKindOf
-import io.github.niu0506.player.domain.playbackModeConfig
-import io.github.niu0506.player.domain.playbackModeOf
-import io.github.niu0506.player.domain.shouldPauseOnStopped
-import io.github.niu0506.player.domain.shouldPauseVideoOnScreenOff
-import io.github.niu0506.player.domain.shouldResumeVideoOnScreenOn
-import io.github.niu0506.player.model.MediaItemData
-import io.github.niu0506.player.model.MediaKey
-import io.github.niu0506.player.playback.isPlaylistExhausted
-import io.github.niu0506.player.playback.planErrorSkip
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -57,8 +40,8 @@ class PlaybackModeTest {
     }
 
     @Test
-    fun `shuffle wins over stale repeat state`() {
-        // 旧版本允许随机与列表循环同时存在；合并入口后统一显示随机，下一次应用模式会纠正互斥值。
+    fun `shuffle wins when repeat state is also set`() {
+        // 同时存在随机与循环参数时，统一以随机为准。
         assertEquals(PlaybackMode.SHUFFLE, playbackModeOf(true, Player.REPEAT_MODE_ALL))
         assertEquals(PlaybackMode.SHUFFLE, playbackModeOf(true, Player.REPEAT_MODE_ONE))
     }

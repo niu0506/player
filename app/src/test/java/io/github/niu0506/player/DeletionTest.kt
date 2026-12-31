@@ -1,18 +1,14 @@
 package io.github.niu0506.player
 
 import android.net.FakeUri
-import android.os.Build
-import io.github.niu0506.player.domain.DeleteStrategy
-import io.github.niu0506.player.domain.PendingDeletion
-import io.github.niu0506.player.domain.resolveDeleteStrategy
-import io.github.niu0506.player.domain.shouldCommitPendingDeletion
-import io.github.niu0506.player.model.mediaKey
-import io.github.niu0506.player.ui.deletion.DirectDeleteOutcome
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.w3c.dom.Element
+import java.io.File
+import javax.xml.parsers.DocumentBuilderFactory
 
 /** 删除与撤销协调：外部条目撤销窗口、连续删除结算与批量混合条目分流。 */
 class DeletionCoordinatorTest {
@@ -129,22 +125,18 @@ class DeletionCoordinatorTest {
     }
 
     @Test
-    fun `media store deletion asks for confirmation then delegates to the system`() {
+    fun `media store deletion goes straight to the system confirmation`() {
         val uriString = "content://media/external/video/media/7"
         val env = DeletionTestEnv(listOf(item(uriString, "视频7.mp4")))
 
         env.coordinator.requestDeleteItem(uriString)
-
-        assertEquals(uriString, env.ui.deleteConfirmItem?.uri.toString())
-        assertTrue(env.platform.systemDeleteRequests.isEmpty())
-
-        env.ui.deleteConfirmAction!!()
 
         assertEquals(
             listOf(listOf(uriString)),
             env.platform.systemDeleteRequests.map { batch -> batch.map { it.toString() } },
         )
         assertEquals(FakeUri(uriString), env.pending.pendingFileDeleteUri)
+        assertEquals(1, env.editor.items.size)
 
         env.coordinator.fileDeletion.onSystemDeleteResult(true)
 
@@ -205,13 +197,13 @@ class DeletionCoordinatorTest {
     }
 }
 
-/** 文件删除调度：系统版本分流、可恢复授权、旧版写权限与批量分片。 */
+/** 文件删除调度：系统删除确认、取消与批量分片。 */
 class FileDeletionControllerTest {
 
     @Test
-    fun `system delete approval removes the item for api 30`() {
+    fun `system delete approval removes the item`() {
         val uriString = "content://media/external/video/media/1"
-        val env = DeletionTestEnv(listOf(item(uriString, "视频1.mp4")), sdkInt = Build.VERSION_CODES.R)
+        val env = DeletionTestEnv(listOf(item(uriString, "视频1.mp4")))
 
         env.coordinator.fileDeletion.deleteFile(FakeUri(uriString))
 
@@ -228,7 +220,7 @@ class FileDeletionControllerTest {
     @Test
     fun `system delete cancellation keeps the item and reports it`() {
         val uriString = "content://media/external/video/media/2"
-        val env = DeletionTestEnv(listOf(item(uriString, "视频2.mp4")), sdkInt = Build.VERSION_CODES.R)
+        val env = DeletionTestEnv(listOf(item(uriString, "视频2.mp4")))
 
         env.coordinator.fileDeletion.deleteFile(FakeUri(uriString))
         env.coordinator.fileDeletion.onSystemDeleteResult(false)
@@ -241,7 +233,7 @@ class FileDeletionControllerTest {
     @Test
     fun `system delete request failure reports an error and clears pending state`() {
         val uriString = "content://media/external/video/media/3"
-        val env = DeletionTestEnv(listOf(item(uriString, "视频3.mp4")), sdkInt = Build.VERSION_CODES.R)
+        val env = DeletionTestEnv(listOf(item(uriString, "视频3.mp4")))
         env.platform.systemDeleteAccepted = false
 
         env.coordinator.fileDeletion.deleteFile(FakeUri(uriString))
@@ -252,100 +244,9 @@ class FileDeletionControllerTest {
     }
 
     @Test
-    fun `api 29 direct delete removes the item without a system dialog`() {
-        val uriString = "content://media/external/video/media/4"
-        val env = DeletionTestEnv(listOf(item(uriString, "视频4.mp4")), sdkInt = Build.VERSION_CODES.Q)
-
-        env.coordinator.fileDeletion.deleteFile(FakeUri(uriString))
-
-        assertEquals(1, env.platform.directDeleteCalls)
-        assertTrue(env.platform.systemDeleteRequests.isEmpty())
-        assertTrue(env.editor.items.isEmpty())
-        assertEquals(R.string.toast_deleted, env.ui.snacks.last().messageRes)
-    }
-
-    @Test
-    fun `api 29 recoverable error asks for consent then retries without consent`() {
-        val uriString = "content://media/external/video/media/5"
-        val env = DeletionTestEnv(listOf(item(uriString, "视频5.mp4")), sdkInt = Build.VERSION_CODES.Q)
-        env.platform.directDelete = { _, _ -> DirectDeleteOutcome.NeedsConsent("token") }
-
-        env.coordinator.fileDeletion.deleteFile(FakeUri(uriString))
-
-        assertEquals(listOf<Any>("token"), env.platform.consentTokens)
-        assertEquals(FakeUri(uriString), env.pending.pendingFileDeleteUri)
-
-        env.platform.directDelete = { _, allowConsent ->
-            if (allowConsent) error("授权后不应再请求确认")
-            DirectDeleteOutcome.Deleted
-        }
-        env.coordinator.fileDeletion.onSystemDeleteResult(true)
-
-        assertTrue(env.editor.items.isEmpty())
-        assertEquals(2, env.platform.directDeleteCalls)
-        assertEquals(R.string.toast_deleted, env.ui.snacks.last().messageRes)
-    }
-
-    @Test
-    fun `direct delete failure keeps the item and reports an error`() {
-        val uriString = "content://media/external/video/media/6"
-        val env = DeletionTestEnv(listOf(item(uriString, "视频6.mp4")), sdkInt = Build.VERSION_CODES.Q)
-        env.platform.directDelete = { _, _ -> DirectDeleteOutcome.Failed }
-
-        env.coordinator.fileDeletion.deleteFile(FakeUri(uriString))
-
-        assertEquals(1, env.editor.items.size)
-        assertEquals(R.string.delete_file_failed, env.ui.snacks.last().messageRes)
-    }
-
-    @Test
-    fun `api 28 asks for write permission and stops the batch when denied`() {
-        val first = "content://media/external/video/media/11"
-        val second = "content://media/external/video/media/12"
-        val env = DeletionTestEnv(
-            listOf(item(first, "视频11.mp4"), item(second, "视频12.mp4")),
-            sdkInt = Build.VERSION_CODES.P,
-        )
-
-        env.coordinator.fileDeletion.deleteFiles(listOf(FakeUri(first), FakeUri(second)))
-        assertEquals(1, env.platform.writePermissionRequests)
-        assertEquals(FakeUri(first), env.pending.pendingFileDeleteUri)
-
-        env.coordinator.fileDeletion.onWritePermissionResult(false)
-
-        assertEquals(R.string.delete_file_permission_denied, env.ui.snacks.last().messageRes)
-        assertEquals(1, env.ui.snacks.size)
-        assertEquals(0, env.platform.directDeleteCalls)
-        assertNull(env.pending.pendingFileDeleteUri)
-        assertEquals(2, env.editor.items.size)
-    }
-
-    @Test
-    fun `api 28 continues the queued batch after write permission is granted`() {
-        val first = "content://media/external/video/media/21"
-        val second = "content://media/external/video/media/22"
-        val env = DeletionTestEnv(
-            listOf(item(first, "视频21.mp4"), item(second, "视频22.mp4")),
-            sdkInt = Build.VERSION_CODES.P,
-        )
-
-        env.coordinator.fileDeletion.deleteFiles(listOf(FakeUri(first), FakeUri(second)))
-        env.coordinator.fileDeletion.onWritePermissionResult(true)
-
-        assertEquals(2, env.platform.writePermissionRequests)
-        assertEquals(FakeUri(second), env.pending.pendingFileDeleteUri)
-        assertEquals(1, env.editor.items.size)
-
-        env.coordinator.fileDeletion.onWritePermissionResult(true)
-
-        assertTrue(env.editor.items.isEmpty())
-        assertEquals(2, env.platform.directDeleteCalls)
-    }
-
-    @Test
     fun `system batch delete splits large selections into chunks of 200`() {
         val uris = (0 until 201).map { FakeUri("content://media/external/video/media/$it") }
-        val env = DeletionTestEnv(emptyList(), sdkInt = Build.VERSION_CODES.R)
+        val env = DeletionTestEnv(emptyList())
 
         env.coordinator.fileDeletion.deleteFiles(uris)
 
@@ -363,7 +264,7 @@ class FileDeletionControllerTest {
     @Test
     fun `cancelling the first batch drops the remaining batches`() {
         val uris = (0 until 201).map { FakeUri("content://media/external/video/media/$it") }
-        val env = DeletionTestEnv(emptyList(), sdkInt = Build.VERSION_CODES.R)
+        val env = DeletionTestEnv(emptyList())
 
         env.coordinator.fileDeletion.deleteFiles(uris)
         env.coordinator.fileDeletion.onSystemDeleteResult(false)
@@ -376,7 +277,7 @@ class FileDeletionControllerTest {
     @Test
     fun `batch state restored from pending storage resumes the delete flow`() {
         val uriString = "content://media/external/video/media/31"
-        val env = DeletionTestEnv(listOf(item(uriString, "视频31.mp4")), sdkInt = Build.VERSION_CODES.R)
+        val env = DeletionTestEnv(listOf(item(uriString, "视频31.mp4")))
         env.pending.pendingBatchDeleteUris = listOf(FakeUri(uriString))
 
         env.coordinator.fileDeletion.onSystemDeleteResult(true)
@@ -384,55 +285,6 @@ class FileDeletionControllerTest {
         assertTrue(env.editor.items.isEmpty())
         assertNull(env.pending.pendingBatchDeleteUris)
         assertEquals(R.string.selection_deleted, env.ui.snacks.last().messageRes)
-    }
-}
-
-/** 媒体文件删除路径选择：版本边界与旧版写权限的组合。 */
-class DeleteStrategyTest {
-
-    @Test
-    fun `api 30 and above always uses the system delete request`() {
-        // 写权限在 Q 及以上不参与判定
-        listOf(Build.VERSION_CODES.R, Build.VERSION_CODES.TIRAMISU, 37).forEach { sdk ->
-            assertEquals(
-                DeleteStrategy.SYSTEM_DELETE_REQUEST,
-                resolveDeleteStrategy(sdk, hasLegacyWritePermission = false),
-            )
-            assertEquals(
-                DeleteStrategy.SYSTEM_DELETE_REQUEST,
-                resolveDeleteStrategy(sdk, hasLegacyWritePermission = true),
-            )
-        }
-    }
-
-    @Test
-    fun `api 29 deletes directly and may reuse the system consent flow`() {
-        listOf(false, true).forEach { granted ->
-            assertEquals(
-                DeleteStrategy.DIRECT_DELETE_WITH_CONSENT,
-                resolveDeleteStrategy(Build.VERSION_CODES.Q, hasLegacyWritePermission = granted),
-            )
-        }
-    }
-
-    @Test
-    fun `api 28 and below deletes directly when write permission is granted`() {
-        listOf(Build.VERSION_CODES.P, Build.VERSION_CODES.N).forEach { sdk ->
-            assertEquals(
-                DeleteStrategy.DIRECT_DELETE_LEGACY,
-                resolveDeleteStrategy(sdk, hasLegacyWritePermission = true),
-            )
-        }
-    }
-
-    @Test
-    fun `api 28 and below asks for write permission first when it is missing`() {
-        listOf(Build.VERSION_CODES.P, Build.VERSION_CODES.N).forEach { sdk ->
-            assertEquals(
-                DeleteStrategy.REQUEST_WRITE_PERMISSION,
-                resolveDeleteStrategy(sdk, hasLegacyWritePermission = false),
-            )
-        }
     }
 }
 
@@ -465,5 +317,84 @@ class PendingDeletionCommitTest {
 
         // 撤销把待提交项置空后，提示收起时的回调不应再清理进度
         assertFalse(shouldCommitPendingDeletion(current = null, dismissed = pending))
+    }
+}
+
+/**
+ * 备份 / 换机规则一致性：两份 XML 的排除项必须同步。
+ *
+ * 数据库、外部副本、待删除队列与更新下载登记都只属于当前安装；新增可重建数据时
+ * 如果只改了一边，这里会失败，提醒把 backup_rules.xml 与 data_extraction_rules.xml 一起更新。
+ */
+class BackupRulesTest {
+
+    private val xmlDir = File("src/main/res/xml")
+
+    private val expectedExcludes = setOf(
+        "database/player.db",
+        "database/player.db-wal",
+        "database/player.db-shm",
+        "file/external_media/",
+        "file/pending_deletes/",
+        "sharedpref/update_download.xml",
+    )
+
+    private fun parse(name: String): Element =
+        DocumentBuilderFactory.newInstance()
+            .newDocumentBuilder()
+            .parse(File(xmlDir, name))
+            .documentElement
+
+    private fun childElement(root: Element, tag: String): Element =
+        root.getElementsByTagName(tag).item(0) as Element
+
+    private fun excludes(root: Element, scopeTag: String? = null): Set<String> {
+        val scope = if (scopeTag == null) root else childElement(root, scopeTag)
+        val nodes = scope.getElementsByTagName("exclude")
+        val result = mutableSetOf<String>()
+        for (i in 0 until nodes.length) {
+            val element = nodes.item(i) as Element
+            result += "${element.getAttribute("domain")}/${element.getAttribute("path")}"
+        }
+        return result
+    }
+
+    @Test
+    fun `legacy full backup excludes the same set as cloud and device transfer`() {
+        assertEquals(expectedExcludes, excludes(parse(BACKUP_RULES)))
+    }
+
+    @Test
+    fun `cloud backup and device transfer exclude the same set`() {
+        val root = parse(DATA_EXTRACTION_RULES)
+
+        assertEquals(expectedExcludes, excludes(root, "cloud-backup"))
+        assertEquals(expectedExcludes, excludes(root, "device-transfer"))
+    }
+
+    @Test
+    fun `cloud backup requires encryption capabilities`() {
+        val root = parse(DATA_EXTRACTION_RULES)
+        val cloud = childElement(root, "cloud-backup")
+
+        assertEquals("true", cloud.getAttribute("disableIfNoEncryptionCapabilities"))
+    }
+
+    @Test
+    fun `only the update download prefs are excluded from shared prefs`() {
+        val excludedSharedPrefs = excludes(parse(BACKUP_RULES))
+            .filter { it.startsWith("sharedpref/") }
+            .map { it.removePrefix("sharedpref/") }
+            .toSet()
+
+        assertEquals(setOf("update_download.xml"), excludedSharedPrefs)
+        // 主题与亮度偏好是用户设置，应继续参与备份
+        assertFalse(excludedSharedPrefs.contains("appearance.xml"))
+        assertFalse(excludedSharedPrefs.contains("gesture_settings.xml"))
+    }
+
+    private companion object {
+        const val BACKUP_RULES = "backup_rules.xml"
+        const val DATA_EXTRACTION_RULES = "data_extraction_rules.xml"
     }
 }

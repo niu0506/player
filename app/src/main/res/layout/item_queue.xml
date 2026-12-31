@@ -4,10 +4,9 @@
   ===========
   行高 54dp，序号列 20dp（等宽数字）自成一条「暗河」，分隔线从序号之后起笔。
   当前项：surface_highest 面板 + 青绿时长，不做高饱和填充。
-  拖拽把手 44dp 触控区（原 34dp 高，不达标）。
+  行尾留白由根布局 paddingEnd 提供，不再有拖拽把手。
 -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
-    xmlns:app="http://schemas.android.com/apk/res-auto"
     android:id="@+id/q_root"
     android:layout_width="match_parent"
     android:layout_height="@dimen/row_queue_height"
@@ -16,7 +15,7 @@
     android:orientation="horizontal"
     android:gravity="center_vertical"
     android:paddingStart="@dimen/space_8"
-    android:paddingEnd="0dp"
+    android:paddingEnd="@dimen/space_16"
     android:clickable="true"
     android:focusable="true">
 
@@ -79,19 +78,4 @@
         android:layout_height="wrap_content"
         android:textAppearance="@style/TextAppearance.Player.MonoCaption"
         android:singleLine="true" />
-
-    <io.github.niu0506.player.ui.common.QueueDragHandle
-        android:id="@+id/q_drag_touch"
-        android:layout_width="@dimen/touch_min"
-        android:layout_height="@dimen/touch_min">
-
-        <ImageView
-            android:id="@+id/q_drag"
-            android:layout_width="18dp"
-            android:layout_height="18dp"
-            android:layout_gravity="center"
-            android:src="@drawable/ic_drag"
-            app:tint="@color/text_tertiary"
-            android:importantForAccessibility="no" />
-    </io.github.niu0506.player.ui.common.QueueDragHandle>
 </LinearLayout>

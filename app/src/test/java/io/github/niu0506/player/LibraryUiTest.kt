@@ -2,14 +2,12 @@ package io.github.niu0506.player
 
 import android.net.FakeUri
 import androidx.recyclerview.widget.RecyclerView
-import io.github.niu0506.player.data.ScanReconcileResult
-import io.github.niu0506.player.model.MediaItemData
-import io.github.niu0506.player.ui.library.LibraryAdapter
-import io.github.niu0506.player.ui.library.LibraryEntry
-import io.github.niu0506.player.ui.library.ScanCommands
-import io.github.niu0506.player.ui.library.ScanFeedbackController
-import io.github.niu0506.player.ui.library.ScanHost
-import io.github.niu0506.player.ui.library.ScanUi
+import io.github.niu0506.player.ui.LibraryAdapter
+import io.github.niu0506.player.ui.LibraryEntry
+import io.github.niu0506.player.ui.ScanCommands
+import io.github.niu0506.player.ui.ScanFeedbackController
+import io.github.niu0506.player.ui.ScanHost
+import io.github.niu0506.player.ui.ScanUi
 import kotlinx.coroutines.Job
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -44,7 +42,6 @@ class LibraryAdapterCurrentPlayingTest {
             onMoreClick = { _, _ -> },
             getProgress = { 0L },
         )
-        adapter.grouped = false
         observer = RecordingObserver()
         attachObserver(adapter, observer)
     }

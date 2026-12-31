@@ -1,6 +1,5 @@
 package io.github.niu0506.player
 
-import io.github.niu0506.player.playback.ProgressCache
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue

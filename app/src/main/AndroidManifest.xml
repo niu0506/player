@@ -27,10 +27,6 @@
     <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE"
         android:maxSdkVersion="32" />
 
-    <!-- Android 9 及以下删除媒体文件需要写权限；Android 10+ 统一走系统删除确认 -->
-    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE"
-        android:maxSdkVersion="28" />
-    
     <!-- 检查更新 / 下载更新包 -->
     <uses-permission android:name="android.permission.INTERNET" />
 
@@ -80,7 +76,7 @@
 
         <!-- 前台播放服务：媒体播放类型，作为 MediaSessionService 对外暴露 -->
         <service
-            android:name=".playback.PlayerService"
+            android:name=".PlayerService"
             android:exported="true"
             android:foregroundServiceType="mediaPlayback"
             tools:ignore="ExportedService">
@@ -91,7 +87,7 @@
 
         <!-- 应用被升级替换后清理残留的更新安装包 -->
         <receiver
-            android:name=".update.PackageReplacedReceiver"
+            android:name=".PackageReplacedReceiver"
             android:exported="false">
             <intent-filter>
                 <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />

@@ -1,6 +1,6 @@
-// 应用入口、依赖容器与媒体库扫描协调（应用作用域执行查询、对账与清理判定）。
 package io.github.niu0506.player
 
+import android.annotation.SuppressLint
 import android.app.Application
 import android.content.Context
 import android.net.Uri
@@ -11,18 +11,6 @@ import android.os.Looper
 import android.os.storage.StorageManager
 import android.provider.BaseColumns
 import android.provider.MediaStore
-import io.github.niu0506.player.data.MediaStoreScanner
-import io.github.niu0506.player.data.PlayerRepository
-import io.github.niu0506.player.data.PruneCandidates
-import io.github.niu0506.player.data.ScanReconcileResult
-import io.github.niu0506.player.data.decidePruneCandidates
-import io.github.niu0506.player.data.hasAnyMediaReadAccess
-import io.github.niu0506.player.data.hasAudioReadAccess
-import io.github.niu0506.player.data.hasVideoReadAccess
-import io.github.niu0506.player.model.MediaItemData
-import io.github.niu0506.player.model.mediaKey
-import io.github.niu0506.player.playback.LibraryResetCoordinator
-import io.github.niu0506.player.playback.PlaybackCoordinator
 import io.github.niu0506.player.ui.ThemeController
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -33,6 +21,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+
+// 应用入口、依赖容器与媒体库扫描协调（应用作用域执行查询、对账与清理判定）。
 
 /** 应用入口：创建依赖容器并应用已保存主题。 */
 class PlayerApp : Application() {
@@ -232,6 +222,7 @@ internal class LibraryScanCoordinator(
     }
 
     /** 可移除卷是否全部挂载；有卷离线时禁用「单条查询后立即删除」，避免误删。 */
+    @SuppressLint("NewApi", "ObsoleteSdkInt")
     private fun externalVolumesFullyMounted(): Boolean {
         val primaryState = Environment.getExternalStorageState()
         if (primaryState != Environment.MEDIA_MOUNTED &&
@@ -240,7 +231,7 @@ internal class LibraryScanCoordinator(
             return false
         }
         val storageManager = appContext.getSystemService(StorageManager::class.java) ?: return true
-        // API 30+ 用「当前 + 最近可用」卷；低版本只能看到仍挂载的卷
+        // API 30+ 用「当前 + 最近可用」卷；更低版本只能看到仍挂载的卷
         val volumes = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             storageManager.recentStorageVolumes
         } else {

@@ -1,4 +1,3 @@
-// 播放：列表渲染、控制器辅助、队列抽屉与外部打开 Intent（MainActivity 的扩展）。
 @file:Suppress("TooManyFunctions")
 package io.github.niu0506.player.ui
 
@@ -16,26 +15,20 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import com.google.common.util.concurrent.ListenableFuture
+import io.github.niu0506.player.MediaControllerQueueCommands
+import io.github.niu0506.player.MediaItemData
+import io.github.niu0506.player.PlayerService
+import io.github.niu0506.player.QueueBinder
+import io.github.niu0506.player.QueueEnvironment
 import io.github.niu0506.player.R
-import io.github.niu0506.player.data.ExternalMediaStore
-import io.github.niu0506.player.data.indexOfMediaUri
-import io.github.niu0506.player.domain.PlaylistOrderMode
-import io.github.niu0506.player.domain.displayedProgressValue
-import io.github.niu0506.player.domain.extractPlayableUri
-import io.github.niu0506.player.model.MediaItemData
-import io.github.niu0506.player.model.mediaKey
-import io.github.niu0506.player.playback.PlayerService
-import io.github.niu0506.player.playback.uriString
-import io.github.niu0506.player.ui.common.HintKind
-import io.github.niu0506.player.ui.common.showConfirmDialog
-import io.github.niu0506.player.ui.common.snackMessage
-import io.github.niu0506.player.ui.nowplaying.showQueueSheet
-import io.github.niu0506.player.ui.queue.MediaControllerQueueCommands
-import io.github.niu0506.player.ui.queue.QueueBinder
-import io.github.niu0506.player.ui.queue.QueueEnvironment
-import kotlinx.coroutines.Dispatchers
+import io.github.niu0506.player.displayedProgressValue
+import io.github.niu0506.player.extractPlayableUri
+import io.github.niu0506.player.indexOfMediaUri
+import io.github.niu0506.player.mediaKey
+import io.github.niu0506.player.uriString
 import kotlinx.coroutines.launch
 
+// 播放：列表渲染、控制器辅助、队列抽屉与外部打开 Intent（MainActivity 的扩展）。
 internal fun MainActivity.submitPlaylist() {
     adapter.submitList(playlist.toList())
 }
@@ -44,8 +37,6 @@ internal fun MainActivity.submitPlaylist() {
 internal fun MainActivity.renderPlaylist(snapshot: List<MediaItemData>) {
     playlist = snapshot
     pruneSelection()
-    val mode = repository.getPlaylistOrderMode()
-    adapter.grouped = mode == PlaylistOrderMode.DEFAULT
     adapter.filter = libraryFilter
     adapter.query = if (searchActive) binding.libraryPage.searchInput.text?.toString().orEmpty() else ""
     adapter.searchMode = searchActive
@@ -123,12 +114,6 @@ internal fun MainActivity.cancelProgressRefresh() {
 /** 首次加载时直接采用仓库权威列表；加载失败期间的草稿已由仓库合并并重排。 */
 internal fun MainActivity.loadPlaylist() {
     playlist = repository.getPlaylist()
-    // 旧版本从不删除私有副本；列表加载完成后按引用关系回收历史孤儿文件。
-    val referenced = playlist.map { it.uri.toString() }
-    val appContext = applicationContext
-    lifecycleScope.launch(Dispatchers.IO) {
-        ExternalMediaStore.pruneOrphans(appContext, referenced)
-    }
 }
 
 /** 组装队列绑定器：队列差分与播放定位走协调器，控制器经薄适配接入。 */
@@ -202,10 +187,8 @@ internal fun MainActivity.showQueueSheetUi() {
     val dialog = showQueueSheet(
         items = playlist.toList(),
         currentUri = ctrl?.currentMediaItem?.uriString,
-        shuffleEnabled = ctrl?.shuffleModeEnabled == true,
         immersive = isImmersiveSelection,
         onPlayItem = { item -> playSelectedMedia(item.uri.toString()) },
-        onMoveCommitted = { fromKey, toKey -> onQueueMoveCommitted(fromKey, toKey) },
         onGoLibrary = { selectTab(AppTab.MEDIA) },
     )
     queueSheet = dialog
@@ -223,14 +206,6 @@ internal fun MainActivity.showQueueSheetUi() {
 internal fun MainActivity.dismissQueueSheet() {
     queueSheet?.dismiss()
     queueSheet = null
-}
-
-internal fun MainActivity.onQueueMoveCommitted(fromKey: String, toKey: String) {
-    // 抽屉持有的是打开时的列表快照；扫描可能在此期间改动列表，按 key 定位才能避免移错条目。
-    val updated = repository.movePlaylistItemByKey(fromKey, toKey)
-    renderPlaylist(updated)
-    controller?.let(::rebuildQueueIfNeeded)
-    syncPlaybackUi()
 }
 
 /** 队列绑定器读取的列表与播放记录：列表快照留在 Activity，进度与上次播放走仓库。 */

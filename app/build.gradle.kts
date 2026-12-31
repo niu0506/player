@@ -34,7 +34,7 @@ android {
     compileSdk = 37
     defaultConfig {
         applicationId = "io.github.niu0506.player"
-        minSdk = 24
+        minSdk = 30
         // 目标最新的稳定版本；compileSdk 37 亦满足 media3 1.11 的传递依赖要求
         targetSdk = 37
         versionCode = appVersionCode
@@ -91,10 +91,6 @@ android {
         }
     }
     buildFeatures { viewBinding = true }
-    sourceSets {
-        // 导出的 Room schema 作为 androidTest assets 打包，MigrationTestHelper 依赖它校验迁移结果
-        getByName("androidTest").assets.srcDirs("$projectDir/schemas")
-    }
     testOptions {
         // 单元测试中未实现的 Android API 返回默认值而非抛异常
         unitTests.isReturnDefaultValues = true
@@ -105,13 +101,9 @@ android {
     }
 }
 
-// Room schema 是迁移的审计基线，必须随源码保存；禁止用破坏性迁移掩盖漏写 Migration。
-ksp {
-    arg("room.schemaLocation", "$projectDir/schemas")
-}
-
 ktlint {
-    version.set(libs.versions.ktlint.engine.get())
+    // ktlint 引擎版本（仅在此处使用，放在版本目录里会被 IDE 误判为未使用）
+    version.set("2.0.0")
 }
 
 detekt {
@@ -132,8 +124,6 @@ dependencies {
     implementation(libs.lifecycle.viewmodel.savedstate)
     implementation(libs.material)
     implementation(libs.coroutines.android)
-    // 显式对齐 1.8.1：room-testing 2.8.5 的迁移代码按 1.8.1 生成，避免解析到 1.7.3。
-    implementation(libs.kotlinx.serialization.core)
     testImplementation(libs.junit)
     testImplementation(libs.json)
 
@@ -144,5 +134,4 @@ dependencies {
     androidTestImplementation(libs.test.runner)
     androidTestImplementation(libs.test.rules)
     androidTestImplementation(libs.test.core)
-    androidTestImplementation(libs.room.testing)
 }

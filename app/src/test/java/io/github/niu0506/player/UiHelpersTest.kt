@@ -1,20 +1,15 @@
 package io.github.niu0506.player
 
 import androidx.media3.common.Format
-import io.github.niu0506.player.data.formatTime
-import io.github.niu0506.player.domain.formatSpeedLabel
-import io.github.niu0506.player.domain.naturalCompare
-import io.github.niu0506.player.domain.nextSpeedOnTap
-import io.github.niu0506.player.domain.parseChineseNumeral
-import io.github.niu0506.player.ui.common.MIN_SCREEN_BRIGHTNESS
-import io.github.niu0506.player.ui.common.brightnessTarget
-import io.github.niu0506.player.ui.common.seekMsPerPx
-import io.github.niu0506.player.ui.common.seekTargetMs
-import io.github.niu0506.player.ui.common.systemBrightnessToFraction
-import io.github.niu0506.player.ui.common.topEdgeBandPx
-import io.github.niu0506.player.ui.common.volumePercent
-import io.github.niu0506.player.ui.common.volumeTarget
-import io.github.niu0506.player.ui.nowplaying.formatTrackLabel
+import io.github.niu0506.player.ui.MIN_SCREEN_BRIGHTNESS
+import io.github.niu0506.player.ui.brightnessTarget
+import io.github.niu0506.player.ui.formatTrackLabel
+import io.github.niu0506.player.ui.seekMsPerPx
+import io.github.niu0506.player.ui.seekTargetMs
+import io.github.niu0506.player.ui.systemBrightnessToFraction
+import io.github.niu0506.player.ui.topEdgeBandPx
+import io.github.niu0506.player.ui.volumePercent
+import io.github.niu0506.player.ui.volumeTarget
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -70,16 +65,16 @@ class ChineseNumeralParseTest {
 
 class ChineseNumeralOrderTest {
 
-    private val comparator = Comparator<String> { a, b -> naturalCompare(a, b) }
+    private val comparator = Comparator<String> { a, b -> naturalOrder(a, b) }
 
     private fun sign(x: Int): Int = if (x > 0) 1 else if (x < 0) -1 else 0
 
     @Test
     fun `chinese season numbers sort by value not by code point`() {
         // 码位序是 五 < 八 < 六，直接比较会排出「五、八、六」
-        assertTrue(naturalCompare("万妖图录传第五季.mp4", "万妖图录传第六季.mp4") < 0)
-        assertTrue(naturalCompare("万妖图录传第六季.mp4", "万妖图录传第八季.mp4") < 0)
-        assertTrue(naturalCompare("万妖图录传第五季.mp4", "万妖图录传第八季.mp4") < 0)
+        assertTrue(naturalOrder("万妖图录传第五季.mp4", "万妖图录传第六季.mp4") < 0)
+        assertTrue(naturalOrder("万妖图录传第六季.mp4", "万妖图录传第八季.mp4") < 0)
+        assertTrue(naturalOrder("万妖图录传第五季.mp4", "万妖图录传第八季.mp4") < 0)
     }
 
     @Test
@@ -110,16 +105,16 @@ class ChineseNumeralOrderTest {
 
     @Test
     fun `chinese and arabic numerals compare on the same scale`() {
-        assertTrue(naturalCompare("第5季", "第六季") < 0)
-        assertTrue(naturalCompare("第五季", "第6季") < 0)
-        assertTrue(naturalCompare("第十季", "第11季") < 0)
+        assertTrue(naturalOrder("第5季", "第六季") < 0)
+        assertTrue(naturalOrder("第五季", "第6季") < 0)
+        assertTrue(naturalOrder("第十季", "第11季") < 0)
     }
 
     @Test
     fun `title starting with wan is not treated as a number`() {
         // 「万妖图录传」以「万」开头，不能被当成数词段
-        assertTrue(naturalCompare("万妖图录传第五季.mp4", "万妖图录传第六季.mp4") < 0)
-        assertTrue(naturalCompare("万妖图录传.mp4", "万妖图录传第五季.mp4") < 0)
+        assertTrue(naturalOrder("万妖图录传第五季.mp4", "万妖图录传第六季.mp4") < 0)
+        assertTrue(naturalOrder("万妖图录传.mp4", "万妖图录传第五季.mp4") < 0)
     }
 
     @Test
@@ -129,9 +124,9 @@ class ChineseNumeralOrderTest {
             "第九季", "第十季", "第十一季", "第二十季", "第5季", "第10季"
         )
         for (a in names) {
-            assertEquals(0, naturalCompare(a, a))
+            assertEquals(0, naturalOrder(a, a))
             for (b in names) {
-                assertEquals(sign(naturalCompare(a, b)), -sign(naturalCompare(b, a)))
+                assertEquals(sign(naturalOrder(a, b)), -sign(naturalOrder(b, a)))
             }
         }
         val sorted = names.sortedWith(comparator)
@@ -142,8 +137,8 @@ class ChineseNumeralOrderTest {
     @Test
     fun `huge chinese numerals do not overflow`() {
         val huge = "第九千九百九十九万九千九百九十九亿季"
-        assertTrue(naturalCompare("第九季", huge) < 0)
-        assertTrue(naturalCompare(huge, "第九季") > 0)
+        assertTrue(naturalOrder("第九季", huge) < 0)
+        assertTrue(naturalOrder(huge, "第九季") > 0)
     }
 }
 
