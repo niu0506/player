@@ -23,7 +23,11 @@ import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
-import io.github.niu0506.player.ui.MainActivity
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
 
 // 后台播放服务：托管 ExoPlayer 与 MediaSession。
 internal val MediaItem?.uriString: String?
@@ -38,7 +42,11 @@ class PlayerService : MediaSessionService(), PlaybackHost {
 
     private lateinit var focusController: PlaybackFocusController
 
-    private lateinit var repository: PlayerRepository
+    private lateinit var repository: MediaRepository
+
+    private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+
+    private lateinit var queueBinder: QueueBinder
 
     /** 本次暂停由息屏触发：只接管视频，亮屏时恢复；用户手动恢复播放后清除。 */
     private var pausedByScreenOff = false
@@ -95,6 +103,9 @@ class PlayerService : MediaSessionService(), PlaybackHost {
 
         override fun onPlaybackStateChanged(playbackState: Int) {
             focusController.onPlaybackStateChanged(playbackState)
+            if (playbackState == Player.STATE_READY) {
+                backfillPlaylistDuration()
+            }
             if (playbackState != Player.STATE_ENDED) return
             val player = this@PlayerService.player ?: return
             // 顺序播放到末尾后主动暂停
@@ -293,6 +304,21 @@ class PlayerService : MediaSessionService(), PlaybackHost {
         focusController = PlaybackFocusController(this, player)
         player.addListener(playerEventListener)
         mediaSession = buildMediaSession(player)
+        queueBinder = QueueBinder(
+            environment = ServiceQueueEnvironment(),
+            state = ServiceQueueState(),
+            playback = playback,
+            commands = { this.player?.let(::PlayerQueueCommands) },
+            onStateSynced = {},
+        )
+        // 队列由服务侧按仓库列表持续对齐：界面退后台释放控制器也不会失同步。
+        serviceScope.launch {
+            repository.playlistFlow.collect { _ ->
+                if (!repository.isLoaded) return@collect
+                val activePlayer = this@PlayerService.player ?: return@collect
+                queueBinder.rebuildQueueAndClearPending(PlayerQueueCommands(activePlayer))
+            }
+        }
         ContextCompat.registerReceiver(
             this,
             screenReceiver,
@@ -312,7 +338,9 @@ class PlayerService : MediaSessionService(), PlaybackHost {
                 PendingIntent.getActivity(
                     this,
                     0,
-                    Intent(this, MainActivity::class.java).apply {
+                    (packageManager.getLaunchIntentForPackage(packageName) ?: Intent(Intent.ACTION_MAIN)
+                        .addCategory(Intent.CATEGORY_LAUNCHER)
+                        .setPackage(packageName)).apply {
                         flags = Intent.FLAG_ACTIVITY_NEW_TASK or
                             Intent.FLAG_ACTIVITY_SINGLE_TOP or
                             Intent.FLAG_ACTIVITY_CLEAR_TOP
@@ -418,14 +446,28 @@ class PlayerService : MediaSessionService(), PlaybackHost {
 
     private fun cacheOldPosition(oldPosition: Player.PositionInfo) {
         val player = this.player ?: return
-        if (oldPosition.mediaItemIndex !in 0 until player.currentTimeline.windowCount) return
+        // 旧下标属于跳变前的时间线：队列编辑后拿它查当前时间线会指向别的条目。
+        // 以旧位置自带的媒体项为准，再按 URI 在当前时间线里找它的声明时长。
+        val uri = oldPositionUri(oldPosition) ?: return
+        val durationMs = timelineDurationMs(player.currentTimeline, uri)
+            .takeIf { it > 0L }
+            ?: playlistDurationMs(uri)
+        cachePosition(uri, oldPosition.positionMs, durationMs)
+    }
+
+    /** [Player.PositionInfo.mediaItem] 是 UnstableApi：集中包一层，供匿名监听器调用。 */
+    @OptIn(UnstableApi::class)
+    private fun oldPositionUri(oldPosition: Player.PositionInfo): String? =
+        oldPosition.mediaItem?.uriString
+
+    /** 在当前时间线里按 URI 找条目的声明时长；条目已被移出队列时返回 0。 */
+    private fun timelineDurationMs(timeline: Timeline, uri: String): Long {
         val window = Timeline.Window()
-        player.currentTimeline.getWindow(oldPosition.mediaItemIndex, window)
-        cachePosition(
-            window.mediaItem.uriString,
-            oldPosition.positionMs,
-            window.durationMs
-        )
+        for (index in 0 until timeline.windowCount) {
+            timeline.getWindow(index, window)
+            if (window.mediaItem.uriString == uri) return window.durationMs
+        }
+        return 0L
     }
 
     private fun persistProgress() {
@@ -467,6 +509,7 @@ class PlayerService : MediaSessionService(), PlaybackHost {
 
     override fun onDestroy() {
         destroyed = true
+        serviceScope.cancel()
         unregisterReceiver(screenReceiver)
         cancelProgressTicker()
         persistProgress()
@@ -479,6 +522,31 @@ class PlayerService : MediaSessionService(), PlaybackHost {
         playback.detach(this)
 
         super.onDestroy()
+    }
+
+    /** 播放器解析出的时长回填到仓库；后台播放同样生效，界面通过列表流刷新。 */
+    private fun backfillPlaylistDuration() {
+        val player = this.player ?: return
+        val uri = player.currentMediaItem?.uriString ?: return
+        val duration = player.duration
+        if (duration == C.TIME_UNSET || duration <= 0L) return
+        val item = repository.getPlaylist().firstOrNull { mediaKey(it.uri) == mediaKey(uri) } ?: return
+        if (item.duration == duration) return
+        serviceScope.launch { repository.updatePlaylistDuration(item.uri, duration) }
+    }
+
+    private inner class ServiceQueueEnvironment : QueueEnvironment {
+        override fun playlist(): List<MediaItemData> = repository.getPlaylist()
+
+        override fun isPlaylistLoaded(): Boolean = repository.isLoaded
+
+        override fun progressOf(uri: String): Long? = repository.getProgress(uri)
+
+        override fun lastPlayedUri(): String? = repository.getLastItem()
+    }
+
+    private class ServiceQueueState : QueueState {
+        override var pendingPlayUri: String? = null
     }
 
     companion object {

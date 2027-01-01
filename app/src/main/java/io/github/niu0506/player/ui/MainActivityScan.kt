@@ -10,7 +10,7 @@ import androidx.lifecycle.lifecycleScope
 import io.github.niu0506.player.ExternalMediaStore
 import io.github.niu0506.player.MediaItemData
 import io.github.niu0506.player.R
-import io.github.niu0506.player.findMediaItemIndexByUri
+import io.github.niu0506.player.indexOfMediaUri
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -19,29 +19,7 @@ import kotlinx.coroutines.launch
 
 /** 删除协调器到界面的适配：把 [DeletionUi] 调用映射回 Activity 现有的渲染与提示。 */
 internal class DeletionUiAdapter(private val activity: MainActivity) : DeletionUi {
-    override fun syncAdapterPlayingState() = activity.syncAdapterPlayingState()
-
-    override fun renderPlaylist(list: List<MediaItemData>) = activity.renderPlaylist(list)
-
-    override fun rebuildQueue() {
-        activity.controller?.let { activity.rebuildQueueIfNeeded(it) }
-    }
-
-    override fun rebuildQueueAndClearPending() {
-        activity.controller?.let { activity.rebuildQueueAndClearPending(it) }
-    }
-
     override fun syncPlaybackUi() = activity.syncPlaybackUi()
-
-    override fun removeFromQueue(uri: Uri) {
-        val ctrl = activity.controller ?: return
-        val queueIndex = findMediaItemIndexByUri(
-            mediaItemCount = ctrl.mediaItemCount,
-            uriAt = { index -> ctrl.getMediaItemAt(index).localConfiguration?.uri },
-            target = uri,
-        )
-        if (queueIndex >= 0) ctrl.removeMediaItem(queueIndex)
-    }
 
     override fun showUndoHint(
         @StringRes messageRes: Int,
@@ -99,18 +77,19 @@ internal fun MainActivity.createDeletionCoordinator(): DeletionCoordinator {
         editor = object : PlaylistEditor {
             override fun getPlaylist(): List<MediaItemData> = repository.getPlaylist()
 
-            override fun removeItem(uri: Uri): List<MediaItemData> =
+            override suspend fun removeItem(uri: Uri): List<MediaItemData> =
                 repository.removePlaylistItem(uri)
 
-            override fun removeItems(uris: Collection<String>): List<MediaItemData> =
+            override suspend fun removeItems(uris: Collection<String>): List<MediaItemData> =
                 repository.removePlaylistItems(uris)
 
-            override fun restoreItem(item: MediaItemData, index: Int): List<MediaItemData> =
+            override suspend fun restoreItem(item: MediaItemData, index: Int): List<MediaItemData> =
                 repository.restorePlaylistItem(item, index)
         },
         playback = playback,
         ui = ui,
         cleaner = { uris, referenced -> discardManagedCopies(uris, referenced) },
+        scope = lifecycleScope,
         fileDeletionFactory = { callbacks ->
             FileDeletionController(
                 pending = viewModel,
@@ -137,9 +116,7 @@ internal fun MainActivity.discardManagedCopies(uris: List<Uri>, referenced: List
     lifecycleScope.launch(Dispatchers.IO) {
         // 条目移除后归还持久读授权，避免长期累计耗尽系统配额。
         ExternalMediaStore.releaseUnreferencedPersistedPermissions(appContext, removed, referenced)
-        uris.forEach {
-            ExternalMediaStore.deleteManagedCopyIfUnreferenced(appContext, it, referenced)
-        }
+        repository.discardManagedFiles(uris)
     }
 }
 
@@ -205,18 +182,6 @@ internal class ScanUiAdapter(private val activity: MainActivity) : ScanUi {
     override fun refreshLibraryChrome() = activity.refreshLibraryChrome()
 }
 
-/** 扫描终态联动：列表替换、队列重建与当前播放项同步。 */
-internal class ScanHostAdapter(private val activity: MainActivity) : ScanHost {
-    override fun replacePlaylist(list: List<MediaItemData>) = activity.renderPlaylist(list)
-
-    override fun rebuildQueue() {
-        // 空列表也交由 rebuildQueueIfNeeded 处理
-        activity.controller?.let { activity.rebuildQueueAndClearPending(it) }
-    }
-
-    override fun syncAdapterPlayingState() = activity.syncAdapterPlayingState()
-}
-
 /** 组装扫描反馈控制器：扫描执行走应用级协调器，界面联动走当前 Activity。 */
 internal fun MainActivity.createScanFeedback(): ScanFeedbackController {
     return ScanFeedbackController(
@@ -228,7 +193,6 @@ internal fun MainActivity.createScanFeedback(): ScanFeedbackController {
         ui = ScanUiAdapter(this),
         hasStoragePermission = this::hasStoragePermission,
         requestPermission = this::requestStoragePermission,
-        host = ScanHostAdapter(this),
     )
 }
 
@@ -244,22 +208,15 @@ internal class ExternalOpenHostAdapter(private val activity: MainActivity) : Ext
 
     override fun unknownName(): String = activity.getString(R.string.unknown_file)
 
-    override fun indexOf(uri: String): Int = activity.indexOfUri(uri)
+    override fun indexOf(uri: String): Int =
+        indexOfMediaUri(activity.repository.getPlaylist(), uri)
 
-    override fun addPlaylistItem(item: MediaItemData): List<MediaItemData> =
+    override suspend fun addPlaylistItem(item: MediaItemData): List<MediaItemData> =
         activity.repository.addPlaylistItem(item)
 
-    override fun renderPlaylist(list: List<MediaItemData>) = activity.renderPlaylist(list)
-
-    override fun rebuildQueue() {
-        activity.controller?.let { activity.rebuildQueueIfNeeded(it) }
-    }
-
     override fun playAt(index: Int) {
-        val ctrl = activity.controller ?: return
-        activity.playback.resetErrorCount()
-        ctrl.seekTo(index, 0)
-        ctrl.play()
+        val uri = activity.repository.getPlaylist().getOrNull(index)?.uri?.toString() ?: return
+        activity.playSelectedMedia(uri)
     }
 
     override fun clearPendingPlayUri() {
@@ -363,24 +320,19 @@ internal fun MainActivity.resetLocalData() {
     hideScanNotice()
     exitSelection()
     scanFeedback.onStopped()
-    // 重置事务期间先收起本地渲染列表，避免用户继续点播旧队列。
+    // 重置事务开始后仓库清空列表，流驱动界面与队列一起清空。
     playlistLoaded = false
-    renderPlaylist(emptyList())
     lifecycleScope.launch {
         // 重置事务在应用级协调器中完成：停播/禁写 → 重建数据库 → 恢复落盘。
         val ok = libraryReset.reset(host)
         if (isFinishing || isDestroyed) return@launch
         if (!ok) {
             playlistLoaded = true
-            renderPlaylist(repository.getPlaylist())
             snackErrorLong(R.string.reset_data_failed)
             return@launch
         }
-        // 极端情况下协调器清队后、界面点击又通过 MediaController 入了队，补一次兜底清队。
-        controller?.clearMediaItems()
         playlistLoaded = true
         libraryChrome.onLoadResult(failed = false)
-        renderPlaylist(repository.getPlaylist())
         snackSuccess(R.string.reset_data_done)
         scanOrRequestStoragePermission()
     }

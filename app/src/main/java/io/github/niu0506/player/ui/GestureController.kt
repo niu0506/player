@@ -12,21 +12,21 @@ import android.view.MotionEvent
 import android.view.View
 import android.widget.TextView
 import androidx.annotation.OptIn
-import androidx.core.content.edit
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.lifecycleScope
 import androidx.media3.common.C
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.session.MediaController
 import androidx.media3.ui.PlayerView
 import io.github.niu0506.player.R
+import io.github.niu0506.player.SettingsStore
 import io.github.niu0506.player.formatTime
+import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.max
-
-internal const val GESTURE_PREFS_NAME = "gesture_settings"
-internal const val KEY_MANUAL_BRIGHTNESS = "manual_brightness"
 
 /**
  * 播放器手势：单击显隐控制栏；双击左/中/右区域快退/播放暂停/快进；
@@ -56,9 +56,7 @@ class GestureController(
 
     private val handler = Handler(Looper.getMainLooper())
 
-    private val brightnessPrefs by lazy {
-        activity.getSharedPreferences(GESTURE_PREFS_NAME, Context.MODE_PRIVATE)
-    }
+    private val settings by lazy { SettingsStore(activity) }
     private var hideScheduled = false
     private val hideOverlayRunnable = Runnable {
         hideScheduled = false
@@ -90,8 +88,8 @@ class GestureController(
     @SuppressLint("ClickableViewAccessibility")
     fun setup() {
         // 存在手动亮度值即表示手动模式；恢复“跟随系统”时会删除该键。
-        if (brightnessPrefs.contains(KEY_MANUAL_BRIGHTNESS)) {
-            applyBrightness(brightnessPrefs.getFloat(KEY_MANUAL_BRIGHTNESS, 0.5f), persist = false)
+        (activity as? LifecycleOwner)?.lifecycleScope?.launch {
+            settings.manualBrightness()?.let { applyBrightness(it, persist = false) }
         }
         val detector = GestureDetector(activity, object : GestureDetector.SimpleOnGestureListener() {
 
@@ -356,8 +354,11 @@ class GestureController(
         val lp = activity.window.attributes
         lp.screenBrightness = value.coerceIn(MIN_SCREEN_BRIGHTNESS, 1f)
         activity.window.attributes = lp
-        if (persist) brightnessPrefs.edit {
-            putFloat(KEY_MANUAL_BRIGHTNESS, lp.screenBrightness)
+        if (persist) {
+            val saved = lp.screenBrightness
+            (activity as? LifecycleOwner)?.lifecycleScope?.launch {
+                settings.setManualBrightness(saved)
+            }
         }
     }
 
@@ -365,8 +366,8 @@ class GestureController(
         val lp = activity.window.attributes
         lp.screenBrightness = -1f
         activity.window.attributes = lp
-        brightnessPrefs.edit {
-            remove(KEY_MANUAL_BRIGHTNESS)
+        (activity as? LifecycleOwner)?.lifecycleScope?.launch {
+            settings.setManualBrightness(null)
         }
     }
 

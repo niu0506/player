@@ -101,6 +101,11 @@ android {
     }
 }
 
+// Room schema 是迁移的审计基线，必须随源码保存；禁止用破坏性迁移掩盖漏写 Migration。
+ksp {
+    arg("room.schemaLocation", "$projectDir/schemas")
+}
+
 ktlint {
     // ktlint 引擎版本（仅在此处使用，放在版本目录里会被 IDE 误判为未使用）
     version.set("2.0.0")
@@ -125,9 +130,9 @@ dependencies {
     implementation(libs.material)
     implementation(libs.coroutines.android)
     testImplementation(libs.junit)
-    testImplementation(libs.json)
 
     implementation(libs.room.runtime)
+    implementation(libs.datastore.preferences)
     ksp(libs.room.compiler)
 
     androidTestImplementation(libs.test.ext.junit)

@@ -1,10 +1,8 @@
 package io.github.niu0506.player.ui
 
-import android.annotation.SuppressLint
 import android.content.Context
 import android.content.IntentSender
 import android.net.Uri
-import android.os.Build
 import android.provider.MediaStore
 import android.util.Log
 import androidx.annotation.StringRes
@@ -16,6 +14,8 @@ import io.github.niu0506.player.indexOfMediaUri
 import io.github.niu0506.player.isMediaStoreMediaUri
 import io.github.niu0506.player.mediaKey
 import io.github.niu0506.player.shouldCommitPendingDeletion
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.launch
 
 // 删除条目与撤销窗口的编排，以及删除流程的窄接口与 Android 平台实现。
 
@@ -30,6 +30,7 @@ internal class DeletionCoordinator(
     private val playback: PlaybackCoordinator,
     private val ui: DeletionUi,
     private val cleaner: ManagedCopyCleaner,
+    private val scope: CoroutineScope,
     fileDeletionFactory: (FileDeleteCallbacks) -> FileDeletionController,
 ) : FileDeleteCallbacks {
     internal val fileDeletion: FileDeletionController by lazy { fileDeletionFactory(this) }
@@ -46,7 +47,7 @@ internal class DeletionCoordinator(
         val index = indexOfMediaUri(list, uri)
         val item = list.getOrNull(index) ?: return
         if (!isMediaStoreMediaUri(uri)) {
-            removeItemFromPlaylist(index)
+            scope.launch { removeItemFromPlaylist(index) }
             return
         }
         // 系统删除确认是唯一一次确认，应用内不再重复弹窗。
@@ -72,20 +73,19 @@ internal class DeletionCoordinator(
             val storeUris = storeItems.map { it.value.uri }
             val externals = externalItems.map { it.value }
             ui.exitSelection()
-            if (externals.isNotEmpty()) removeExternalBatch(externals)
+            if (externals.isNotEmpty()) scope.launch { removeExternalBatch(externals) }
             if (storeUris.isNotEmpty()) fileDeletion.deleteFiles(storeUris)
         }
     }
 
-    private fun undoDelete() {
+    private suspend fun undoDelete() {
         val pending = pendingDeletion ?: return
         pendingDeletion = null
         // 撤销窗口内扫描可能已把该文件加回；仓库的恢复逻辑本身幂等，这里只避免重复渲染。
         val before = editor.getPlaylist()
         val updated = editor.restoreItem(pending.item, pending.index)
         if (updated !== before) {
-            ui.renderPlaylist(updated)
-            ui.rebuildQueue()
+            ui.syncPlaybackUi()
         }
     }
 
@@ -102,7 +102,7 @@ internal class DeletionCoordinator(
         cleaner.discard(listOf(dismissed.item.uri), editor.getPlaylist().map { it.uri.toString() })
     }
 
-    private fun removeExternalBatch(items: List<MediaItemData>) {
+    private suspend fun removeExternalBatch(items: List<MediaItemData>) {
         val current = editor.getPlaylist()
         val indexed = items.mapNotNull { item ->
             val idx = indexOfMediaUri(current, item.uri.toString())
@@ -110,24 +110,21 @@ internal class DeletionCoordinator(
         }.sortedBy { it.second }
         if (indexed.isEmpty()) return
         settlePending()
-        val updated = editor.removeItems(indexed.map { it.first.uri.toString() })
-        ui.renderPlaylist(updated)
-        ui.rebuildQueueAndClearPending()
+        editor.removeItems(indexed.map { it.first.uri.toString() })
         val pending = PendingBatchRemoval(indexed)
         pendingBatchRemoval = pending
         batchDeleteHint = ui.showUndoHint(
             messageRes = R.string.selection_removed_external,
             arg = indexed.size,
             onAction = {
-                if (pendingBatchRemoval === pending) {
-                    pendingBatchRemoval = null
-                    var restored = editor.getPlaylist()
-                    for ([item, index] in pending.entries.sortedBy { it.second }) {
-                        restored = editor.restoreItem(item, index)
+                scope.launch {
+                    if (pendingBatchRemoval === pending) {
+                        pendingBatchRemoval = null
+                        for ([item, index] in pending.entries.sortedBy { it.second }) {
+                            editor.restoreItem(item, index)
+                        }
+                        ui.syncPlaybackUi()
                     }
-                    ui.renderPlaylist(restored)
-                    ui.rebuildQueue()
-                    ui.syncPlaybackUi()
                 }
             },
             onDismissed = { commitPendingBatchRemoval(pending) },
@@ -147,16 +144,13 @@ internal class DeletionCoordinator(
      *
      * [undoable] 为 false 时表示文件已被真正删除：立即清理进度，不再提供撤销。
      */
-    private fun removeItemFromPlaylist(index: Int, undoable: Boolean = true) {
+    private suspend fun removeItemFromPlaylist(index: Int, undoable: Boolean = true) {
         val current = editor.getPlaylist()
         if (index !in current.indices) return
         // 上一笔删除先落定，避免撤销窗口叠加
         settlePending()
         val item = current[index]
-        ui.removeFromQueue(item.uri)
-        val updated = editor.removeItem(item.uri)
-        ui.syncAdapterPlayingState()
-        ui.renderPlaylist(updated)
+        editor.removeItem(item.uri)
         if (!undoable) {
             // 文件已删除，撤销无法恢复，直接清理进度
             deleteHint = null
@@ -173,31 +167,33 @@ internal class DeletionCoordinator(
         deleteHint = ui.showUndoHint(
             messageRes = R.string.toast_deleted,
             arg = null,
-            onAction = { undoDelete() },
+            onAction = { scope.launch { undoDelete() } },
             onDismissed = { commitPendingDeletion(pending) },
         )
     }
 
     override fun onFileDeleted(uri: Uri) {
-        val index = indexOfMediaUri(editor.getPlaylist(), uri.toString())
-        if (index >= 0) {
-            removeItemFromPlaylist(index, undoable = false)
-        } else {
-            playback.dropProgress(uri.toString())
-            ui.snack(R.string.toast_deleted, kind = HintKind.SUCCESS)
+        scope.launch {
+            val index = indexOfMediaUri(editor.getPlaylist(), uri.toString())
+            if (index >= 0) {
+                removeItemFromPlaylist(index, undoable = false)
+            } else {
+                playback.dropProgress(uri.toString())
+                ui.snack(R.string.toast_deleted, kind = HintKind.SUCCESS)
+            }
+            cleaner.discard(listOf(uri), editor.getPlaylist().map { it.uri.toString() })
         }
-        cleaner.discard(listOf(uri), editor.getPlaylist().map { it.uri.toString() })
     }
 
     override fun onBatchFilesDeleted(uris: List<Uri>) {
         if (uris.isEmpty()) return
-        val strings = uris.map { it.toString() }
-        playback.dropProgress(strings)
-        val updated = editor.removeItems(strings)
-        ui.renderPlaylist(updated)
-        ui.rebuildQueueAndClearPending()
-        cleaner.discard(uris, editor.getPlaylist().map { it.uri.toString() })
-        ui.snack(R.string.selection_deleted, arg = uris.size, kind = HintKind.SUCCESS)
+        scope.launch {
+            val strings = uris.map { it.toString() }
+            playback.dropProgress(strings)
+            editor.removeItems(strings)
+            cleaner.discard(uris, editor.getPlaylist().map { it.uri.toString() })
+            ui.snack(R.string.selection_deleted, arg = uris.size, kind = HintKind.SUCCESS)
+        }
     }
 
     /** 退到后台时把未结算的撤销落定，避免退出后进度/副本悬空。 */
@@ -220,15 +216,15 @@ internal class DeletionCoordinator(
 
 // 删除流程的窄接口：由 MainActivity / MainViewModel / Android 平台适配实现，测试全部替换为假实现。
 
-/** 播放列表的原子编辑端口；由 PlayerRepository 适配实现。 */
+/** 播放列表的原子编辑端口；由 MediaRepository 适配实现。 */
 internal interface PlaylistEditor {
     fun getPlaylist(): List<MediaItemData>
 
-    fun removeItem(uri: Uri): List<MediaItemData>
+    suspend fun removeItem(uri: Uri): List<MediaItemData>
 
-    fun removeItems(uris: Collection<String>): List<MediaItemData>
+    suspend fun removeItems(uris: Collection<String>): List<MediaItemData>
 
-    fun restoreItem(item: MediaItemData, index: Int): List<MediaItemData>
+    suspend fun restoreItem(item: MediaItemData, index: Int): List<MediaItemData>
 }
 
 /** 系统删除确认期间跨 Activity 重建保留的状态；由 MainViewModel 实现。 */
@@ -258,17 +254,7 @@ internal fun interface ManagedCopyCleaner {
 
 /** 删除流程的界面端口；测试用假实现记录调用序列。 */
 internal interface DeletionUi {
-    fun syncAdapterPlayingState()
-
-    fun renderPlaylist(list: List<MediaItemData>)
-
-    fun rebuildQueue()
-
-    fun rebuildQueueAndClearPending()
-
     fun syncPlaybackUi()
-
-    fun removeFromQueue(uri: Uri)
 
     fun showUndoHint(
         @StringRes messageRes: Int,
@@ -300,11 +286,8 @@ internal class AndroidFileDeletePlatform(
     private val launchIntentSender: (IntentSender) -> Unit,
 ) : FileDeletePlatform {
 
-    @SuppressLint("NewApi", "ObsoleteSdkInt")
     override fun requestSystemDelete(uris: List<Uri>): Boolean {
-        if (uris.isEmpty()) return false
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return false
-        return runCatching {
+        return uris.isNotEmpty() && runCatching {
             launchIntentSender(MediaStore.createDeleteRequest(context.contentResolver, uris).intentSender)
             true
         }.getOrElse { error ->

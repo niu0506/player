@@ -46,11 +46,7 @@ internal interface ExternalOpenHost {
 
     fun indexOf(uri: String): Int
 
-    fun addPlaylistItem(item: MediaItemData): List<MediaItemData>
-
-    fun renderPlaylist(list: List<MediaItemData>)
-
-    fun rebuildQueue()
+    suspend fun addPlaylistItem(item: MediaItemData): List<MediaItemData>
 
     fun playAt(index: Int)
 
@@ -73,6 +69,7 @@ internal class ExternalOpenCoordinator(
     private val io: CoroutineDispatcher = Dispatchers.IO,
 ) {
     private var importJob: Job? = null
+    private var consumeJob: Job? = null
     private var controllerReady = false
     private var playlistReady = false
     private var abandoned = false
@@ -140,22 +137,33 @@ internal class ExternalOpenCoordinator(
     }
 
     private fun consumePending() {
-        if (abandoned || !controllerReady || !playlistReady) return
+        if (!canConsume() || consumeJob?.isActive == true) return
+        consumeJob = scope.launch {
+            try {
+                consumePendingNow()
+            } finally {
+                consumeJob = null
+            }
+        }
+    }
+
+    private fun canConsume(): Boolean = !abandoned && controllerReady && playlistReady
+
+    private suspend fun consumePendingNow() {
+        if (!canConsume()) return
         val uri = state.pendingOpenUri ?: return
         val name = state.pendingOpenName ?: host.unknownName()
 
         var index = host.indexOf(uri.toString())
         if (index < 0) {
             // 外部打开的文件也要落到排序位置上，否则新加的条目会一直沉在末尾
-            val updated = host.addPlaylistItem(MediaItemData(uri, name))
-            host.renderPlaylist(updated)
+            host.addPlaylistItem(MediaItemData(uri, name))
             index = host.indexOf(uri.toString())
         }
         // 添加被拒绝时保留待打开状态，等下一次就绪再消费，不能静默丢掉请求。
         if (index < 0) return
         state.pendingOpenUri = null
         state.pendingOpenName = null
-        host.rebuildQueue()
         host.playAt(index)
         // 外部打开请求优先于列表点击
         host.clearPendingPlayUri()

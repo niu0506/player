@@ -32,6 +32,31 @@ import kotlin.math.abs
 
 // 播放界面同步：迷你栏、播放页舞台、全屏 chrome 的状态渲染与播放控制动作。
 
+/** 播放界面只读状态快照。 */
+internal data class PlaybackUiState(
+    val currentTab: AppTab = AppTab.MEDIA,
+    val searchActive: Boolean = false,
+    val selectionMode: Boolean = false,
+    val immersive: Boolean = false,
+)
+
+/** 播放界面控制器向外发出的事件；导航与外壳刷新由宿主实现。 */
+internal interface PlaybackUiEvents {
+    fun applyAppChrome()
+
+    fun updateHintMetrics()
+
+    fun refreshAdapterProgress(uri: String?)
+
+    fun openNowPlaying()
+
+    fun collapseNowPlaying()
+
+    fun selectMediaTab()
+
+    fun showQueue()
+}
+
 /** 播放界面控制器：迷你栏、播放页与全屏 chrome 的状态渲染及播放控制动作。 */
 @OptIn(UnstableApi::class)
 @Suppress("TooManyFunctions", "LongParameterList")
@@ -40,20 +65,13 @@ internal class PlaybackUiController(
     private val binding: ActivityMainBinding,
     private val controllerProvider: () -> MediaController?,
     private val playlistProvider: () -> List<MediaItemData>,
-    private val currentTabProvider: () -> AppTab,
-    private val searchActiveProvider: () -> Boolean,
-    private val selectionModeProvider: () -> Boolean,
+    private val stateProvider: () -> PlaybackUiState,
     private val surface: PlayerSurfaceController,
-    private val immersive: () -> Boolean,
     private val trackSelection: () -> TrackSelectionController,
-    private val onApplyAppChrome: () -> Unit,
-    private val onUpdateHintMetrics: () -> Unit,
-    private val onRefreshAdapterProgress: (String?) -> Unit,
-    private val onOpenNowPlaying: () -> Unit,
-    private val onCollapseNowPlaying: () -> Unit,
-    private val onSelectMediaTab: () -> Unit,
-    private val onShowQueue: () -> Unit,
+    private val events: PlaybackUiEvents,
 ) {
+    private fun uiState(): PlaybackUiState = stateProvider()
+
     fun setupControllerExtras() {
         binding.applyPlayerStaticBackgrounds()
         setupMiniAndNowPlaying()
@@ -63,16 +81,16 @@ internal class PlaybackUiController(
     private fun setupMiniAndNowPlaying() {
         val mini = binding.miniPlayer
         // 整条迷你栏可点开播放页；文字区同样可点，让标题成为最自然的命中目标。
-        mini.root.setOnClickListener { onOpenNowPlaying() }
-        mini.miniTextArea.setOnClickListener { onOpenNowPlaying() }
+        mini.root.setOnClickListener { events.openNowPlaying() }
+        mini.miniTextArea.setOnClickListener { events.openNowPlaying() }
         mini.miniPlayPause.setOnClickListener { togglePlayPause() }
         mini.miniNext.setOnClickListener { skipNext() }
 
         val np = binding.nowPlayingPage
-        np.npCollapse.setOnClickListener { onCollapseNowPlaying() }
-        np.npQueueBtn.setOnClickListener { onShowQueue() }
-        np.npNextup.setOnClickListener { onShowQueue() }
-        np.npEmptyAction.setOnClickListener { onSelectMediaTab() }
+        np.npCollapse.setOnClickListener { events.collapseNowPlaying() }
+        np.npQueueBtn.setOnClickListener { events.showQueue() }
+        np.npNextup.setOnClickListener { events.showQueue() }
+        np.npEmptyAction.setOnClickListener { events.selectMediaTab() }
         np.npPrev.setOnClickListener { skipPrevious() }
         np.npPlayPause.setOnClickListener { togglePlayPause() }
         np.npNext.setOnClickListener { skipNext() }
@@ -94,7 +112,7 @@ internal class PlaybackUiController(
 
     /** 播放页滚动时让画面卡重新贴合舞台：仅在非沉浸、舞台展开且无过渡动画时生效。 */
     private fun alignStageOnScroll() {
-        if (currentTabProvider() != AppTab.PLAY || surface.isImmersive) return
+        if (uiState().currentTab != AppTab.PLAY || surface.isImmersive) return
         if (surface.mode != PlayerSurfaceController.SurfaceMode.EXPANDED) return
         if (surface.animationRunning()) return
         surface.alignToCurrentSurface()
@@ -180,7 +198,7 @@ internal class PlaybackUiController(
         if (surface.isImmersive) return
         val item = currentMediaItem(controllerProvider())
         val video = item != null && mediaKindOf(item) == MediaKind.VIDEO
-        if (currentTabProvider() == AppTab.PLAY && item != null) {
+        if (uiState().currentTab == AppTab.PLAY && item != null) {
             if (video) {
                 when (surface.mode) {
                     PlayerSurfaceController.SurfaceMode.EXPANDED ->
@@ -204,7 +222,7 @@ internal class PlaybackUiController(
 
     fun handleSurfaceTap() {
         when {
-            surface.mode == PlayerSurfaceController.SurfaceMode.MINI -> onOpenNowPlaying()
+            surface.mode == PlayerSurfaceController.SurfaceMode.MINI -> events.openNowPlaying()
             surface.isFullscreen && !surface.isInPipMode -> surface.toggleChrome()
             else -> Unit
         }
@@ -237,27 +255,27 @@ internal class PlaybackUiController(
         val mini = binding.miniPlayer
         val np = binding.nowPlayingPage
         if (ctrl == null || item == null) {
-            if (mini.root.isVisible) onApplyAppChrome()
-            if (currentTabProvider() == AppTab.PLAY) {
+            if (mini.root.isVisible) events.applyAppChrome()
+            if (uiState().currentTab == AppTab.PLAY) {
                 np.npEmptyState.visibility = View.VISIBLE
                 np.npScroll.visibility = View.GONE
             }
             if (!surface.isImmersive) surface.hideSurface()
-            onUpdateHintMetrics()
+            events.updateHintMetrics()
             return
         }
         val kind = mediaKindOf(item)
         bindNowPlayingStage(ctrl, item, kind)
         bindPlaybackButtons(ctrl, item, kind)
         bindToolsAndChrome(ctrl, kind)
-        val desiredMini = !searchActiveProvider() && !selectionModeProvider() &&
-            currentTabProvider() != AppTab.PLAY && !surface.isImmersive && ctrl.currentMediaItem != null
-        if (mini.root.isVisible != desiredMini) onApplyAppChrome()
+        val desiredMini = !uiState().searchActive && !uiState().selectionMode &&
+            uiState().currentTab != AppTab.PLAY && !surface.isImmersive && ctrl.currentMediaItem != null
+        if (mini.root.isVisible != desiredMini) events.applyAppChrome()
         updatePlaybackProgressOnly(ctrl)
         surface.onPlaybackStateChanged()
         surface.refreshInfoBarContent()
         surface.ensureValidBounds()
-        onUpdateHintMetrics()
+        events.updateHintMetrics()
     }
 
     private fun bindNowPlayingStage(ctrl: MediaController, item: MediaItemData, kind: MediaKind) {
@@ -269,7 +287,7 @@ internal class PlaybackUiController(
         }
         val kindLabel = activity.getString(if (kind == MediaKind.VIDEO) R.string.meta_video else R.string.meta_audio)
         np.npEmptyState.visibility = View.GONE
-        if (currentTabProvider() != AppTab.PLAY) return
+        if (uiState().currentTab != AppTab.PLAY) return
         np.npScroll.visibility = View.VISIBLE
         np.npFolder.text = folderText
         np.npTitle.text = item.name
@@ -414,7 +432,7 @@ internal class PlaybackUiController(
         val clamped = targetMs.coerceAtLeast(0L)
         ctrl.seekTo(clamped)
         updatePlaybackProgressOnly(ctrl)
-        onRefreshAdapterProgress(ctrl.currentMediaItem?.uriString)
+        events.refreshAdapterProgress(ctrl.currentMediaItem?.uriString)
     }
 
     private fun onScrubStateChanged(scrubbing: Boolean) {
@@ -458,7 +476,7 @@ internal class PlaybackUiController(
         val current = playbackModeOf(ctrl.shuffleModeEnabled, ctrl.repeatMode)
         activity.showPlaybackModeSheet(
             current = current,
-            immersive = immersive(),
+            immersive = uiState().immersive,
         ) { mode -> applyPlaybackMode(mode) }
     }
 

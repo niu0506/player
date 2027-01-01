@@ -1,6 +1,5 @@
 package io.github.niu0506.player
 
-import android.net.FakeUri
 import androidx.media3.common.Player
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -260,37 +259,6 @@ class DisplayedProgressTest {
         assertEquals(180_000L, displayedProgressValue(0, 180_000, 180_000))
         assertEquals(180_000L, displayedProgressValue(190_000, 180_000, 0))
         assertEquals(60_000L, displayedProgressValue(190_000, 60_000, 0))
-    }
-}
-
-class MediaQueueLookupTest {
-
-    @Test
-    fun `finds queue item by normalized uri`() {
-        val queue = listOf(FakeUri("content://media/audio/1"), null, FakeUri("content://media/audio/2"))
-
-        assertEquals(
-            0,
-            findMediaItemIndexByUri(queue.size, { queue[it] }, FakeUri("content://media/audio/1"))
-        )
-        assertEquals(
-            2,
-            findMediaItemIndexByUri(queue.size, { queue[it] }, FakeUri("content://media/audio/2?x=1"))
-        )
-    }
-
-    @Test
-    fun `missing uri returns minus one`() {
-        val queue = listOf(FakeUri("content://media/audio/1"))
-        assertEquals(
-            -1,
-            findMediaItemIndexByUri(queue.size, { queue[it] }, FakeUri("content://media/audio/9"))
-        )
-    }
-
-    @Test
-    fun `empty queue returns minus one`() {
-        assertEquals(-1, findMediaItemIndexByUri(0, { null }, FakeUri("content://media/audio/1")))
     }
 }
 

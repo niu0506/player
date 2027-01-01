@@ -1,6 +1,5 @@
 package io.github.niu0506.player.ui
 
-import android.annotation.SuppressLint
 import android.app.PictureInPictureParams
 import android.content.pm.ActivityInfo
 import android.graphics.Rect
@@ -11,7 +10,6 @@ import android.os.PowerManager
 import android.util.Rational
 import android.view.View
 import android.widget.FrameLayout
-import androidx.annotation.RequiresApi
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
@@ -309,12 +307,7 @@ class PlayerSurfaceController(
         return ctrl.isPlaying && ctrl.hasPlayableVideo() && enterPipMode(showError = false)
     }
 
-    @SuppressLint("NewApi", "ObsoleteSdkInt")
     fun enterPipMode(showError: Boolean = true): Boolean {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
-            if (showError) activity.snack(R.string.toast_pip_failed)
-            return false
-        }
         val ctrl = controllerProvider()
         if (ctrl == null || !ctrl.hasPlayableVideo()) return false
         val wasFullscreen = isFullscreen
@@ -372,9 +365,7 @@ class PlayerSurfaceController(
         }
     }
 
-    @SuppressLint("NewApi", "ObsoleteSdkInt")
     fun refreshPipParams() {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
         val ctrl = controllerProvider()
         val autoEnter = ctrl?.isPlaying == true && ctrl.hasPlayableVideo()
         try {
@@ -385,8 +376,6 @@ class PlayerSurfaceController(
         }
     }
 
-    @SuppressLint("NewApi", "ObsoleteSdkInt")
-    @RequiresApi(Build.VERSION_CODES.O)
     private fun buildPipParams(ratio: Rational, autoEnter: Boolean): PictureInPictureParams {
         val builder = PictureInPictureParams.Builder().setAspectRatio(ratio)
         sourceRectHint()?.let { builder.setSourceRectHint(it) }

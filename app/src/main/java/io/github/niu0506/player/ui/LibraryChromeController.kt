@@ -119,7 +119,11 @@ internal class LibraryChromeController(
             else -> activity.getString(R.string.filter_audio)
         }
         chip.text = if (playlistEmpty) label else "$label  $count"
-        chip.contentDescription = if (playlistEmpty) label else "$label，$count 项"
+        chip.contentDescription = if (playlistEmpty) {
+            label
+        } else {
+            activity.getString(R.string.filter_label_count, label, count)
+        }
         chip.isSelected = selected
     }
 
@@ -317,15 +321,6 @@ internal interface ScanCommands {
     fun cancelScans()
 }
 
-/** 扫描终态需要联动的宿主动作；由 MainActivity 适配实现。 */
-internal interface ScanHost {
-    fun replacePlaylist(list: List<MediaItemData>)
-
-    fun rebuildQueue()
-
-    fun syncAdapterPlayingState()
-}
-
 /** 扫描反馈的界面端口；测试用假实现记录调用序列。 */
 internal interface ScanUi {
     /** 切换扫描中界面：按钮文案/可用性与进度可见性。 */
@@ -357,7 +352,6 @@ internal class ScanFeedbackController(
     private val ui: ScanUi,
     private val hasStoragePermission: () -> Boolean,
     private val requestPermission: () -> Unit,
-    private val host: ScanHost,
 ) {
     /**
      * 启动或复用一次扫描。
@@ -407,10 +401,6 @@ internal class ScanFeedbackController(
             ui.refreshLibraryChrome()
             return
         }
-        if (result.removedCount > 0) host.syncAdapterPlayingState()
-        host.replacePlaylist(result.playlist)
-        // 空列表也交由重建逻辑处理
-        host.rebuildQueue()
         if (outcome.silent) {
             // 静默扫描也导入新文件，但不打断操作：只在列表顶部给轻提示
             if (result.addedCount > 0) ui.showSilentAddedNotice(result.addedCount)

@@ -158,7 +158,7 @@ internal class PlaybackCoordinator(
  */
 internal class LibraryResetCoordinator(
     private val playback: PlaybackCoordinator,
-    private val repository: PlayerRepository,
+    private val repository: MediaRepository,
 ) {
     private val resetMutex = Mutex()
 

@@ -14,6 +14,7 @@ import android.widget.TextView
 import androidx.activity.OnBackPressedCallback
 import androidx.annotation.OptIn
 import androidx.core.view.isVisible
+import androidx.lifecycle.lifecycleScope
 import androidx.media3.common.util.UnstableApi
 import androidx.recyclerview.widget.DefaultItemAnimator
 import androidx.recyclerview.widget.ItemTouchHelper
@@ -21,10 +22,12 @@ import androidx.recyclerview.widget.LinearLayoutManager
 import io.github.niu0506.player.MediaFilter
 import io.github.niu0506.player.MediaKind
 import io.github.niu0506.player.R
-import io.github.niu0506.player.UpdateManager
+import io.github.niu0506.player.SettingsStore
+import io.github.niu0506.player.ThemeController
 import io.github.niu0506.player.databinding.ActivityMainBinding
 import io.github.niu0506.player.hasAnyMediaReadAccess
 import io.github.niu0506.player.mediaKindOf
+import kotlinx.coroutines.launch
 
 // 外壳、页面切换、设置与权限：MainActivity 的扩展。
 @Suppress("LongMethod")
@@ -146,11 +149,15 @@ internal fun MainActivity.refreshSettingsUi() {
     val settings = binding.settingsPage
     val mode = ThemeController.read(this)
     settings.tvThemeValue.text = getString(mode.labelRes)
-    val brightnessPrefs = getSharedPreferences(GESTURE_PREFS_NAME, android.content.Context.MODE_PRIVATE)
-    settings.tvBrightnessValue.text = getString(
-        if (brightnessPrefs.contains(KEY_MANUAL_BRIGHTNESS)) R.string.settings_brightness_manual
-        else R.string.settings_brightness_system
-    )
+    val settingsStore = SettingsStore(this)
+    lifecycleScope.launch {
+        val manual = settingsStore.manualBrightness() != null
+        if (isBindingReady) {
+            binding.settingsPage.tvBrightnessValue.text = getString(
+                if (manual) R.string.settings_brightness_manual else R.string.settings_brightness_system
+            )
+        }
+    }
     val version = packageManager.getPackageInfo(packageName, 0).versionName.orEmpty()
     settings.tvSettingsVersion.text = getString(R.string.settings_version, version)
     settings.tvUpdateSummary.text = getString(R.string.settings_update_summary, version)
@@ -319,6 +326,7 @@ internal fun MainActivity.requestStoragePermission() {
 @OptIn(UnstableApi::class)
 internal fun MainActivity.setupUiWiring() {
     val activity = this
+    libraryRenderer = LibraryUiRenderer(this)
     adapter = LibraryAdapter(
         onClick = { uri ->
             if (selectionMode) toggleSelected(uri) else playSelectedMedia(uri)
@@ -351,19 +359,34 @@ internal fun MainActivity.setupUiWiring() {
         binding = binding,
         controllerProvider = { controller },
         playlistProvider = { playlist },
-        currentTabProvider = { currentTab },
-        searchActiveProvider = { searchActive },
-        selectionModeProvider = { selectionMode },
+        stateProvider = {
+            val state = viewModel.uiState.value
+            PlaybackUiState(
+                currentTab = state.currentTab,
+                searchActive = state.searchActive,
+                selectionMode = state.selectionMode,
+                immersive = isImmersiveSelection,
+            )
+        },
         surface = surfaceController,
-        immersive = { isImmersiveSelection },
         trackSelection = { trackSelection },
-        onApplyAppChrome = ::applyAppChrome,
-        onUpdateHintMetrics = ::updateHintMetrics,
-        onRefreshAdapterProgress = { uri -> adapter.refreshProgress(uri) },
-        onOpenNowPlaying = ::openNowPlaying,
-        onCollapseNowPlaying = ::collapseNowPlaying,
-        onSelectMediaTab = { selectTab(AppTab.MEDIA) },
-        onShowQueue = ::showQueueSheetUi,
+        events = object : PlaybackUiEvents {
+            override fun applyAppChrome() = activity.applyAppChrome()
+
+            override fun updateHintMetrics() = activity.updateHintMetrics()
+
+            override fun refreshAdapterProgress(uri: String?) {
+                adapter.refreshProgress(uri)
+            }
+
+            override fun openNowPlaying() = activity.openNowPlaying()
+
+            override fun collapseNowPlaying() = activity.collapseNowPlaying()
+
+            override fun selectMediaTab() = selectTab(AppTab.MEDIA)
+
+            override fun showQueue() = showQueueSheetUi()
+        },
     )
     // 退出小窗后按当前页面恢复形态：播放页回舞台，其他页回迷你瓦片，
     // 避免卡片停留在 PiP 的全屏矩形上盖住媒体库。

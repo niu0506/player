@@ -260,12 +260,10 @@ class ExternalOpenCoordinatorTest {
     private class FakeExternalOpenHost : ExternalOpenHost {
         val items = mutableListOf<MediaItemData>()
         val added = mutableListOf<MediaItemData>()
-        val renders = mutableListOf<List<MediaItemData>>()
         val playedIndices = mutableListOf<Int>()
         var importingHints = 0
         var dismissedHints = 0
         var copyFailedSnacks = 0
-        var rebuildQueueCalls = 0
         var clearPendingPlayUriCalls = 0
         var clearConsumedIntentCalls = 0
 
@@ -284,18 +282,10 @@ class ExternalOpenCoordinatorTest {
 
         override fun indexOf(uri: String): Int = indexOfMediaUri(items, uri)
 
-        override fun addPlaylistItem(item: MediaItemData): List<MediaItemData> {
+        override suspend fun addPlaylistItem(item: MediaItemData): List<MediaItemData> {
             added += item
             items += item
             return items.toList()
-        }
-
-        override fun renderPlaylist(list: List<MediaItemData>) {
-            renders += list
-        }
-
-        override fun rebuildQueue() {
-            rebuildQueueCalls++
         }
 
         override fun playAt(index: Int) {
@@ -419,7 +409,7 @@ class ExternalOpenCoordinatorTest {
     }
 
     @Test
-    fun `consuming a pending external file adds, renders, queues, plays and clears markers`() {
+    fun `consuming a pending external file adds, plays and clears markers`() {
         val env = Env()
         val uri = FakeUri("content://external/3")
         env.state.pendingOpenUri = uri
@@ -430,8 +420,6 @@ class ExternalOpenCoordinatorTest {
 
         assertEquals(1, env.host.added.size)
         assertEquals("clip.mp4", env.host.added.single().name)
-        assertEquals(1, env.host.renders.size)
-        assertEquals(1, env.host.rebuildQueueCalls)
         assertEquals(listOf(0), env.host.playedIndices)
         assertEquals(1, env.host.clearPendingPlayUriCalls)
         assertEquals(1, env.host.clearConsumedIntentCalls)

@@ -17,7 +17,7 @@ class PlaylistMutationTest {
 
         assertEquals(
             listOf(item("content://video/2", "第2集.mp4")),
-            playlistWithoutUri(items, FakeUri("content://video/1")),
+            playlistWithoutUris(items, listOf("content://video/1")),
         )
     }
 
@@ -76,62 +76,6 @@ class PlaylistMutationTest {
     }
 }
 
-/** 播放列表增量落盘只处理真正变化的行。 */
-class PlaylistPersistDiffTest {
-
-    private fun entity(
-        uri: String,
-        name: String = uri,
-        duration: Long = 0L,
-        sortOrder: Int = 0,
-        folder: String = "",
-    ) = PlaylistItemEntity(uri, name, duration, sortOrder, folder)
-
-    @Test
-    fun `identical snapshots produce no database work`() {
-        val snapshot = listOf(entity("a"), entity("b", sortOrder = 1))
-        assertEquals(PlaylistPersistDiff(emptySet(), emptyList()), diffPlaylistEntities(snapshot, snapshot))
-    }
-
-    @Test
-    fun `added changed and removed rows are isolated`() {
-        val before = listOf(
-            entity("a", duration = 10, sortOrder = 0),
-            entity("b", sortOrder = 1),
-            entity("c", sortOrder = 2),
-        )
-        val after = listOf(
-            entity("a", duration = 10, sortOrder = 0),
-            entity("b", duration = 20, sortOrder = 1),
-            entity("d", sortOrder = 2),
-        )
-        val diff = diffPlaylistEntities(before, after)
-        assertEquals(setOf("c"), diff.deletes)
-        assertEquals(listOf(after[1], after[2]), diff.upserts)
-    }
-
-    @Test
-    fun `reorder only upserts rows whose index changed`() {
-        val before = listOf(entity("a", sortOrder = 0), entity("b", sortOrder = 1), entity("c", sortOrder = 2))
-        val after = listOf(entity("b", sortOrder = 0), entity("a", sortOrder = 1), entity("c", sortOrder = 2))
-        val diff = diffPlaylistEntities(before, after)
-        assertTrue(diff.deletes.isEmpty())
-        assertEquals(listOf("b", "a"), diff.upserts.map { it.uri })
-    }
-
-    @Test
-    fun `entities use stable indices as sort order`() {
-        val entities = toPlaylistEntities(
-            listOf(
-                item("content://video/2", "第2集", duration = 20, folder = "剧"),
-                item("content://video/1", "第1集", duration = 10, folder = "剧"),
-            )
-        )
-        assertEquals(listOf(0, 1), entities.map { it.sortOrder })
-        assertEquals(listOf("第2集", "第1集"), entities.map { it.name })
-    }
-}
-
 /** 列表时长索引 / 查询的回归测试。 */
 class PlaylistDurationIndexTest {
 
@@ -169,78 +113,6 @@ class PlaylistDurationIndexTest {
         )
 
         assertEquals(60_000L, playlistDurationFor(index, "content://video/1"))
-    }
-}
-
-class PlaylistLoadMergeTest {
-
-    @Test
-    fun `stored order wins and duplicates are dropped`() {
-        val stored = listOf(item("content://video/2"), item("content://video/1"))
-        val scanned = listOf(item("content://video/1"), item("content://video/2"))
-        assertEquals(
-            listOf("content://video/2", "content://video/1"),
-            mergePlaylistOnLoad(stored, scanned).map { it.uri.toString() }
-        )
-    }
-
-    @Test
-    fun `scanned only items are appended`() {
-        val stored = listOf(item("content://video/1"))
-        val scanned = listOf(item("content://video/2"))
-        assertEquals(
-            listOf("content://video/1", "content://video/2"),
-            mergePlaylistOnLoad(stored, scanned).map { it.uri.toString() }
-        )
-    }
-
-    @Test
-    fun `duplicate stored entries are collapsed`() {
-        val stored = listOf(item("content://video/1"), item("content://video/1"))
-        assertEquals(1, mergePlaylistOnLoad(stored, emptyList()).size)
-    }
-}
-
-class PlaylistLoadOrderTest {
-
-    @Test
-    fun `stale stored order is re-sorted on load`() {
-        // 库里存的是旧比较器排出来的顺序：第10季压在第2季前面
-        val stored = listOf(
-            item("content://video/a", "第1集.mp4", 0L, "Movies/剧A/第10季"),
-            item("content://video/b", "第1集.mp4", 0L, "Movies/剧A/第1季"),
-            item("content://video/c", "第1集.mp4", 0L, "Movies/剧A/第2季"),
-        )
-        val scanned = listOf(
-            item("content://video/d", "第1集.mp4", 0L, "Movies/剧A/第3季"),
-        )
-        assertEquals(
-            listOf("第1季", "第2季", "第3季", "第10季"),
-            sortPlaylist(mergePlaylistOnLoad(stored, scanned))
-                .map { it.folderKey.substringAfterLast('/') }
-        )
-    }
-
-    @Test
-    fun `load keeps stored order for equal items`() {
-        // 名称与目录完全相同时由 uri 兜底，库内先后不影响结果（保证顺序确定）
-        val stored = listOf(
-            item("content://video/2", "同名.mp4", 0L, "Movies/剧A"),
-            item("content://video/1", "同名.mp4", 0L, "Movies/剧A"),
-        )
-        val expected = listOf("content://video/1", "content://video/2")
-        assertEquals(expected, sortPlaylist(mergePlaylistOnLoad(stored, emptyList())).map { it.uri.toString() })
-        assertEquals(expected, sortPlaylist(mergePlaylistOnLoad(stored.reversed(), emptyList())).map { it.uri.toString() })
-    }
-
-    @Test
-    fun `load is idempotent`() {
-        val stored = listOf(
-            item("content://video/a", "第10集.mp4", 0L, "Movies/剧A/第10季"),
-            item("content://video/b", "第2集.mp4", 0L, "Movies/剧A/第2季"),
-        )
-        val first = sortPlaylist(mergePlaylistOnLoad(stored, emptyList()))
-        assertEquals(first, sortPlaylist(mergePlaylistOnLoad(first, emptyList())))
     }
 }
 

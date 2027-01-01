@@ -157,7 +157,7 @@ class PruneDecisionTest {
 
     private val videoPrefix = "content://media/external/video/media/"
     private val audioPrefix = "content://media/external/audio/media/"
-    private val graceMs = PlayerRepository.MISSING_DELETE_GRACE_MS
+    private val graceMs = MediaRepository.MISSING_DELETE_GRACE_MS
 
     @Test
     fun `confirmed deletion removes the item immediately`() {

@@ -15,8 +15,8 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import com.google.common.util.concurrent.ListenableFuture
-import io.github.niu0506.player.MediaControllerQueueCommands
 import io.github.niu0506.player.MediaItemData
+import io.github.niu0506.player.PlayerQueueCommands
 import io.github.niu0506.player.PlayerService
 import io.github.niu0506.player.QueueBinder
 import io.github.niu0506.player.QueueEnvironment
@@ -29,24 +29,7 @@ import io.github.niu0506.player.uriString
 import kotlinx.coroutines.launch
 
 // 播放：列表渲染、控制器辅助、队列抽屉与外部打开 Intent（MainActivity 的扩展）。
-internal fun MainActivity.submitPlaylist() {
-    adapter.submitList(playlist.toList())
-}
-
-@OptIn(UnstableApi::class)
-internal fun MainActivity.renderPlaylist(snapshot: List<MediaItemData>) {
-    playlist = snapshot
-    pruneSelection()
-    adapter.filter = libraryFilter
-    adapter.query = if (searchActive) binding.libraryPage.searchInput.text?.toString().orEmpty() else ""
-    adapter.searchMode = searchActive
-    submitPlaylist()
-    refreshLibraryChrome()
-    syncPlaybackUi()
-    if (isSurfaceReady && !surfaceController.isImmersive && !surfaceController.animationRunning()) {
-        playbackUi.alignSurfaceForNowPlaying(animated = false)
-    }
-}
+internal fun MainActivity.renderLibraryState() = libraryRenderer.render()
 
 /** 全部文件都无法播放：用弹窗给出明确出路，而不是一条转瞬即逝的提示。 */
 internal fun MainActivity.showPlaybackAllFailedDialog() {
@@ -75,18 +58,12 @@ internal fun MainActivity.syncAdapterPlayingState() {
     syncPlaybackUi()
 }
 
-internal fun MainActivity.updateDurationAt(uri: String, duration: Long) {
-    val index = indexOfUri(uri)
-    if (index < 0 || playlist[index].duration == duration) return
-    val updated = repository.updatePlaylistDuration(playlist[index].uri, duration)
-    playlist = updated
-    val updatedIndex = indexOfUri(uri)
-    if (updatedIndex < 0) return
-    // 差分中或列表未同步时退回整表提交，避免被旧结果覆盖
-    if (adapter.isDiffing || !adapter.updateItem(playlist[updatedIndex])) submitPlaylist()
-}
-
 internal fun MainActivity.indexOfUri(uri: String): Int = indexOfMediaUri(playlist, uri)
+
+/** 首次加载完成：列表由仓库流推送到界面状态，这里只记录加载完成标记。 */
+internal fun MainActivity.loadPlaylist() {
+    playlistLoaded = true
+}
 
 /**
  * 列表里显示的进度。
@@ -111,28 +88,16 @@ internal fun MainActivity.cancelProgressRefresh() {
     mainHandler.removeCallbacks(progressRefreshRunnable)
 }
 
-/** 首次加载时直接采用仓库权威列表；加载失败期间的草稿已由仓库合并并重排。 */
-internal fun MainActivity.loadPlaylist() {
-    playlist = repository.getPlaylist()
-}
-
-/** 组装队列绑定器：队列差分与播放定位走协调器，控制器经薄适配接入。 */
+/** 组装队列绑定器：队列连续性由 PlayerService 维护，界面侧只负责选中播放与断点恢复。 */
 internal fun MainActivity.createQueueBinder(): QueueBinder {
     return QueueBinder(
         environment = QueueEnvironmentAdapter(this),
         state = viewModel,
         playback = playback,
-        commands = { controller?.let(::MediaControllerQueueCommands) },
+        commands = { controller?.let(::PlayerQueueCommands) },
         onStateSynced = ::syncAdapterPlayingState,
     )
 }
-
-internal fun MainActivity.rebuildQueueAndClearPending(ctrl: MediaController) =
-    queueBinder.rebuildQueueAndClearPending(MediaControllerQueueCommands(ctrl))
-
-/** 差分更新队列，避免整体重建导致断音；必要时才整体重建。 */
-internal fun MainActivity.rebuildQueueIfNeeded(ctrl: MediaController) =
-    queueBinder.rebuildQueueIfNeeded(MediaControllerQueueCommands(ctrl))
 
 /** 列表点击播放；未就绪时由绑定器暂存待播。 */
 internal fun MainActivity.playSelectedMedia(uri: String) = queueBinder.playSelectedMedia(uri)
@@ -163,7 +128,7 @@ internal suspend fun MainActivity.finishLibraryLoadWithoutController() {
             loadPlaylist()
             playlistLoaded = true
         }
-        renderPlaylist(repository.getPlaylist())
+        renderLibraryState()
     } else {
         showBanner(
             text = getString(R.string.toast_repository_load_failed),
@@ -208,11 +173,11 @@ internal fun MainActivity.dismissQueueSheet() {
     queueSheet = null
 }
 
-/** 队列绑定器读取的列表与播放记录：列表快照留在 Activity，进度与上次播放走仓库。 */
+/** 队列绑定器读取的列表与播放记录：全部直接来自仓库，不依赖界面渲染快照。 */
 internal class QueueEnvironmentAdapter(private val activity: MainActivity) : QueueEnvironment {
-    override fun playlist(): List<MediaItemData> = activity.playlist
+    override fun playlist(): List<MediaItemData> = activity.repository.getPlaylist()
 
-    override fun isPlaylistLoaded(): Boolean = activity.playlistLoaded
+    override fun isPlaylistLoaded(): Boolean = activity.repository.isLoaded
 
     override fun progressOf(uri: String): Long? = activity.repository.getProgress(uri)
 
@@ -224,6 +189,11 @@ internal fun MainActivity.collectStateEvents() {
     // 仅在界面可见时收集提示事件；文件缺失登记已在 PlayerService
     lifecycleScope.launch {
         repeatOnLifecycle(Lifecycle.State.STARTED) {
+            launch {
+                // 界面状态唯一来源：仓库列表变更经 ViewModel 驱动渲染。
+                viewModel.uiState.collect { libraryRenderer.render() }
+            }
+
             launch {
                 // 这个信号只在仓库重试全部用尽后才发出，不会再有自动重试：
                 // 内存已更新而磁盘未落盘，界面只记录日志，不打扰用户。
@@ -346,9 +316,8 @@ internal fun MainActivity.connectController() {
             }
 
             if (!isCurrentController(future, ctrl)) return@launch
-            // 先把列表显示出来并建立队列，扫描在后台继续
-            renderPlaylist(repository.getPlaylist())
-            rebuildQueueAndClearPending(ctrl)
+            // 列表由仓库流驱动渲染；队列已由 PlayerService 对齐，扫描在后台继续
+            renderLibraryState()
             restoreLastPlayed()
             // 外部打开请求优先于「恢复上次播放」
             if (playlistLoaded) externalOpen.onPlaylistLoaded()

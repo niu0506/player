@@ -1,12 +1,10 @@
 package io.github.niu0506.player.ui
 
-import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.RectF
 import android.graphics.Typeface
-import android.os.Build
 import android.util.AttributeSet
 import android.util.TypedValue
 import android.view.HapticFeedbackConstants
@@ -248,20 +246,41 @@ class PrecisionSeekBar @JvmOverloads constructor(
         return true
     }
 
-    @SuppressLint("NewApi", "ObsoleteSdkInt")
     override fun onInitializeAccessibilityNodeInfo(info: AccessibilityNodeInfo) {
         super.onInitializeAccessibilityNodeInfo(info)
         info.className = "android.widget.SeekBar"
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            info.stateDescription = "已播放 ${formatTime(positionMs)}，共 ${formatTime(durationMs)}"
-        }
+        info.stateDescription = context.getString(
+            R.string.a11y_progress_state,
+            formatTime(positionMs),
+            formatTime(durationMs),
+        )
         if (durationMs > 0L) {
             info.addAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_FORWARD)
             info.addAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_BACKWARD)
-            info.addAction(AccessibilityNodeInfo.AccessibilityAction(R.id.a11y_seek_fwd_10, "快进 10 秒"))
-            info.addAction(AccessibilityNodeInfo.AccessibilityAction(R.id.a11y_seek_back_10, "快退 10 秒"))
-            info.addAction(AccessibilityNodeInfo.AccessibilityAction(R.id.a11y_seek_fwd_60, "快进 1 分钟"))
-            info.addAction(AccessibilityNodeInfo.AccessibilityAction(R.id.a11y_seek_back_60, "快退 1 分钟"))
+            info.addAction(
+                AccessibilityNodeInfo.AccessibilityAction(
+                    R.id.a11y_seek_fwd_10,
+                    context.getString(R.string.a11y_seek_forward_10),
+                )
+            )
+            info.addAction(
+                AccessibilityNodeInfo.AccessibilityAction(
+                    R.id.a11y_seek_back_10,
+                    context.getString(R.string.a11y_seek_backward_10),
+                )
+            )
+            info.addAction(
+                AccessibilityNodeInfo.AccessibilityAction(
+                    R.id.a11y_seek_fwd_60,
+                    context.getString(R.string.a11y_seek_forward_60),
+                )
+            )
+            info.addAction(
+                AccessibilityNodeInfo.AccessibilityAction(
+                    R.id.a11y_seek_back_60,
+                    context.getString(R.string.a11y_seek_backward_60),
+                )
+            )
         }
     }
 

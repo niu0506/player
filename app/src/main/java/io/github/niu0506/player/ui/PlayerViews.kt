@@ -1,6 +1,5 @@
 package io.github.niu0506.player.ui
 
-import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
@@ -9,7 +8,6 @@ import android.graphics.RectF
 import android.graphics.Typeface
 import android.media.MediaMetadataRetriever
 import android.net.Uri
-import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.util.AttributeSet
@@ -214,15 +212,10 @@ internal object MediaThumbnails {
         }
     }
 
-    @SuppressLint("NewApi", "ObsoleteSdkInt")
     private fun decode(context: Context, uri: Uri): Bitmap? {
-        var bitmap: Bitmap? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            runCatching {
-                context.contentResolver.loadThumbnail(uri, Size(160, 110), null)
-            }.getOrNull()
-        } else {
-            null
-        }
+        var bitmap: Bitmap? = runCatching {
+            context.contentResolver.loadThumbnail(uri, Size(160, 110), null)
+        }.getOrNull()
         if (bitmap == null) {
             val retriever = MediaMetadataRetriever()
             try {

@@ -57,7 +57,7 @@ internal class LibraryAdapter(
     private val progressPayload = Any()
     private val diffScope = CoroutineScope(Dispatchers.Default + SupervisorJob())
     private var diffJob: Job? = null
-    // 单测需要同步装配这两项（submitList 依赖主线程 Looper）；生产只经 submitList/updateItem 修改。
+    // 单测需要同步装配这两项（submitList 依赖主线程 Looper）；生产只经 submitList 修改。
     internal var rawPlaylist: List<MediaItemData> = emptyList()
     internal val entries = ArrayList<LibraryEntry>()
 
@@ -71,9 +71,6 @@ internal class LibraryAdapter(
         private set
     var isPlaying: Boolean = false
         private set
-
-    val isDiffing: Boolean
-        get() = diffJob?.isActive == true
 
     fun submitList(list: List<MediaItemData>) {
         rawPlaylist = list
@@ -94,7 +91,7 @@ internal class LibraryAdapter(
     }
 
     /**
-     * 通用差分回调：submitList（后台线程）与 updateItem（主线程）共用。
+     * 通用差分回调：submitList（后台线程）使用。
      * 身份按「分组键 / 媒体 key」判定，内容按 data class 相等性判定。
      */
     private fun diffCallback(
@@ -142,33 +139,6 @@ internal class LibraryAdapter(
             i = j
         }
         return result
-    }
-
-    /**
-     * 单条时长回填等场景的局部更新；差分进行中返回 false 让调用方整表提交。
-     *
-     * 与 [submitList] 共用同一个 DiffUtil 回调，只派发精确的增删改事件：
-     * 不使用整表刷新，因为那会让 RecyclerView 重绑全部可见行、丢弃 ViewHolder 复用，
-     * 列表越长代价越大（扫描目录时可能上千行）。
-     *
-     * 该路径的回调在主线程同步执行：单条内容变化，差分规模为 O(列表长度)，
-     * 相比一次全量重绑仍然便宜得多。
-     */
-    fun updateItem(item: MediaItemData): Boolean {
-        if (isDiffing) return false
-        val index = rawPlaylist.indexOfFirst { mediaKey(it.uri) == mediaKey(item.uri) }
-        if (index < 0) return false
-        if (rawPlaylist[index] == item) return true
-        rawPlaylist = rawPlaylist.toMutableList().also { it[index] = item }
-
-        // 条目结构（分组/筛选/搜索）可能因该条内容变化而改变，交给 DiffUtil 算出精确增删改。
-        val newEntries = buildEntries(rawPlaylist)
-        diffJob?.cancel()
-        val diff = DiffUtil.calculateDiff(diffCallback(entries, newEntries))
-        entries.clear()
-        entries.addAll(newEntries)
-        diff.dispatchUpdatesTo(this)
-        return true
     }
 
     fun setCurrentPlaying(uri: String?, playing: Boolean = false) {

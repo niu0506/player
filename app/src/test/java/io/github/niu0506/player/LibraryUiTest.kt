@@ -6,7 +6,6 @@ import io.github.niu0506.player.ui.LibraryAdapter
 import io.github.niu0506.player.ui.LibraryEntry
 import io.github.niu0506.player.ui.ScanCommands
 import io.github.niu0506.player.ui.ScanFeedbackController
-import io.github.niu0506.player.ui.ScanHost
 import io.github.niu0506.player.ui.ScanUi
 import kotlinx.coroutines.Job
 import org.junit.Assert.assertEquals
@@ -273,36 +272,16 @@ class ScanFeedbackControllerTest {
         }
     }
 
-    private class FakeScanHost : ScanHost {
-        val replaced = mutableListOf<List<MediaItemData>>()
-        var rebuildCount = 0
-        var syncAdapterCount = 0
-
-        override fun replacePlaylist(list: List<MediaItemData>) {
-            replaced += list
-        }
-
-        override fun rebuildQueue() {
-            rebuildCount++
-        }
-
-        override fun syncAdapterPlayingState() {
-            syncAdapterCount++
-        }
-    }
-
     private class Env(hasPermission: Boolean = true) {
         var permission = hasPermission
         val commands = FakeScanCommands()
         val ui = FakeScanUi()
-        val host = FakeScanHost()
         var permissionRequests = 0
         val controller = ScanFeedbackController(
             commands = commands,
             ui = ui,
             hasStoragePermission = { permission },
             requestPermission = { permissionRequests++ },
-            host = host,
         )
     }
 
@@ -358,7 +337,6 @@ class ScanFeedbackControllerTest {
         assertEquals(1, env.ui.flashCount)
         assertTrue(env.ui.manualResultNotices.isEmpty())
         assertTrue(env.ui.silentAddedNotices.isEmpty())
-        assertTrue(env.host.replaced.isEmpty())
         assertEquals(1, env.ui.refreshCount)
     }
 
@@ -384,9 +362,6 @@ class ScanFeedbackControllerTest {
 
         assertEquals(listOf(2), env.ui.silentAddedNotices)
         assertTrue(env.ui.manualResultNotices.isEmpty())
-        assertEquals(listOf(playlist), env.host.replaced)
-        assertEquals(1, env.host.rebuildCount)
-        assertEquals(0, env.host.syncAdapterCount)
         assertEquals(1, env.ui.refreshCount)
     }
 
@@ -401,21 +376,17 @@ class ScanFeedbackControllerTest {
 
         assertEquals(listOf(1 to 3), env.ui.manualResultNotices)
         assertTrue(env.ui.silentAddedNotices.isEmpty())
-        assertEquals(1, env.host.syncAdapterCount)
-        assertEquals(listOf(playlist), env.host.replaced)
-        assertEquals(1, env.host.rebuildCount)
         assertEquals(1, env.ui.refreshCount)
     }
 
     @Test
-    fun `manual scan with only removals still syncs the adapter playing state`() {
+    fun `manual scan with only removals still reports the merged notice`() {
         val env = Env()
 
         env.controller.onOutcome(
             finished(playlist = emptyList(), removed = 1, silent = false, changed = true)
         )
 
-        assertEquals(1, env.host.syncAdapterCount)
         assertEquals(listOf(1 to 0), env.ui.manualResultNotices)
     }
 

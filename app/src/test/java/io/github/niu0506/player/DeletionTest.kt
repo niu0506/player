@@ -29,7 +29,6 @@ class DeletionCoordinatorTest {
             listOf("content://provider/1", "content://provider/3"),
             env.editor.items.map { it.uri.toString() },
         )
-        assertEquals(listOf("content://provider/2"), env.ui.removeFromQueueCalls.map { it.toString() })
         val hint = env.ui.undoHints.single()
         assertEquals(R.string.toast_deleted, hint.messageRes)
         assertNull(hint.arg)
@@ -40,7 +39,6 @@ class DeletionCoordinatorTest {
             listOf("content://provider/1", "content://provider/2", "content://provider/3"),
             env.editor.items.map { it.uri.toString() },
         )
-        assertEquals(1, env.ui.rebuildQueueCalls)
         assertTrue(env.droppedProgress.isEmpty())
         assertTrue(env.discardedUris.isEmpty())
     }
@@ -331,12 +329,12 @@ class BackupRulesTest {
     private val xmlDir = File("src/main/res/xml")
 
     private val expectedExcludes = setOf(
-        "database/player.db",
-        "database/player.db-wal",
-        "database/player.db-shm",
-        "file/external_media/",
+        "database/player_v2.db",
+        "database/player_v2.db-wal",
+        "database/player_v2.db-shm",
+        "file/imported_media/",
         "file/pending_deletes/",
-        "sharedpref/update_download.xml",
+        "file/datastore/settings.preferences_pb",
     )
 
     private fun parse(name: String): Element =
@@ -381,16 +379,13 @@ class BackupRulesTest {
     }
 
     @Test
-    fun `only the update download prefs are excluded from shared prefs`() {
-        val excludedSharedPrefs = excludes(parse(BACKUP_RULES))
-            .filter { it.startsWith("sharedpref/") }
-            .map { it.removePrefix("sharedpref/") }
-            .toSet()
+    fun `only boot theme shared prefs stay in backup while datastore settings are excluded`() {
+        val excludes = excludes(parse(BACKUP_RULES))
+        val excludedSharedPrefs = excludes.filter { it.startsWith("sharedpref/") }
 
-        assertEquals(setOf("update_download.xml"), excludedSharedPrefs)
-        // 主题与亮度偏好是用户设置，应继续参与备份
-        assertFalse(excludedSharedPrefs.contains("appearance.xml"))
-        assertFalse(excludedSharedPrefs.contains("gesture_settings.xml"))
+        assertTrue(excludedSharedPrefs.isEmpty())
+        assertFalse(excludes.contains("sharedpref/boot_theme.xml"))
+        assertTrue(excludes.contains("file/datastore/settings.preferences_pb"))
     }
 
     private companion object {

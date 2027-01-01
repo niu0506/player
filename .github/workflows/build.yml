@@ -147,7 +147,8 @@ jobs:
 
   sign:
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: build
+    # 仪器化/冒烟测试失败时禁止签名和发布
+    needs: [build, instrumented]
     runs-on: ubuntu-latest
     permissions:
       contents: read

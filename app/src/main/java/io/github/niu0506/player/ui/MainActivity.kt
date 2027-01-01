@@ -15,7 +15,6 @@ import androidx.activity.viewModels
 import androidx.annotation.OptIn
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
-import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
@@ -29,13 +28,12 @@ import io.github.niu0506.player.LibraryResetCoordinator
 import io.github.niu0506.player.LibraryScanCoordinator
 import io.github.niu0506.player.MediaFilter
 import io.github.niu0506.player.MediaItemData
+import io.github.niu0506.player.MediaRepository
 import io.github.niu0506.player.PlaybackCoordinator
 import io.github.niu0506.player.PlayerApp
-import io.github.niu0506.player.PlayerRepository
 import io.github.niu0506.player.PlayerService
 import io.github.niu0506.player.QueueBinder
 import io.github.niu0506.player.R
-import io.github.niu0506.player.UpdateManager
 import io.github.niu0506.player.databinding.ActivityMainBinding
 import io.github.niu0506.player.uriString
 
@@ -54,23 +52,49 @@ class MainActivity : AppCompatActivity() {
 
     internal lateinit var adapter: LibraryAdapter
 
-    internal var currentTab: AppTab = AppTab.MEDIA
-    internal var lastContentTab: AppTab = AppTab.MEDIA
-    internal var selectionMode: Boolean = false
-    internal val selectedKeys = LinkedHashSet<String>()
-    internal var searchActive: Boolean = false
-    internal var libraryFilter: MediaFilter = MediaFilter.ALL
-    internal var scanInProgress: Boolean = false
-
-    /** 仅作为 Repository 权威列表的渲染快照，所有写操作都经 Repository 原子命令完成。 */
-    internal var playlist: List<MediaItemData> = emptyList()
-
     internal var controllerFuture: ListenableFuture<MediaController>? = null
 
     /** 与 [PlayerService] 的连接；onStart 创建、onStop 释放。 */
     internal var controller: MediaController? = null
 
     internal val viewModel: MainViewModel by viewModels()
+
+    /** ViewModel 中的唯一界面状态（含由仓库流驱动的播放列表快照）。 */
+    internal val libraryState: LibraryUiState
+        get() = viewModel.uiState.value
+
+    /** 只读派生：播放列表权威来源在仓库，界面只消费其状态流。 */
+    internal val playlist: List<MediaItemData>
+        get() = libraryState.playlist
+
+    internal var currentTab: AppTab
+        get() = libraryState.currentTab
+        set(value) = viewModel.updateState { it.copy(currentTab = value) }
+
+    internal var lastContentTab: AppTab
+        get() = libraryState.lastContentTab
+        set(value) = viewModel.updateState { it.copy(lastContentTab = value) }
+
+    internal var selectionMode: Boolean
+        get() = libraryState.selectionMode
+        set(value) = viewModel.updateState { it.copy(selectionMode = value) }
+
+    internal val selectedKeys: Set<String>
+        get() = libraryState.selectedKeys
+
+    internal var searchActive: Boolean
+        get() = libraryState.searchActive
+        set(value) = viewModel.updateState { it.copy(searchActive = value) }
+
+    internal var libraryFilter: MediaFilter
+        get() = libraryState.libraryFilter
+        set(value) = viewModel.updateState { it.copy(libraryFilter = value) }
+
+    internal var scanInProgress: Boolean
+        get() = libraryState.scanInProgress
+        set(value) = viewModel.updateState { it.copy(scanInProgress = value) }
+
+    internal lateinit var libraryRenderer: LibraryUiRenderer
 
     internal var playlistLoaded: Boolean
         get() = viewModel.playlistLoaded
@@ -101,11 +125,11 @@ class MainActivity : AppCompatActivity() {
     internal val scans: LibraryScanCoordinator
         get() = appContainer.libraryScanCoordinator
 
-    internal val repository: PlayerRepository
+    internal val repository: MediaRepository
         get() = appContainer.playerRepository
 
     internal companion object {
-        const val MEDIA_CHANGE_DEBOUNCE_MS = 800L
+        private const val MEDIA_CHANGE_DEBOUNCE_MS = 800L
 
         const val SCAN_NOTICE_HIDE_MS = 4_000L
 
@@ -115,9 +139,9 @@ class MainActivity : AppCompatActivity() {
         /** 「播放中」进度文本的刷新间隔，与播放器自身的时间刷新一致。 */
         const val PROGRESS_REFRESH_INTERVAL_MS = 1_000L
 
-        const val KEY_STATE_TAB = "inkglow.tab"
-        const val KEY_STATE_LAST_CONTENT = "inkglow.lastContentTab"
-        const val KEY_STATE_FILTER = "inkglow.filter"
+        private const val KEY_STATE_TAB = "inkglow.tab"
+        private const val KEY_STATE_LAST_CONTENT = "inkglow.lastContentTab"
+        private const val KEY_STATE_FILTER = "inkglow.filter"
 
         const val TAG = "MainActivity"
     }
@@ -205,14 +229,6 @@ class MainActivity : AppCompatActivity() {
         }
 
         override fun onPlaybackStateChanged(playbackState: Int) {
-            if (playbackState == Player.STATE_READY) {
-                // 按 uri 回填时长：队列下标在队列尚未与列表对齐时会指错条目
-                val uri = controller?.currentMediaItem?.uriString
-                val duration = controller?.duration ?: C.TIME_UNSET
-                if (uri != null && duration != C.TIME_UNSET && duration > 0) {
-                    updateDurationAt(uri, duration)
-                }
-            }
             playbackUi.updatePipButtonState()
             surfaceController.onPlaybackStateChanged()
             syncPlaybackUi()
@@ -293,13 +309,17 @@ class MainActivity : AppCompatActivity() {
             },
         )
         savedInstanceState?.let { state ->
-            currentTab = runCatching { AppTab.valueOf(state.getString(KEY_STATE_TAB, AppTab.MEDIA.name)) }
+            val tab = runCatching { AppTab.valueOf(state.getString(KEY_STATE_TAB, AppTab.MEDIA.name)) }
                 .getOrDefault(AppTab.MEDIA)
-            lastContentTab = runCatching { AppTab.valueOf(state.getString(KEY_STATE_LAST_CONTENT, AppTab.MEDIA.name)) }
-                .getOrDefault(AppTab.MEDIA)
-                .takeIf { it != AppTab.PLAY } ?: AppTab.MEDIA
-            libraryFilter = runCatching { MediaFilter.valueOf(state.getString(KEY_STATE_FILTER, MediaFilter.ALL.name)) }
-                .getOrDefault(MediaFilter.ALL)
+            val lastContent = runCatching {
+                AppTab.valueOf(state.getString(KEY_STATE_LAST_CONTENT, AppTab.MEDIA.name))
+            }.getOrDefault(AppTab.MEDIA).takeIf { it != AppTab.PLAY } ?: AppTab.MEDIA
+            val filter = runCatching {
+                MediaFilter.valueOf(state.getString(KEY_STATE_FILTER, MediaFilter.ALL.name))
+            }.getOrDefault(MediaFilter.ALL)
+            viewModel.updateState {
+                it.copy(currentTab = tab, lastContentTab = lastContent, libraryFilter = filter)
+            }
         }
         collectStateEvents()
 
@@ -351,6 +371,8 @@ class MainActivity : AppCompatActivity() {
         // 提示宿主挂在 decorView 的 tag 上，销毁时清掉 tag 并停掉待执行动画
         clearHintHost()
         cancelProgressRefresh()
+        // 设置页的「检查中/已是最新」内联状态可能带延迟回调，销毁时一并摘掉。
+        updateStatusResetRunnable?.let { mainHandler.removeCallbacks(it) }
         if (::surfaceController.isInitialized) surfaceController.release()
         HintMetrics.extraBottomPx = 0
         super.onDestroy()

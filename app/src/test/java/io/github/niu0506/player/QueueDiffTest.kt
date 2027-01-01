@@ -11,6 +11,8 @@ import io.github.niu0506.player.ui.FileDeletionController
 import io.github.niu0506.player.ui.HintHandle
 import io.github.niu0506.player.ui.HintKind
 import io.github.niu0506.player.ui.PlaylistEditor
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -186,19 +188,35 @@ class QueueDiffTest {
         val old = listOf("a", "b", "c", "d")
         assertEquals(
             1,
-            fallbackQueueStartIndex(oldQueueUris = old, currentIndex = 1, targetUris = listOf("a", "d")),
+            fallbackQueueStartIndex(
+                oldQueueUris = old,
+                currentIndex = 1,
+                targetUris = listOf("a", "d")
+            ),
         )
         assertEquals(
             1,
-            fallbackQueueStartIndex(oldQueueUris = old, currentIndex = 2, targetUris = listOf("a", "b")),
+            fallbackQueueStartIndex(
+                oldQueueUris = old,
+                currentIndex = 2,
+                targetUris = listOf("a", "b")
+            ),
         )
         assertEquals(
             0,
-            fallbackQueueStartIndex(oldQueueUris = old, currentIndex = 0, targetUris = listOf("b", "c")),
+            fallbackQueueStartIndex(
+                oldQueueUris = old,
+                currentIndex = 0,
+                targetUris = listOf("b", "c")
+            ),
         )
         assertEquals(
             0,
-            fallbackQueueStartIndex(oldQueueUris = old, currentIndex = -1, targetUris = listOf("a")),
+            fallbackQueueStartIndex(
+                oldQueueUris = old,
+                currentIndex = -1,
+                targetUris = listOf("a")
+            ),
         )
         assertEquals(
             0,
@@ -256,18 +274,18 @@ internal class FakePlaylistEditor(initial: List<MediaItemData>) : PlaylistEditor
 
     override fun getPlaylist(): List<MediaItemData> = items
 
-    override fun removeItem(uri: Uri): List<MediaItemData> {
+    override suspend fun removeItem(uri: Uri): List<MediaItemData> {
         items = items.filterNot { mediaKey(it.uri) == mediaKey(uri) }
         return items
     }
 
-    override fun removeItems(uris: Collection<String>): List<MediaItemData> {
+    override suspend fun removeItems(uris: Collection<String>): List<MediaItemData> {
         val keys = uris.mapTo(HashSet()) { mediaKey(it) }
         items = items.filterNot { mediaKey(it.uri) in keys }
         return items
     }
 
-    override fun restoreItem(item: MediaItemData, index: Int): List<MediaItemData> {
+    override suspend fun restoreItem(item: MediaItemData, index: Int): List<MediaItemData> {
         if (indexOfMediaUri(items, item.uri.toString()) >= 0) return items
         val restored = items.toMutableList()
         restored.add(index.coerceIn(0, restored.size), item)
@@ -317,29 +335,13 @@ internal data class BatchConfirmCall(
 internal class FakeDeletionUi : DeletionUi {
     val snacks = mutableListOf<SnackCall>()
     val undoHints = mutableListOf<UndoHintCall>()
-    val removeFromQueueCalls = mutableListOf<Uri>()
     val batchConfirms = mutableListOf<BatchConfirmCall>()
-    var rebuildQueueCalls = 0
     var syncPlaybackUiCalls = 0
     var exitSelectionCalls = 0
     var batchConfirmAction: (() -> Unit)? = null
 
-    override fun syncAdapterPlayingState() = Unit
-
-    override fun renderPlaylist(list: List<MediaItemData>) = Unit
-
-    override fun rebuildQueue() {
-        rebuildQueueCalls++
-    }
-
-    override fun rebuildQueueAndClearPending() = Unit
-
     override fun syncPlaybackUi() {
         syncPlaybackUiCalls++
-    }
-
-    override fun removeFromQueue(uri: Uri) {
-        removeFromQueueCalls += uri
     }
 
     override fun showUndoHint(
@@ -388,6 +390,7 @@ internal class DeletionTestEnv(items: List<MediaItemData>) {
         playback = PlaybackCoordinator(deleteProgress = { droppedProgress += it }),
         ui = ui,
         cleaner = { uris, _ -> discardedUris += uris },
+        scope = CoroutineScope(Dispatchers.Unconfined),
         fileDeletionFactory = { callbacks ->
             FileDeletionController(
                 pending = pending,

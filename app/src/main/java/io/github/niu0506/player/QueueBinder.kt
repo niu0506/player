@@ -4,7 +4,6 @@ import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Player
-import androidx.media3.session.MediaController
 
 // 播放队列绑定：差分重建、选中播放、待播补播与断点恢复。
 
@@ -275,59 +274,59 @@ internal class QueueBinder(
     }
 }
 
-// MediaController 的队列命令适配：把 MediaItemData 构建为 Media3 媒体项并转发队列操作。
-internal class MediaControllerQueueCommands(
-    private val controller: MediaController,
+// Player 的队列命令适配：把 MediaItemData 构建为 Media3 媒体项并转发队列操作。
+internal class PlayerQueueCommands(
+    private val player: Player,
 ) : QueueCommands {
-    override val itemCount: Int get() = controller.mediaItemCount
-    override val currentIndex: Int get() = controller.currentMediaItemIndex
-    override val currentUri: String? get() = controller.currentMediaItem.uriString
-    override val currentPosition: Long get() = controller.currentPosition
-    override val hasCurrentItem: Boolean get() = controller.currentMediaItem != null
-    override val isEnded: Boolean get() = controller.playbackState == Player.STATE_ENDED
-    override val playWhenReady: Boolean get() = controller.playWhenReady
-    override val isPlaying: Boolean get() = controller.isPlaying
+    override val itemCount: Int get() = player.mediaItemCount
+    override val currentIndex: Int get() = player.currentMediaItemIndex
+    override val currentUri: String? get() = player.currentMediaItem?.uriString
+    override val currentPosition: Long get() = player.currentPosition
+    override val hasCurrentItem: Boolean get() = player.currentMediaItem != null
+    override val isEnded: Boolean get() = player.playbackState == Player.STATE_ENDED
+    override val playWhenReady: Boolean get() = player.playWhenReady
+    override val isPlaying: Boolean get() = player.isPlaying
 
-    override fun uriAt(index: Int): String? = controller.getMediaItemAt(index).uriString
+    override fun uriAt(index: Int): String? = player.getMediaItemAt(index).uriString
 
     override fun titleAt(index: Int): String? =
-        controller.getMediaItemAt(index).mediaMetadata.title?.toString()
+        player.getMediaItemAt(index).mediaMetadata.title?.toString()
 
     override fun setItems(items: List<MediaItemData>, startIndex: Int, positionMs: Long?) {
         val mediaItems = items.map(::buildMediaItem)
         if (startIndex < 0) {
-            controller.setMediaItems(mediaItems)
+            player.setMediaItems(mediaItems)
         } else {
-            controller.setMediaItems(mediaItems, startIndex, positionMs ?: C.TIME_UNSET)
+            player.setMediaItems(mediaItems, startIndex, positionMs ?: C.TIME_UNSET)
         }
     }
 
     override fun addItems(index: Int, items: List<MediaItemData>) {
-        controller.addMediaItems(index, items.map(::buildMediaItem))
+        player.addMediaItems(index, items.map(::buildMediaItem))
     }
 
     override fun removeAt(index: Int) {
-        controller.removeMediaItem(index)
+        player.removeMediaItem(index)
     }
 
     override fun move(fromIndex: Int, toIndex: Int) {
-        controller.moveMediaItem(fromIndex, toIndex)
+        player.moveMediaItem(fromIndex, toIndex)
     }
 
     override fun replaceAt(index: Int, item: MediaItemData) {
-        controller.replaceMediaItem(index, buildMediaItem(item))
+        player.replaceMediaItem(index, buildMediaItem(item))
     }
 
     override fun seekTo(index: Int, positionMs: Long) {
-        controller.seekTo(index, positionMs)
+        player.seekTo(index, positionMs)
     }
 
     override fun seekToDefaultPosition(index: Int) {
-        controller.seekToDefaultPosition(index)
+        player.seekToDefaultPosition(index)
     }
 
     override fun play() {
-        controller.play()
+        player.play()
     }
 
     private fun buildMediaItem(item: MediaItemData): MediaItem =

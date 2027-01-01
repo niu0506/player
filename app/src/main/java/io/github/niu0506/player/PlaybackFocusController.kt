@@ -1,15 +1,12 @@
 package io.github.niu0506.player
 
-import android.annotation.SuppressLint
 import android.content.Context
 import android.media.AudioAttributes
 import android.media.AudioFocusRequest
 import android.media.AudioManager
-import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
-import androidx.annotation.RequiresApi
 import androidx.media3.common.Player
 
 // 自管音频焦点：失焦后保留播放意图，等其他 App 的声音结束后自动续播。
@@ -49,8 +46,6 @@ internal class PlaybackFocusController(
         .build()
 
     private var focusRequest: AudioFocusRequest? = null
-
-    private var legacyFocus = false
 
     private var focusHeld = false
 
@@ -232,24 +227,8 @@ internal class PlaybackFocusController(
 
     // ---------- 焦点申请 ----------
 
-    @SuppressLint("NewApi", "ObsoleteSdkInt")
     private fun requestFocus(acceptDelayed: Boolean): Int {
         abandonFocusEntry()
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            return requestFocusO(acceptDelayed)
-        }
-        legacyFocus = true
-        @Suppress("DEPRECATION")
-        return audioManager.requestAudioFocus(
-            focusChangeListener,
-            AudioManager.STREAM_MUSIC,
-            AudioManager.AUDIOFOCUS_GAIN
-        )
-    }
-
-    @SuppressLint("NewApi", "ObsoleteSdkInt")
-    @RequiresApi(Build.VERSION_CODES.O)
-    private fun requestFocusO(acceptDelayed: Boolean): Int {
         val request = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
             .setAudioAttributes(focusAttributes)
             .setAcceptsDelayedFocusGain(acceptDelayed)
@@ -260,20 +239,7 @@ internal class PlaybackFocusController(
         return audioManager.requestAudioFocus(request)
     }
 
-    @SuppressLint("NewApi", "ObsoleteSdkInt")
     private fun abandonFocusEntry() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            abandonFocusO()
-        } else if (legacyFocus) {
-            @Suppress("DEPRECATION")
-            audioManager.abandonAudioFocus(focusChangeListener)
-            legacyFocus = false
-        }
-    }
-
-    @SuppressLint("NewApi", "ObsoleteSdkInt")
-    @RequiresApi(Build.VERSION_CODES.O)
-    private fun abandonFocusO() {
         focusRequest?.let { audioManager.abandonAudioFocusRequest(it) }
         focusRequest = null
     }

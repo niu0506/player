@@ -318,8 +318,8 @@ internal fun MediaController?.isPlayingVideo(): Boolean =
     this?.isPlaying == true && videoSize.hasVideo()
 
 /** 系统 PiP 只接受 [1/2.39, 2.39] 的宽高比，超出时 setAspectRatio 会抛异常。 */
-internal const val PIP_MIN_ASPECT_RATIO = 1.0 / 2.39
-internal const val PIP_MAX_ASPECT_RATIO = 2.39
+private const val PIP_MIN_ASPECT_RATIO = 1.0 / 2.39
+private const val PIP_MAX_ASPECT_RATIO = 2.39
 
 /** 视频尺寸未知（首帧未解码）或比例畸形时回退 16:9，超界时夹逼到系统允许区间。 */
 internal fun pipAspectRatio(videoSize: VideoSize?): Rational {

@@ -5,7 +5,6 @@ import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Build
 import android.util.Log
-import androidx.core.content.edit
 import androidx.core.net.toUri
 import java.io.File
 import java.security.MessageDigest
@@ -36,9 +35,7 @@ internal class UpdateStore(context: Context) {
         appContext.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
     }
 
-    private val downloadPrefs by lazy {
-        appContext.getSharedPreferences(DOWNLOAD_PREFS, Context.MODE_PRIVATE)
-    }
+    private val settings by lazy { SettingsStore(appContext) }
 
     private fun updateDir(): File? = appContext.getExternalFilesDir(VERIFIED_APK_DIR)
 
@@ -52,42 +49,15 @@ internal class UpdateStore(context: Context) {
         updateDir()?.listFiles()?.forEach { it.delete() }
     }
 
-    fun readPendingDownload(): PendingDownload? {
-        val id = downloadPrefs.getLong(KEY_DOWNLOAD_ID, -1L)
-        if (id < 0) return null
-        return PendingDownload(
-            id = id,
-            version = downloadPrefs.getString(KEY_DOWNLOAD_VERSION, "").orEmpty(),
-            sha256 = parseSha256Digest(downloadPrefs.getString(KEY_DOWNLOAD_SHA256, null)),
-        )
-    }
+    suspend fun readPendingDownload(): PendingDownload? = settings.readPendingDownload()
 
-    private fun persistDownload(pending: PendingDownload) {
-        downloadPrefs.edit {
-            putLong(KEY_DOWNLOAD_ID, pending.id)
-                .putString(KEY_DOWNLOAD_VERSION, pending.version)
-                .putString(KEY_DOWNLOAD_SHA256, pending.sha256.orEmpty())
-        }
-    }
+    private suspend fun persistDownload(pending: PendingDownload) = settings.savePendingDownload(pending)
 
-    fun clearPersistedDownload() {
-        downloadPrefs.edit {
-            remove(KEY_DOWNLOAD_ID).remove(KEY_DOWNLOAD_VERSION)
-                .remove(KEY_DOWNLOAD_SHA256)
-                // 抑制标记不能比它所属的那次下载活得更久
-                .remove(KEY_INSTALL_DECLINED)
-        }
-    }
+    suspend fun clearPersistedDownload() = settings.clearPendingDownload()
 
-    fun isInstallDeclined(): Boolean =
-        downloadPrefs.getBoolean(KEY_INSTALL_DECLINED, false)
+    suspend fun isInstallDeclined(): Boolean = settings.isInstallDeclined()
 
-    fun setInstallDeclined(declined: Boolean) {
-        downloadPrefs.edit {
-            if (declined) putBoolean(KEY_INSTALL_DECLINED, true)
-            else remove(KEY_INSTALL_DECLINED)
-        }
-    }
+    suspend fun setInstallDeclined(declined: Boolean) = settings.setInstallDeclined(declined)
 
     /**
      * 查询下载状态；查询本身失败返回 null，由调用方按「未知」保守处理。
@@ -111,7 +81,7 @@ internal class UpdateStore(context: Context) {
         }
     }
 
-    fun hasActiveDownload(): Boolean {
+    suspend fun hasActiveDownload(): Boolean {
         val pending = readPendingDownload() ?: return false
         val status = queryDownloadStatus(pending.id) ?: return true
         return status != DownloadManager.STATUS_FAILED
@@ -121,7 +91,7 @@ internal class UpdateStore(context: Context) {
      * 入队下载到应用专属外部目录，下载产物即最终校验位置，不再复制第二份。
      * DownloadManager 只接受 file://，这里用 setDestinationInExternalFilesDir 满足该限制。
      */
-    fun enqueueDownload(url: String, version: String, sha256: String?) {
+    suspend fun enqueueDownload(url: String, version: String, sha256: String?) {
         val fileName = apkFileName(version)
         // 丢弃上次校验的副本，避免指向旧版本
         cleanupUpdateApks()
@@ -203,11 +173,6 @@ internal class UpdateStore(context: Context) {
 
     private companion object {
         const val TAG = "UpdateStore"
-        const val DOWNLOAD_PREFS = "update_download"
-        const val KEY_DOWNLOAD_ID = "downloadId"
-        const val KEY_DOWNLOAD_VERSION = "downloadVersion"
-        const val KEY_DOWNLOAD_SHA256 = "downloadSha256"
-        const val KEY_INSTALL_DECLINED = "installDeclined"
         const val APK_NAME_PREFIX = "player-v"
         const val APK_NAME_SUFFIX = "-release.apk"
         const val VERIFIED_APK_DIR = "updates"

@@ -2,11 +2,6 @@ package io.github.niu0506.player
 
 import android.net.FakeUri
 import androidx.media3.common.Player
-import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.sync.Mutex
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -93,58 +88,6 @@ class PlaybackProgressPolicyTest {
             12_000L,
             PlaybackProgressPolicy.displayPosition(10_000L, 12_000L, 60_000L),
         )
-    }
-}
-
-class PlaybackProgressTest {
-
-    @Test
-    fun `empty disk keeps only positive writes`() {
-        val result = mergeProgressMap(emptyMap(), mapOf("a" to 1000L, "b" to 0L), emptySet())
-        assertEquals(mapOf("a" to 1000L), result)
-    }
-
-    @Test
-    fun `zero value does not overwrite existing positive progress`() {
-        val result = mergeProgressMap(mapOf("a" to 1000L), mapOf("a" to 0L), emptySet())
-        assertEquals(mapOf("a" to 1000L), result)
-    }
-
-    @Test
-    fun `positive write overwrites existing value`() {
-        val result = mergeProgressMap(
-            mapOf("a" to 1000L, "b" to 500L),
-            mapOf("a" to 8000L),
-            emptySet()
-        )
-        assertEquals(mapOf("a" to 8000L, "b" to 500L), result)
-    }
-
-    @Test
-    fun `removed then written same uri ends up written`() {
-
-        val result = mergeProgressMap(
-            emptyMap(),
-            mapOf("a" to 1000L),
-            setOf("a")
-        )
-        assertEquals(mapOf("a" to 1000L), result)
-    }
-
-    @Test
-    fun `removes take precedence over existing disk value`() {
-        val result = mergeProgressMap(
-            mapOf("a" to 1000L, "b" to 500L),
-            mapOf("b" to 5000L),
-            setOf("a")
-        )
-        assertEquals(mapOf("b" to 5000L), result)
-    }
-
-    @Test
-    fun `empty writes and removes leave disk unchanged`() {
-        val disk = mapOf("a" to 1000L)
-        assertEquals(disk, mergeProgressMap(disk, emptyMap(), emptySet()))
     }
 }
 
@@ -340,38 +283,6 @@ class ErrorSkipPlanTest {
     fun `item without uri still counts as untried`() {
         // 拿不到 uri 的条目仍需尝试，否则永远无法计入失败覆盖
         assertEquals(1, firstUntriedIndex(listOf("a", null), setOf(MediaKey("a"))))
-    }
-}
-
-class OrderedRetryTest {
-
-    @Test
-    fun `retry holds the lock so later writes cannot overtake`() = runBlocking {
-        val mutex = Mutex()
-        val events = mutableListOf<String>()
-        val firstStarted = CompletableDeferred<Unit>()
-        var firstAttempts = 0
-
-        val first = launch(Dispatchers.Default) {
-            withOrderedRetry(mutex, maxAttempts = 2, retryDelayMs = 20) {
-                firstAttempts++
-                if (firstAttempts == 1) {
-                    firstStarted.complete(Unit)
-                    throw IllegalStateException("first attempt fails")
-                }
-                events += "first-success"
-            }
-        }
-        firstStarted.await()
-        val second = launch(Dispatchers.Default) {
-            withOrderedRetry(mutex, maxAttempts = 1, retryDelayMs = 0) {
-                events += "second-success"
-            }
-        }
-        first.join()
-        second.join()
-
-        assertEquals(listOf("first-success", "second-success"), events)
     }
 }
 

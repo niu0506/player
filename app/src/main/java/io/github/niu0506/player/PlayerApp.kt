@@ -1,17 +1,14 @@
 package io.github.niu0506.player
 
-import android.annotation.SuppressLint
 import android.app.Application
 import android.content.Context
 import android.net.Uri
-import android.os.Build
 import android.os.Environment
 import android.os.Handler
 import android.os.Looper
 import android.os.storage.StorageManager
 import android.provider.BaseColumns
 import android.provider.MediaStore
-import io.github.niu0506.player.ui.ThemeController
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -29,11 +26,15 @@ class PlayerApp : Application() {
     internal lateinit var container: AppContainer
         private set
 
+    private val storageScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
     override fun onCreate() {
         super.onCreate()
         container = AppContainer(this)
         ThemeController.applySaved(this)
         container.playerRepository.ensureLoaded()
+        // 全新存储不兼容旧数据：一次性清掉旧数据库、旧偏好与旧副本目录。
+        storageScope.launch { LegacyStorageCleanup.purgeIfNeeded(this@PlayerApp) }
     }
 }
 
@@ -41,7 +42,7 @@ class PlayerApp : Application() {
 internal class AppContainer(context: Context) {
     private val appContext = context.applicationContext
 
-    val playerRepository = PlayerRepository(appContext)
+    val playerRepository = MediaRepository(appContext)
 
     val playbackCoordinator = PlaybackCoordinator(
         deleteProgress = { uris ->
@@ -75,7 +76,7 @@ internal sealed interface ScanOutcome {
 internal class LibraryScanCoordinator(
     context: Context,
     private val playback: PlaybackCoordinator,
-    private val repository: PlayerRepository,
+    private val repository: MediaRepository,
 ) {
     private val appContext = context.applicationContext
     private val scanner = MediaStoreScanner(appContext)
@@ -85,6 +86,7 @@ internal class LibraryScanCoordinator(
     private var scanJob: Job? = null
     private val activeScanJobs = mutableSetOf<Job>()
     private var manualScanJob: Job? = null
+    private var rescanPending = false
 
     private val outcomeState = MutableStateFlow<ScanOutcome?>(null)
     val outcomes: StateFlow<ScanOutcome?> = outcomeState.asStateFlow()
@@ -99,7 +101,11 @@ internal class LibraryScanCoordinator(
     /** 启动或复用扫描；手动扫描排在已运行的静默扫描之后。 */
     fun startScan(silent: Boolean): Job {
         val running = scanJob?.takeIf { it.isActive }
-        if (running != null && silent) return running
+        if (running != null && silent) {
+            // 扫描期间的新变更不丢：当前扫描结束后补跑一轮静默扫描。
+            rescanPending = true
+            return running
+        }
         if (!silent) {
             manualScanJob?.takeIf { it.isActive }?.let { return it }
         }
@@ -119,11 +125,19 @@ internal class LibraryScanCoordinator(
                 activeScanJobs -= job
                 if (scanJob === job) scanJob = null
                 if (manualScanJob === job) manualScanJob = null
+                startPendingRescan()
             }
         }
         scanJob = job
         if (!silent) manualScanJob = job
         return job
+    }
+
+    /** 扫描全部落定后补跑被合并掉的静默扫描；期间若又有扫描在跑，会再次顺延。 */
+    private fun startPendingRescan() {
+        if (!rescanPending) return
+        rescanPending = false
+        startScan(silent = true)
     }
 
     fun cancelScans() {
@@ -132,6 +146,7 @@ internal class LibraryScanCoordinator(
         jobs.forEach { it.cancel() }
         scanJob = null
         manualScanJob = null
+        rescanPending = false
         // 取消的扫描不得在重置完成后补展示旧终态，把旧列表重新灌回界面/队列。
         outcomeState.value = null
     }
@@ -149,7 +164,7 @@ internal class LibraryScanCoordinator(
         reconcileScanResult(videos, audios, silent, prune)
     }
 
-    private fun reconcileScanResult(
+    private suspend fun reconcileScanResult(
         scannedVideos: List<MediaItemData>?,
         scannedAudios: List<MediaItemData>?,
         silent: Boolean,
@@ -174,7 +189,7 @@ internal class LibraryScanCoordinator(
     }
 
     /** 计算可删除条目：单条复核，无法确认时走宽限期。 */
-    private fun computePruneDeletedMedia(
+    private suspend fun computePruneDeletedMedia(
         playlistSnapshot: List<MediaItemData>,
         scannedVideos: List<MediaItemData>?,
         scannedAudios: List<MediaItemData>?,
@@ -209,7 +224,7 @@ internal class LibraryScanCoordinator(
             missingInfo = repository::getMissingInfo,
             confirmedDeleted = ::isConfirmedDeleted,
             now = System.currentTimeMillis(),
-            graceMs = PlayerRepository.MISSING_DELETE_GRACE_MS,
+            graceMs = MediaRepository.MISSING_DELETE_GRACE_MS,
             allowGraceDelete = volumesFullyMounted,
         )
         // 缺失记录更新是线程安全的，无变化不写库
@@ -222,7 +237,6 @@ internal class LibraryScanCoordinator(
     }
 
     /** 可移除卷是否全部挂载；有卷离线时禁用「单条查询后立即删除」，避免误删。 */
-    @SuppressLint("NewApi", "ObsoleteSdkInt")
     private fun externalVolumesFullyMounted(): Boolean {
         val primaryState = Environment.getExternalStorageState()
         if (primaryState != Environment.MEDIA_MOUNTED &&
@@ -231,12 +245,8 @@ internal class LibraryScanCoordinator(
             return false
         }
         val storageManager = appContext.getSystemService(StorageManager::class.java) ?: return true
-        // API 30+ 用「当前 + 最近可用」卷；更低版本只能看到仍挂载的卷
-        val volumes = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            storageManager.recentStorageVolumes
-        } else {
-            storageManager.storageVolumes
-        }
+        // 用「当前 + 最近可用」卷，避免已卸载移除卷的条目被误判为可删除
+        val volumes = storageManager.recentStorageVolumes
         return volumes.none { volume ->
             volume.isRemovable &&
                 volume.state != Environment.MEDIA_MOUNTED &&

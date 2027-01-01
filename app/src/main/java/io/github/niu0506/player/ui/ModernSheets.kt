@@ -1,8 +1,6 @@
 package io.github.niu0506.player.ui
 
-import android.annotation.SuppressLint
 import android.content.res.ColorStateList
-import android.os.Build
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
@@ -27,6 +25,7 @@ import io.github.niu0506.player.MediaKind
 import io.github.niu0506.player.PlaybackMode
 import io.github.niu0506.player.PlaybackProgressPolicy
 import io.github.niu0506.player.R
+import io.github.niu0506.player.ThemeController
 import io.github.niu0506.player.formatTime
 
 internal data class SheetOption(
@@ -42,17 +41,11 @@ internal data class SheetOption(
  * 统一底部抽屉的展示方式：允许延伸进刘海区、展开显示，并按需隐藏系统栏。
  * [softInputMode] 不为空时同时设置窗口输入法模式。
  */
-@SuppressLint("NewApi", "ObsoleteSdkInt")
 internal fun BottomSheetDialog.showExpanded(immersive: Boolean, softInputMode: Int? = null) {
     window?.let { window ->
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-            window.attributes = window.attributes.apply {
-                layoutInDisplayCutoutMode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                    WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
-                } else {
-                    WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
-                }
-            }
+        window.attributes = window.attributes.apply {
+            layoutInDisplayCutoutMode =
+                WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
         }
         if (softInputMode != null) window.setSoftInputMode(softInputMode)
     }

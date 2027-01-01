@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 无障碍快进 / 快退动作 id -->
+    <item name="a11y_seek_fwd_10" type="id" />
+    <item name="a11y_seek_back_10" type="id" />
+    <item name="a11y_seek_fwd_60" type="id" />
+    <item name="a11y_seek_back_60" type="id" />
+    <!-- 提示宿主挂在 decorView 上的 tag，用于跨 Activity 复用 -->
+    <item name="tag_hint_host" type="id" />
+</resources>

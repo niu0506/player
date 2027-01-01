@@ -106,10 +106,4 @@
     <dimen name="skeleton_title_height">11dp</dimen>
     <dimen name="skeleton_meta_height">9dp</dimen>
 
-    <item name="a11y_seek_fwd_10" type="id" />
-    <item name="a11y_seek_back_10" type="id" />
-    <item name="a11y_seek_fwd_60" type="id" />
-    <item name="a11y_seek_back_60" type="id" />
-    <!-- 提示宿主挂在 decorView 上的 tag，用于跨 Activity 复用 -->
-    <item name="tag_hint_host" type="id" />
 </resources>

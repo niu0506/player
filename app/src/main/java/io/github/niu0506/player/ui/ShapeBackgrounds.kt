@@ -197,12 +197,12 @@ internal object ShapeBackgrounds {
     fun sheetOptionRipple(context: Context): Drawable =
         ripple(context, shape(Color.TRANSPARENT, context.dimenFloat(R.dimen.radius_sm)))
 
-    fun chipSelected(context: Context): Drawable = ripple(
+    private fun chipSelected(context: Context): Drawable = ripple(
         context,
         inset(shape(color(context, R.color.primary), context.dimenFloat(R.dimen.radius_full)), context.dpFloat(8f), context.dpFloat(8f)),
     )
 
-    fun chipUnselected(context: Context): Drawable = ripple(
+    private fun chipUnselected(context: Context): Drawable = ripple(
         context,
         inset(
             shape(Color.TRANSPARENT, context.dimenFloat(R.dimen.radius_full), color(context, R.color.line_control), strokeWidth(context)),
@@ -226,7 +226,7 @@ internal object ShapeBackgrounds {
         shape(Color.TRANSPARENT, context.dimenFloat(R.dimen.radius_md), color(context, R.color.line_control), strokeWidth(context)),
     )
 
-    fun toolChipSelected(context: Context): Drawable = ripple(
+    private fun toolChipSelected(context: Context): Drawable = ripple(
         context,
         shape(color(context, R.color.primary_container), context.dimenFloat(R.dimen.radius_md)),
     )

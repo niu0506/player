@@ -47,7 +47,7 @@ private fun satMul(a: Long, b: Long): Long =
     }
 
 /** 中文数词字符：数字、小单位与「万 / 亿」。 */
-internal fun isChineseNumeral(c: Char): Boolean =
+private fun isChineseNumeral(c: Char): Boolean =
     c in CHINESE_DIGIT_VALUES || c in CHINESE_SMALL_UNITS || c == '万' || c == '亿'
 
 /**
@@ -234,15 +234,6 @@ internal fun comparePlaylistItems(a: MediaItemData, b: MediaItemData): Int {
 internal fun sortPlaylist(items: List<MediaItemData>): List<MediaItemData> =
     items.sortedWithKeys(::compareSortKeysDefault)
 
-/** 从播放列表移除指定 URI（按归一化口径匹配）。 */
-internal fun playlistWithoutUri(
-    items: List<MediaItemData>,
-    uri: Uri,
-): List<MediaItemData> {
-    val key = mediaKey(uri)
-    return items.filterNot { mediaKey(it.uri) == key }
-}
-
 /** 批量移除：按归一化口径匹配，不存在的 key 被忽略。 */
 internal fun playlistWithoutUris(
     items: List<MediaItemData>,
@@ -319,39 +310,3 @@ internal fun playlistDurationIndex(items: List<MediaItemData>): Map<String, Long
 /** 按归一化 uri 在 [index] 里查列表时长；没有记录返回 0。 */
 internal fun playlistDurationFor(index: Map<String, Long>, uri: String?): Long =
     uri?.let { index[mediaKey(it).value] } ?: 0L
-
-/** 合并数据库与扫描结果，按 URI 去重且数据库顺序优先。 */
-internal fun mergePlaylistOnLoad(
-    stored: List<MediaItemData>,
-    scanned: List<MediaItemData>
-): List<MediaItemData> {
-    val result = ArrayList<MediaItemData>(stored.size + scanned.size)
-    val seen = HashSet<String>(stored.size + scanned.size)
-    for (item in stored) {
-        if (seen.add(mediaKey(item.uri).value)) result.add(item)
-    }
-    for (item in scanned) {
-        if (seen.add(mediaKey(item.uri).value)) result.add(item)
-    }
-    return result
-}
-
-/** 播放列表增量落盘差异：只删除消失的 URI、只重写发生变化的实体。 */
-internal data class PlaylistPersistDiff(
-    val deletes: Set<String>,
-    val upserts: List<PlaylistItemEntity>,
-)
-
-internal fun diffPlaylistEntities(
-    persisted: List<PlaylistItemEntity>,
-    desired: List<PlaylistItemEntity>,
-): PlaylistPersistDiff {
-    val persistedByUri = persisted.associateBy { it.uri }
-    val desiredUris = desired.mapTo(HashSet(desired.size)) { it.uri }
-    val deletes = LinkedHashSet<String>()
-    for ((uri) in persisted) {
-        if (uri !in desiredUris) deletes.add(uri)
-    }
-    val upserts = desired.filter { persistedByUri[it.uri] != it }
-    return PlaylistPersistDiff(deletes, upserts)
-}
