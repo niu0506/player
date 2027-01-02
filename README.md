@@ -1,20 +1,19 @@
 # 影音盒
 
-Android 本地音视频播放器。Kotlin + 单 Activity + `MediaSessionService`，Media3 / ExoPlayer 播放，Room 持久化；界面基于 Material 3，支持浅色 / 深色主题。
+Android 本地音视频播放器。Kotlin + 单 Activity + `MediaSessionService`，Media3 / ExoPlayer 播放，Room 持久化，Material 3 浅色 / 深色主题。
 
 ## 功能
 
-- **媒体库**：扫描 MediaStore 视频与音频，按文件夹自然序分组；支持搜索与全部 / 视频 / 音频筛选。
-- **播放**：后台与锁屏播放、按 URI 断点续播、顺序 / 列表循环 / 单曲循环 / 随机四种模式、1x / 2x 两档倍速、多音轨与内嵌字幕。
-- **播放界面**：迷你栏、播放页、全屏、画中画共用同一个 `PlayerView`；液态玻璃风格（悬浮迷你栏 / 悬浮底栏 / 播放页环境光 + 玻璃 Dock）；播放页为固定深色媒体 chrome；拖动进度条显示缩略图与时间预览；双击画面左右两侧快进 / 快退 15 秒；支持横滑 seek、亮度 / 音量手势。
-- **队列**：底部队列抽屉按当前顺序展示并高亮正在播放项，点击切换。
-- **媒体管理**：多选、左滑删除、操作抽屉；设备文件走系统删除确认，外部文件只移出列表并可撤销。
-- **外部文件**：`ACTION_VIEW` / `ACTION_SEND` 可直接加入播放；库内文件在具备读取权限时引用原 URI，其他来源优先申请持久读权限，否则复制到应用私有目录。
-- **更新与设置**：GitHub Releases 检查更新，`DownloadManager` 下载，安装前校验包名、`versionName` 与 SHA-256；支持主题、亮度跟随系统、重置本地数据。
+- **媒体库**：扫描 MediaStore 视频与音频（仅主外部存储卷，新增条目时长需 ≥ 5 秒，排除铃声 / 通知 / 闹钟 / 录音），按文件夹自然序分组；支持搜索（200ms 防抖）、全部 / 视频 / 音频筛选、多选与全选。
+- **播放**：后台与锁屏播放；按 URI 断点续播（进度保留 90 天，完成阈值取 5 秒与 10% 时长较小者）；顺序 / 列表循环 / 单曲循环 / 随机四种模式；1x / 2x 倍速；多音轨与内嵌字幕切换；播放失败自动跳过下一项。
+- **播放界面**：迷你栏、播放页、全屏、画中画共用同一个 `PlayerView`；液态玻璃风格；拖动进度条时视频显示缩略图预览；双击画面左 / 中 / 右三区分别快退 15 秒 / 暂停或播放 / 快进 15 秒；横滑 seek、左右半屏竖滑调亮度 / 音量；全屏控制栏播放中 3 秒自动收起，顶栏显示时钟与电量。
+- **队列**：播放页「接下来播放」行是队列唯一入口；底部抽屉按当前顺序展示并高亮正在播放项，点击切换。
+- **媒体管理**：设备文件经系统删除确认（批量按 200 条分片），外部来源只移出列表并可在提示窗内撤销；`ACTION_VIEW` / `ACTION_SEND` 可直接加入播放，可保留持久读权限时引用原 URI，否则复制到应用私有目录。
+- **更新与设置**：GitHub Releases 检查更新，`DownloadManager` 下载，安装前校验 SHA-256、包名与 `versionName`；设置项含主题（跟随系统 / 浅色 / 深色）、亮度（手动 / 跟随系统）、重置本地数据、检查更新。
 
 ## 构建
 
-要求 JDK 21 与 Android SDK（`compileSdk` / `targetSdk` 37，`minSdk` 30，源码兼容 Java 17）；SDK 路径写入 `local.properties` 的 `sdk.dir`。
+要求 JDK 21 与 Android SDK（`compileSdk` / `targetSdk` 37，`minSdk` 30，Java 17）；SDK 路径写入 `local.properties` 的 `sdk.dir`。项目使用 Gradle Wrapper（9.9.4）、AGP 9.5.3、Kotlin 2.5.0。
 
 ```bash
 ./gradlew assembleDebug             # 调试包
@@ -22,22 +21,20 @@ Android 本地音视频播放器。Kotlin + 单 Activity + `MediaSessionService`
 ./gradlew assembleStaging           # 同 release 混淆 / 资源压缩的预发布包（debug 签名，包名 .staging）
 ./gradlew testDebugUnitTest         # JVM 单元测试
 ./gradlew connectedDebugAndroidTest # 模拟器 / 真机：冷启动冒烟
-./gradlew lintDebug                 # 静态检查
-./gradlew ktlintCheck               # Kotlin 代码风格检查
+./gradlew lintDebug                 # Android Lint
+./gradlew ktlintCheck               # 代码风格检查
 ./gradlew detekt                    # Kotlin 静态分析
 ```
 
-- ktlint 规则见 `.editorconfig`；detekt 配置与基线见 `config/detekt/`。
-- 签名优先读环境变量 `KEYSTORE_FILE` / `KEYSTORE_PASSWORD` / `KEY_ALIAS` / `KEY_PASSWORD`，其次 `keystore.properties`；均缺失时本地跳过签名。
-- 版本号与更新说明统一维护在 `version.json`，发布时更新并推送同名 `v<versionName>` tag。
+- 代码风格规则见 `.editorconfig`；detekt 配置与基线见 `config/detekt/`。
+- 签名优先读环境变量 `KEYSTORE_FILE` / `KEYSTORE_PASSWORD` / `KEY_ALIAS` / `KEY_PASSWORD`，其次 `keystore.properties`；均缺失时回退为未签名构建。
+- 版本号与更新说明唯一维护在 `version.json`，发布时更新并推送同名 `v<versionName>` tag。CI（`.github/workflows/build.yml`）在 PR、`v*` tag 与手动触发时运行单测、Lint、ktlint、detekt、release 构建与 API 35 模拟器冒烟；tag 构建再经独立 job 签名并创建 GitHub Release，需配置 `KEYSTORE_BASE64` 等 secrets。
 
 ## 项目结构
 
-主源码只保留根核心包与 `ui` 两个包；依赖方向单向：`ui` → 根包协调器 / 仓库 / `MediaController`，`PlayerService` 只通过窄接口 `PlaybackHost` 反向暴露能力。
-
 ```text
 app/
-├── schemas/                                        # Room schema 基线（v1）
+├── schemas/                                        # Room schema 基线（v1，5 张表）
 └── src/
     ├── main/java/io/github/niu0506/player/
     │   ├── PlayerApp.kt                            # 入口：AppContainer、扫描协调
@@ -56,7 +53,7 @@ app/
     │   ├── SettingsStore.kt                        # Preferences DataStore 设置
     │   ├── ThemeController.kt                      # 启动主题偏好
     │   ├── LegacyStorageCleanup.kt                 # 旧版存储一次性清理
-    │   ├── UpdateChecker.kt                        # 更新检查与校验纯函数
+    │   ├── UpdateChecker.kt                        # 更新检查、校验和工具、升级清理接收器
     │   ├── UpdateStore.kt                          # 下载登记与 APK 校验
     │   └── ui/
     │       ├── MainActivity.kt                     # 入口与外壳
@@ -84,26 +81,11 @@ app/
     │       ├── DeletionCoordinator.kt              # 删除 / 撤销编排 + 文件删除调度
     │       ├── ExternalOpenCoordinator.kt          # 外部打开导入与待处理请求
     │       └── UpdateManager.kt                    # 更新提示 / 下载 / 安装交互
-    ├── test/java/io/github/niu0506/player/         # JVM 单测（314 个用例）
-    └── androidTest/java/io/github/niu0506/player/  # 仪器冒烟（冷启动）
+    ├── test/java/io/github/niu0506/player/         # JVM 单测（12 个文件，313 个用例）
+    └── androidTest/java/io/github/niu0506/player/  # 仪器冒烟（冷启动 + 页面切换）
 ```
 
-数据流：UI 命令 → `MediaRepository`（串行事务写库并刷新快照）→ `playlistFlow` → UI 与 `PlayerService` 队列重建。
-
-## 设计要点
-
-- Room 单库 v1（`player_v2.db`，schema 基线在 `app/schemas`）是唯一事实源；写命令经仓库互斥串行提交，界面与 Service 只订阅 `playlistFlow` 快照。
-- 外部副本登记在 `managed_file` 表，临时文件 + 原子 rename 发布，启动时清理孤儿文件；设置走 Preferences DataStore，仅主题保留同步 SharedPreferences。
-- 不兼容旧版数据：首次启动由 `LegacyStorageCleanup` 清理旧库、旧偏好与旧副本目录。
-- 扫描与本地数据重置在应用级协调器中执行，不随 Activity 生命周期取消；进度每 5 秒差量落盘，暂停 / 结束 / 换项 / seek 时补记。
-- 自动备份与换机只保留主题偏好（`boot_theme`），数据库、导入副本、待删除队列与 DataStore 设置均被排除（见 `backup_rules.xml` 与 `data_extraction_rules.xml`）。
-
-## 已知限制
-
-- 只扫描主外部存储卷，SD 卡 / OTG 媒体不会自动导入。
-- 字幕仅支持视频内嵌轨道，不支持外部字幕文件。
-- 音频不读取内嵌专辑封面。
-- 宽屏平板双栏布局尚未单独适配。
+依赖方向单向：`ui` → 根包协调器 / 仓库 / `MediaController`；`PlayerService` 仅通过 `PlaybackHost` 反向暴露能力。数据流：UI 命令 → `MediaRepository`（串行事务写库并刷新内存快照）→ `playlistFlow` → UI 与播放队列差分重建（`QueueBinder`）。
 
 ## License
 
