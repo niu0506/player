@@ -35,6 +35,7 @@ import kotlin.math.max
  * 顶边保护带内起手的手势整轮不响应，留给系统下拉菜单（见 [setup]）。
  */
 @OptIn(UnstableApi::class)
+@Suppress("TooManyFunctions")
 class GestureController(
     private val activity: Activity,
     private val playerView: PlayerView,
@@ -43,12 +44,23 @@ class GestureController(
     /** 仅在展开播放页 / 全屏时响应手势；迷你瓦片上的点击只用于展开。 */
     private val gesturesActive: () -> Boolean = { true },
     /** 自定义单击处理：全屏切换 chrome、迷你展开等。为 null 时沿用旧控制器显隐逻辑。 */
-    private val onSingleTap: (() -> Unit)? = null,
+    private val onSingleTap: (() -> Boolean)? = null,
+    /** 撤销刚刚立即执行的单击（仅当它返回 true 表示产生了可撤销的显隐切换）。 */
+    private val onSingleTapUndo: (() -> Unit)? = null,
     /** 双击快进 / 快退的方向波纹视图（位于 player_chrome 根 FrameLayout 内）。 */
     private val rippleView: View? = null,
 ) {
     private companion object {
         const val OVERLAY_HIDE_DELAY_MS = 800L
+
+        /** 浮层入场动画时长：只在首次出现时播放，拖动中只更新文案。 */
+        const val OVERLAY_IN_MS = 140L
+
+        /** 浮层淡出时长。 */
+        const val OVERLAY_OUT_MS = 220L
+
+        /** 第二次按下的判定窗口：窗口内视为双击，并撤销已经立即执行的单击。 */
+        const val DOUBLE_TAP_WINDOW_MS = 220L
 
         /** 判定手势方向所需的最小累计位移，避免抖动与对角滑动在第一帧就被定型。 */
         const val SWIPE_DIRECTION_SLOP_DP = 12f
@@ -61,9 +73,10 @@ class GestureController(
 
     private val settings by lazy { SettingsStore(activity) }
     private var hideScheduled = false
+    private var overlayShown = false
     private val hideOverlayRunnable = Runnable {
         hideScheduled = false
-        overlay.visibility = View.GONE
+        hideGestureOverlay()
     }
 
     private var gestureMode = Gesture.NONE
@@ -89,6 +102,35 @@ class GestureController(
     private var doubleTapCount = 0
     private var doubleTapLastAt = Long.MIN_VALUE
 
+    /**
+     * 连续双击的基准位置：首次双击时记下，之后的累加都以它为准。
+     * seek 尚未生效时 `currentPosition` 仍是旧值，直接读它会让第二次双击的增量被覆盖。
+     */
+    private var doubleTapBaseMs = 0L
+
+    /** 上一次单击抬起的时间与坐标，用于 220ms 双击窗口判定。 */
+    private var lastTapUpAt = 0L
+    private var lastTapX = 0f
+    private var lastTapY = 0f
+
+    /** 本轮按下是否仍可能是一次单击（一旦判定为滑动 / 多指 / 顶边保护带就作废）。 */
+    private var tapCandidate = false
+
+    /** 本轮按下已被判定为双击，不再触发单击。 */
+    private var doubleTapConsumed = false
+
+    /** 刚刚立即执行的单击是否产生了可撤销的显隐切换。 */
+    private var singleTapReversible = false
+
+    /**
+     * 双击连击有效期：窗口内的单击不再触发控制栏显隐，
+     * 否则连点快进时控制栏会跟着每次单击反复闪动。
+     */
+    private var burstActiveUntil = 0L
+
+    private val doubleTapSlopPx: Float =
+        android.view.ViewConfiguration.get(activity).scaledDoubleTapSlop.toFloat()
+
     private val audioManager by lazy {
         activity.getSystemService(Context.AUDIO_SERVICE) as AudioManager
     }
@@ -102,59 +144,6 @@ class GestureController(
         val detector = GestureDetector(activity, object : GestureDetector.SimpleOnGestureListener() {
 
             override fun onDown(e: MotionEvent): Boolean = true
-
-            override fun onSingleTapConfirmed(e: MotionEvent): Boolean {
-                doubleTapCount = 0
-                doubleTapLastAt = Long.MIN_VALUE
-                if (onSingleTap != null) {
-                    onSingleTap.invoke()
-                } else if (playerView.isControllerFullyVisible) {
-                    playerView.hideController()
-                } else {
-                    playerView.showController()
-                }
-                return true
-            }
-
-            // 双击：左 1/3 快退 / 中间 1/3 播放暂停 / 右 1/3 快进。
-            // 1.4 秒内连续双击累加：每次 5 秒，最高 20 秒；带方向波纹与胶囊提示。
-            override fun onDoubleTap(e: MotionEvent): Boolean {
-                if (!gesturesActive()) return false
-                val ctrl = controllerProvider() ?: return true
-                val now = SystemClock.uptimeMillis()
-                doubleTapCount = doubleTapConsecutiveCount(now, doubleTapLastAt, doubleTapCount)
-                doubleTapLastAt = now
-                val third = playerView.width / 3f
-                when {
-                    e.x < third -> {
-                        if (ctrl.isCommandAvailable(Player.COMMAND_SEEK_BACK)) {
-                            val seconds = doubleTapSeekSeconds(doubleTapCount)
-                            seekByDoubleTap(ctrl, forward = false, seconds = seconds)
-                            showGestureOverlay(activity.getString(R.string.gesture_seek_back_n, seconds))
-                            playSeekRipple(forward = false)
-                        }
-                    }
-                    e.x > third * 2 -> {
-                        if (ctrl.isCommandAvailable(Player.COMMAND_SEEK_FORWARD)) {
-                            val seconds = doubleTapSeekSeconds(doubleTapCount)
-                            seekByDoubleTap(ctrl, forward = true, seconds = seconds)
-                            showGestureOverlay(activity.getString(R.string.gesture_seek_forward_n, seconds))
-                            playSeekRipple(forward = true)
-                        }
-                    }
-                    else -> {
-                        doubleTapCount = 0
-                        if (ctrl.playWhenReady) {
-                            ctrl.pause()
-                            showGestureOverlay(activity.getString(R.string.gesture_paused))
-                        } else {
-                            ctrl.play()
-                            showGestureOverlay(activity.getString(R.string.gesture_playing))
-                        }
-                    }
-                }
-                return true
-            }
 
             override fun onScroll(
                 e1: MotionEvent?, e2: MotionEvent, dX: Float, dY: Float
@@ -178,12 +167,16 @@ class GestureController(
                     if (width <= 0 || height <= 0) {
                         // 尚未布局：没有可用的换算基准，本轮作废
                         gestureMode = Gesture.IGNORED
+                        tapCandidate = false
                         return true
                     }
                     if (playerView.isControllerFullyVisible) {
                         playerView.hideController()
                     }
                     doubleTapCount = 0
+                    doubleTapLastAt = Long.MIN_VALUE
+                    burstActiveUntil = 0L
+                    tapCandidate = false
                     gestureMode = if (abs(seekDeltaPx) > abs(swipeDeltaPx)) {
                         seekStartPosition = ctrl.currentPosition
                         seekTargetPosition = seekStartPosition
@@ -260,23 +253,12 @@ class GestureController(
             detector.onTouchEvent(event)
 
             when (event.actionMasked) {
-                MotionEvent.ACTION_DOWN -> {
-                    activePointerId = event.getPointerId(0)
-                    downX = event.x
-                    seekDeltaPx = 0f
-                    swipeDeltaPx = 0f
-                    // 顶边起手的是系统下拉菜单手势：系统栏隐藏后 App 仍会先收到前半段事件，
-                    // 不排除就会在拉菜单的同时把亮度 / 音量改掉。本轮整轮不响应，交给系统。
-                    gestureMode = if (event.rawY <= resolveTopEdgeBandPx()) {
-                        Gesture.IGNORED
-                    } else {
-                        Gesture.NONE
-                    }
-                }
+                MotionEvent.ACTION_DOWN -> beginGesture(event)
                 MotionEvent.ACTION_POINTER_DOWN -> {
                     // 第二根手指落下：指间距无法与单指位移区分，本轮作废，
                     // 否则亮度/音量会跟着指间距跳变
                     gestureMode = Gesture.IGNORED
+                    tapCandidate = false
                 }
                 MotionEvent.ACTION_POINTER_UP -> {
                     val lifted = event.getPointerId(event.actionIndex)
@@ -286,12 +268,133 @@ class GestureController(
                     } else {
                         // 抬起的是别的手指：剩下的不是被跟踪的指针，本轮作废
                         gestureMode = Gesture.IGNORED
+                        tapCandidate = false
                     }
                 }
-                MotionEvent.ACTION_UP -> endGesture()
-                MotionEvent.ACTION_CANCEL -> cancelGesture()
+                MotionEvent.ACTION_UP -> {
+                    handleTapUp(event)
+                    endGesture()
+                }
+                MotionEvent.ACTION_CANCEL -> {
+                    tapCandidate = false
+                    cancelGesture()
+                }
             }
             true
+        }
+    }
+
+    /** 本轮按下：初始化手势状态，并在 220ms 窗口内识别第二次按下（双击）。 */
+    private fun beginGesture(event: MotionEvent) {
+        activePointerId = event.getPointerId(0)
+        downX = event.x
+        seekDeltaPx = 0f
+        swipeDeltaPx = 0f
+        // 顶边起手的是系统下拉菜单手势：系统栏隐藏后 App 仍会先收到前半段事件，
+        // 不排除就会在拉菜单的同时把亮度 / 音量改掉。本轮整轮不响应，交给系统。
+        gestureMode = if (event.rawY <= resolveTopEdgeBandPx()) Gesture.IGNORED else Gesture.NONE
+        tapCandidate = gestureMode == Gesture.NONE
+        doubleTapConsumed = false
+        if (isSecondTap(event)) {
+            doubleTapConsumed = true
+            tapCandidate = false
+            lastTapUpAt = 0L
+            handleDoubleTap(event.x)
+        }
+    }
+
+    /** 第二次按下是否落在双击窗口内且与上一次单击位置足够接近。 */
+    private fun isSecondTap(event: MotionEvent): Boolean {
+        if (!tapCandidate) return false
+        val withinWindow = SystemClock.uptimeMillis() - lastTapUpAt <= DOUBLE_TAP_WINDOW_MS
+        val nearLast = abs(event.x - lastTapX) <= doubleTapSlopPx &&
+            abs(event.y - lastTapY) <= doubleTapSlopPx
+        return withinWindow && nearLast
+    }
+
+    /** 抬起：单击立即生效（不等双击判定），双击窗口内再次按下时再撤销。 */
+    private fun handleTapUp(event: MotionEvent) {
+        val now = SystemClock.uptimeMillis()
+        if (tapCandidate && !doubleTapConsumed && gestureMode == Gesture.NONE) {
+            // 连击期间把这一下当作下一轮双击的第一下：不触发单击，只为下一次按下武装窗口
+            if (now >= burstActiveUntil) performSingleTap()
+            lastTapUpAt = now
+            lastTapX = event.x
+            lastTapY = event.y
+        }
+        tapCandidate = false
+    }
+
+    /** 立即执行单击：自定义回调优先，否则沿用 PlayerView 控制栏显隐。 */
+    private fun performSingleTap() {
+        doubleTapCount = 0
+        doubleTapLastAt = Long.MIN_VALUE
+        singleTapReversible = onSingleTap?.invoke()
+            ?: if (playerView.isControllerFullyVisible) {
+                playerView.hideController()
+                true
+            } else {
+                playerView.showController()
+                true
+            }
+    }
+
+    /** 双击判定命中：撤销上一轮立即执行的单击，回到双击前的显隐状态。 */
+    private fun undoSingleTap() {
+        if (!singleTapReversible) return
+        singleTapReversible = false
+        if (onSingleTap != null) {
+            onSingleTapUndo?.invoke()
+        } else if (playerView.isControllerFullyVisible) {
+            playerView.hideController()
+        } else {
+            playerView.showController()
+        }
+    }
+
+    /**
+     * 双击：左 1/3 快退 / 中间 1/3 播放暂停 / 右 1/3 快进。
+     * 1.4 秒内连续双击累加：每次 5 秒，最高 20 秒；带方向波纹与胶囊提示。
+     * 累加以首次双击时记下的基准位置为准，避免 seek 未生效时后续增量被覆盖。
+     */
+    private fun handleDoubleTap(x: Float) {
+        undoSingleTap()
+        if (!gesturesActive()) return
+        val ctrl = controllerProvider() ?: return
+        val now = SystemClock.uptimeMillis()
+        doubleTapCount = doubleTapConsecutiveCount(now, doubleTapLastAt, doubleTapCount)
+        doubleTapLastAt = now
+        burstActiveUntil = now + DOUBLE_TAP_ACCUMULATE_WINDOW_MS
+        if (doubleTapCount <= 1) doubleTapBaseMs = ctrl.currentPosition
+        val third = playerView.width / 3f
+        when {
+            x < third -> {
+                if (ctrl.isCommandAvailable(Player.COMMAND_SEEK_BACK)) {
+                    val seconds = doubleTapSeekSeconds(doubleTapCount)
+                    seekByDoubleTap(ctrl, forward = false, seconds = seconds)
+                    showGestureOverlay(activity.getString(R.string.gesture_seek_back_n, seconds))
+                    playSeekRipple(forward = false)
+                }
+            }
+            x > third * 2 -> {
+                if (ctrl.isCommandAvailable(Player.COMMAND_SEEK_FORWARD)) {
+                    val seconds = doubleTapSeekSeconds(doubleTapCount)
+                    seekByDoubleTap(ctrl, forward = true, seconds = seconds)
+                    showGestureOverlay(activity.getString(R.string.gesture_seek_forward_n, seconds))
+                    playSeekRipple(forward = true)
+                }
+            }
+            else -> {
+                doubleTapCount = 0
+                doubleTapLastAt = Long.MIN_VALUE
+                if (ctrl.playWhenReady) {
+                    ctrl.pause()
+                    showGestureOverlay(activity.getString(R.string.gesture_paused))
+                } else {
+                    ctrl.play()
+                    showGestureOverlay(activity.getString(R.string.gesture_playing))
+                }
+            }
         }
     }
 
@@ -358,7 +461,7 @@ class GestureController(
         swipeDeltaPx = 0f
         handler.removeCallbacks(hideOverlayRunnable)
         hideScheduled = false
-        overlay.visibility = View.GONE
+        hideGestureOverlay(immediate = true)
     }
 
     private fun currentBrightness(): Float {
@@ -391,23 +494,58 @@ class GestureController(
         }
     }
 
+    /**
+     * 显示手势浮层：入场动画只在首次出现时播放一次，拖动过程中只更新文案，
+     * 否则每个 MOVE 都会把 alpha 归零重播，文字持续闪烁、读数看不清。
+     */
     private fun showGestureOverlay(text: String) {
         handler.removeCallbacks(hideOverlayRunnable)
         overlay.text = text
-        overlay.visibility = View.VISIBLE
-        overlay.animate().cancel()
-        overlay.alpha = 0f
-        overlay.scaleX = 0.94f
-        overlay.scaleY = 0.94f
-        overlay.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(140L).start()
+        if (!overlayShown) {
+            overlayShown = true
+            overlay.animate().cancel()
+            overlay.visibility = View.VISIBLE
+            overlay.alpha = 0f
+            overlay.scaleX = 0.94f
+            overlay.scaleY = 0.94f
+            overlay.animate()
+                .alpha(1f)
+                .scaleX(1f)
+                .scaleY(1f)
+                .setDuration(OVERLAY_IN_MS)
+                .start()
+        }
         hideScheduled = true
         handler.postDelayed(hideOverlayRunnable, OVERLAY_HIDE_DELAY_MS)
     }
 
-    /** 按固定秒数快进 / 快退：自己夹紧到 [0, duration]，不依赖播放器默认跳转步长。 */
+    /** 隐藏手势浮层：默认 220ms 淡出；手势被系统取消时立即收起。 */
+    private fun hideGestureOverlay(immediate: Boolean = false) {
+        if (!overlayShown) {
+            overlay.visibility = View.GONE
+            return
+        }
+        overlayShown = false
+        overlay.animate().cancel()
+        if (immediate) {
+            overlay.visibility = View.GONE
+            return
+        }
+        overlay.animate()
+            .alpha(0f)
+            .setDuration(OVERLAY_OUT_MS)
+            .withEndAction { if (!overlayShown) overlay.visibility = View.GONE }
+            .start()
+    }
+
+    /**
+     * 按固定秒数快进 / 快退：自己夹紧到 [0, duration]，不依赖播放器默认跳转步长。
+     * 目标以连续双击的基准位置 [doubleTapBaseMs] 计算，而不是实时 `currentPosition`：
+     * seek 尚未生效时实时位置还是旧值，第二次双击的增量会被覆盖掉。
+     */
     private fun seekByDoubleTap(ctrl: MediaController, forward: Boolean, seconds: Int) {
         val deltaMs = seconds * 1000L
-        val raw = if (forward) ctrl.currentPosition + deltaMs else ctrl.currentPosition - deltaMs
+        val raw = if (forward) doubleTapBaseMs + deltaMs else doubleTapBaseMs - deltaMs
         val duration = ctrl.duration
         val target = if (duration != C.TIME_UNSET && duration > 0L) {
             raw.coerceIn(0L, duration)

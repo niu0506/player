@@ -10,6 +10,9 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.recyclerview.widget.DefaultItemAnimator
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.google.android.material.bottomsheet.BottomSheetDialog
@@ -127,7 +130,11 @@ internal fun AppCompatActivity.showQueueSheet(
         val recycler = RecyclerView(this).apply {
             layoutManager = LinearLayoutManager(this@showQueueSheet)
             this.adapter = adapter
-            itemAnimator = null
+            // 点击切换后给出移动反馈；关闭内容动画，避免整行重绘闪烁
+            itemAnimator = DefaultItemAnimator().apply {
+                supportsChangeAnimations = false
+                moveDuration = 180L
+            }
             overScrollMode = View.OVER_SCROLL_NEVER
             clipToPadding = false
             setPadding(0, dpPx(2f), 0, dpPx(8f))
@@ -136,10 +143,26 @@ internal fun AppCompatActivity.showQueueSheet(
         val rowHeight = resources.getDimensionPixelSize(R.dimen.row_queue_height)
         val desiredHeight = (items.size * rowHeight + dpPx(12f)).coerceAtMost(maxListHeight)
         root.addView(recycler, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, desiredHeight))
+        // 打开时把当前播放项滚到视区三分之一处：长队列里它可能完全在可视区外
+        recycler.post {
+            val index = adapter.currentIndex()
+            if (index >= 0) {
+                (recycler.layoutManager as? LinearLayoutManager)
+                    ?.scrollToPositionWithOffset(index, recycler.height / 3)
+            }
+        }
+    }
+
+    // 抽屉是独立窗口：底部自己避让系统导航栏，否则最后一行会被手势条 / 三键导航压住
+    ViewCompat.setOnApplyWindowInsetsListener(root) { _, insets ->
+        val navBottom = insets.getInsets(WindowInsetsCompat.Type.navigationBars()).bottom
+        root.setPadding(0, 0, 0, dimenPx(R.dimen.space_20) + navBottom)
+        insets
     }
 
     dialog.setContentView(root)
     dialog.showExpanded(immersive, WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING)
+    ViewCompat.requestApplyInsets(root)
     return dialog
 }
 
@@ -150,6 +173,10 @@ private class QueueAdapter(
 ) : RecyclerView.Adapter<QueueAdapter.VH>() {
 
     private val currentKey = currentUri?.let { mediaKey(it).value }
+
+    /** 当前播放项在队列中的位置；没有当前项时返回 -1。 */
+    fun currentIndex(): Int =
+        if (currentKey == null) -1 else items.indexOfFirst { mediaKey(it.uri).value == currentKey }
 
     override fun getItemCount(): Int = items.size
 

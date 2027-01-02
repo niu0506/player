@@ -58,6 +58,7 @@ internal fun MainActivity.setFilter(filter: MediaFilter) {
 internal fun MainActivity.openSearch() {
     if (searchActive) return
     if (selectionMode) exitSelection()
+    mainHandler.removeCallbacks(searchDebounceRunnable)
     viewModel.updateState { it.copy(searchActive = true, searchQuery = "") }
     val page = binding.libraryPage
     page.btnSearchClear.visibility = View.GONE
@@ -76,6 +77,7 @@ internal fun MainActivity.openSearch() {
 
 internal fun MainActivity.closeSearch() {
     if (!searchActive) return
+    mainHandler.removeCallbacks(searchDebounceRunnable)
     viewModel.updateState { it.copy(searchActive = false, searchQuery = "") }
     hideKeyboard()
     val page = binding.libraryPage
@@ -89,9 +91,23 @@ internal fun MainActivity.closeSearch() {
 internal fun MainActivity.onSearchQueryChanged(text: String) {
     val page = binding.libraryPage
     page.btnSearchClear.visibility = if (text.isNotEmpty()) View.VISIBLE else View.GONE
+    // 输入防抖：逐键全量过滤 + DiffUtil 会在主线程反复跑，连续输入时改为停顿 200ms 后一次
+    mainHandler.removeCallbacks(searchDebounceRunnable)
+    if (text.isEmpty()) {
+        // 清空立即生效，不等防抖
+        applySearchQuery("")
+        return
+    }
+    mainHandler.postDelayed(searchDebounceRunnable, SEARCH_DEBOUNCE_MS)
+}
+
+internal fun MainActivity.applySearchQuery(text: String) {
     viewModel.updateState { it.copy(searchQuery = text) }
     renderLibraryState()
 }
+
+/** 搜索输入防抖时长：停顿后按输入框当前内容刷新一次。 */
+private const val SEARCH_DEBOUNCE_MS = 200L
 
 internal fun MainActivity.hideKeyboard() {
     val imm = getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager

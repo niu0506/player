@@ -162,11 +162,8 @@ internal class LibraryChromeController(
         val page = binding.libraryPage
         val query = page.searchInput.text?.toString().orEmpty().trim()
         if (query.isEmpty()) {
-            showState(
-                iconRes = R.drawable.ic_search,
-                iconTint = R.color.text_tertiary,
-                title = activity.getString(R.string.search_empty_query),
-            )
+            // 刚打开搜索时保留列表：整库消失再回来会让「搜索」看起来像清空了媒体库
+            hideState()
             return
         }
         val found = playlistProvider().count { mediaMatchesQuery(it, query) }
@@ -299,8 +296,9 @@ internal class LibraryChromeController(
 
     /** 单轮呼吸结束后续接下一轮，形成循环；调用方已 cancel 前序动画。 */
     private fun startSkeletonPulse(skeleton: View) {
+        // 呼吸最低点只压到 0.62：再低浅色下骨架块与背景的对比度会掉到 1.05:1，等于不可见
         skeleton.animate()
-            .alpha(0.45f)
+            .alpha(SKELETON_PULSE_MIN_ALPHA)
             .setDuration(900L)
             .setStartDelay(180L)
             .withEndAction {
@@ -311,6 +309,10 @@ internal class LibraryChromeController(
                     .start()
             }
             .start()
+    }
+
+    private companion object {
+        const val SKELETON_PULSE_MIN_ALPHA = 0.62f
     }
 }
 

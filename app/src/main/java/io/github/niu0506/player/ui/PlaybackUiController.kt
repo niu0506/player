@@ -1,5 +1,6 @@
 package io.github.niu0506.player.ui
 
+import android.animation.ObjectAnimator
 import android.content.res.ColorStateList
 import android.graphics.RenderEffect
 import android.graphics.Shader
@@ -75,6 +76,8 @@ internal class PlaybackUiController(
     private val events: PlaybackUiEvents,
 ) {
     private fun uiState(): PlaybackUiState = stateProvider()
+
+    private var miniBreathAnimator: ObjectAnimator? = null
 
     private val npPreview: SeekPreviewController by lazy {
         val np = binding.nowPlayingPage
@@ -241,12 +244,26 @@ internal class PlaybackUiController(
         }
     }
 
-    fun handleSurfaceTap() {
-        when {
-            surface.mode == PlayerSurfaceController.SurfaceMode.MINI -> events.openNowPlaying()
-            surface.isFullscreen && !surface.isInPipMode -> surface.toggleChrome()
-            else -> Unit
+    /**
+     * 单击画面：迷你态展开播放页；全屏切换控制栏。
+     *
+     * @return 是否产生了可撤销的显隐切换（双击判定命中时由 [handleSurfaceTapUndo] 撤回）。
+     */
+    fun handleSurfaceTap(): Boolean = when {
+        surface.mode == PlayerSurfaceController.SurfaceMode.MINI -> {
+            events.openNowPlaying()
+            false
         }
+        surface.isFullscreen && !surface.isInPipMode -> {
+            surface.toggleChrome()
+            true
+        }
+        else -> false
+    }
+
+    /** 撤销刚刚立即执行的单击：只有全屏控制栏的显隐可以原样撤回。 */
+    fun handleSurfaceTapUndo() {
+        if (surface.isFullscreen && !surface.isInPipMode) surface.toggleChrome()
     }
 
     /**
@@ -445,17 +462,19 @@ internal class PlaybackUiController(
         np.npSeek.setPlaybackState(position, duration, buffered)
         chrome.fsSeek.setPlaybackState(position, duration, buffered)
         if (!np.npSeek.isDragging) {
-            np.npElapsed.text = formatTime(position)
+            // 松手后进度条会继续显示期望位置直到播放器追上，时间文字沿用同一口径
+            np.npElapsed.text = formatTime(np.npSeek.displayPositionMs)
             np.npElapsed.setTextColor(ContextCompat.getColor(activity, R.color.media_time))
             np.npTotal.text = if (duration > 0L) formatTime(duration) else ""
         }
         if (!chrome.fsSeek.isDragging) {
-            chrome.fsPosition.text = formatTime(position)
+            chrome.fsPosition.text = formatTime(chrome.fsSeek.displayPositionMs)
             // 与 npElapsed 对齐：松手后恢复基色，media_accent 只在拖动中显示目标时间
             chrome.fsPosition.setTextColor(ContextCompat.getColor(activity, R.color.media_text))
             chrome.fsDuration.text = if (duration > 0L) formatTime(duration) else "--:--"
         }
         mini.miniProgress.progress = if (duration > 0L) ((position * 1000L) / duration).toInt().coerceIn(0, 1000) else 0
+        setMiniBuffering(ctrl.playbackState == Player.STATE_BUFFERING && ctrl.playWhenReady)
         if (item != null) {
             val label = playbackStateLabel(ctrl)
             mini.miniMeta.text = if (duration > 0L) {
@@ -472,6 +491,23 @@ internal class PlaybackUiController(
         ctrl.seekTo(clamped)
         updatePlaybackProgressOnly(ctrl)
         events.refreshAdapterProgress(ctrl.currentMediaItem?.uriString)
+    }
+
+    /** 迷你栏缓冲反馈：进度线做 1.2s 呼吸，缓冲结束立即恢复。 */
+    private fun setMiniBuffering(buffering: Boolean) {
+        val progress = binding.miniPlayer.miniProgress
+        if (buffering) {
+            if (miniBreathAnimator?.isRunning == true) return
+            miniBreathAnimator = ObjectAnimator.ofFloat(progress, View.ALPHA, 1f, 0.35f, 1f).apply {
+                duration = MINI_BREATH_MS
+                repeatCount = ObjectAnimator.INFINITE
+                start()
+            }
+        } else {
+            miniBreathAnimator?.cancel()
+            miniBreathAnimator = null
+            progress.alpha = 1f
+        }
     }
 
     private fun onScrubStateChanged(scrubbing: Boolean) {
@@ -570,5 +606,8 @@ internal class PlaybackUiController(
     private companion object {
         /** 环境光背景模糊半径（px）：大半径让缩略图只保留色块与明暗。 */
         const val AMBIENT_BLUR_RADIUS = 46f
+
+        /** 迷你栏缓冲时进度线呼吸周期。 */
+        const val MINI_BREATH_MS = 1_200L
     }
 }

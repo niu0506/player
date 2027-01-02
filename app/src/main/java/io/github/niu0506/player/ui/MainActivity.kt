@@ -8,6 +8,7 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.view.View
 import androidx.activity.SystemBarStyle
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
@@ -164,6 +165,17 @@ class MainActivity : AppCompatActivity() {
 
     internal val restoreScanButton = Runnable { binding.libraryPage.btnScan.setText(R.string.scan_local) }
 
+    /** 上一次 applyAppChrome 生效的 tab；用于判断是否需要播放页面过渡。 */
+    internal var lastAppliedTab: AppTab? = null
+
+    /** 外壳各层的期望可见性：淡出动画的结束回调只认它，避免被打断时误藏。 */
+    internal val shellDesiredVisibility = HashMap<View, Boolean>()
+
+    /** 搜索输入防抖：停顿后按输入框当前内容刷新一次（同一实例，便于 removeCallbacks）。 */
+    internal val searchDebounceRunnable = Runnable {
+        applySearchQuery(binding.libraryPage.searchInput.text?.toString().orEmpty())
+    }
+
     internal val notifPermission = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { _ -> }
@@ -173,6 +185,8 @@ class MainActivity : AppCompatActivity() {
     ) { _ ->
         if (hasStoragePermission()) {
             permissionDeniedCount = 0
+            // 刚获得读取权限：此前失败的缩略图应当重新尝试，而不是永久停在占位图
+            MediaThumbnails.invalidate()
             startScan(silent = false)
         } else {
             permissionDeniedCount++
@@ -207,9 +221,14 @@ class MainActivity : AppCompatActivity() {
             playbackUi.updatePipButtonState()
             surfaceController.refreshInfoBarContent()
             surfaceController.refreshPipParams()
+            surfaceController.onMediaItemChanged()
             binding.nowPlayingPage.npScroll.scrollTo(0, 0)
             playbackUi.alignSurfaceForNowPlaying()
             // 断点续播由 PlayerService 完成：界面退后台会释放控制器
+        }
+
+        override fun onRenderedFirstFrame() {
+            surfaceController.onFirstFrameRendered()
         }
 
         override fun onIsPlayingChanged(isPlaying: Boolean) {

@@ -16,6 +16,7 @@ import android.view.animation.PathInterpolator
 import android.widget.FrameLayout
 import androidx.annotation.StringRes
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.view.isVisible
 import androidx.media3.common.C
 import androidx.media3.common.Format
 import androidx.media3.common.TrackSelectionOverride
@@ -204,22 +205,26 @@ internal class PlayerSurfaceChrome(
 
     fun show() {
         if (!isFullscreen() || isPipBusy()) return
-        setVisible(true)
+        setVisible(true, animate = true)
         scheduleAutoHide()
     }
 
     fun toggle() {
         if (!isFullscreen() || isPipBusy()) return
-        if (chromeVisible) setVisible(false) else show()
+        if (chromeVisible) setVisible(false, animate = true) else show()
     }
 
-    fun setVisible(visible: Boolean) {
+    /**
+     * 控制栏显隐。
+     *
+     * [animate] 为 true 时走 180ms 淡入（顶栏 -8dp / 底栏 +8dp 位移）与 140ms 淡出，
+     * 淡出结束后才真正 GONE；形态切换（收起 / 展开 / 小窗）仍走瞬时路径。
+     */
+    fun setVisible(visible: Boolean, animate: Boolean = false) {
         val show = visible && isFullscreen() && !isPipBusy()
         chromeVisible = show
-        val visibility = if (show) View.VISIBLE else View.GONE
-        binding.playerChrome.fsTopBar.visibility = visibility
-        binding.playerChrome.fsBottomPanel.visibility = visibility
         handler.removeCallbacks(autoHideRunnable)
+        applyChromeVisibility(show, animate)
         if (show) {
             refreshInfoBarContent()
             if (!infoTickerRunning) {
@@ -229,6 +234,43 @@ internal class PlayerSurfaceChrome(
         } else if (infoTickerRunning) {
             infoTickerRunning = false
             handler.removeCallbacks(infoTick)
+        }
+    }
+
+    private fun applyChromeVisibility(show: Boolean, animate: Boolean) {
+        val top = binding.playerChrome.fsTopBar
+        val bottom = binding.playerChrome.fsBottomPanel
+        val offset = activity.dpPx(8f).toFloat()
+        listOf(top to -offset, bottom to offset).forEach { [view, dy] ->
+            view.animate().cancel()
+            if (show) {
+                view.visibility = View.VISIBLE
+                if (animate) {
+                    view.alpha = 0f
+                    view.translationY = dy
+                    view.animate().alpha(1f).translationY(0f).setDuration(CHROME_IN_MS).start()
+                } else {
+                    view.alpha = 1f
+                    view.translationY = 0f
+                }
+            } else if (view.isVisible) {
+                if (animate) {
+                    view.animate().alpha(0f).translationY(dy)
+                        .setDuration(CHROME_OUT_MS)
+                        .withEndAction {
+                            if (!chromeVisible) {
+                                view.visibility = View.GONE
+                                view.alpha = 1f
+                                view.translationY = 0f
+                            }
+                        }
+                        .start()
+                } else {
+                    view.visibility = View.GONE
+                    view.alpha = 1f
+                    view.translationY = 0f
+                }
+            }
         }
     }
 
@@ -273,6 +315,8 @@ internal class PlayerSurfaceChrome(
     private companion object {
         const val INFO_TICK_MS = 30_000L
         const val AUTO_HIDE_MS = 3_000L
+        const val CHROME_IN_MS = 180L
+        const val CHROME_OUT_MS = 140L
     }
 }
 

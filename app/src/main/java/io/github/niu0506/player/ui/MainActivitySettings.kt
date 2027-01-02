@@ -1,6 +1,7 @@
 @file:Suppress("TooManyFunctions")
 package io.github.niu0506.player.ui
 
+import android.animation.ValueAnimator
 import android.content.Intent
 import android.content.res.ColorStateList
 import android.content.res.Configuration
@@ -15,6 +16,8 @@ import android.widget.TextView
 import androidx.activity.OnBackPressedCallback
 import androidx.annotation.OptIn
 import androidx.core.content.ContextCompat
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.core.view.isVisible
 import androidx.lifecycle.lifecycleScope
@@ -240,33 +243,33 @@ internal fun MainActivity.applyAppChrome() {
     if (immersive) {
         // 小窗 / 全屏是独立的沉浸窗口：播放队列抽屉必须先收起，避免遮住小窗。
         dismissQueueSheet()
-        page.root.visibility = View.GONE
-        binding.nowPlayingPage.root.visibility = View.GONE
-        binding.settingsPage.root.visibility = View.GONE
-        binding.bottomNavigation.visibility = View.GONE
-        binding.miniPlayer.root.visibility = View.GONE
-        binding.contextBar.root.visibility = View.GONE
+        // 沉浸态必须先把系统栏图标改成浅色：浅色主题下从媒体页进全屏时，
+        // 若沿用主题的深色图标，滑出瞬时系统栏会压在近黑画面上完全看不见。
+        updateSystemBarIconAppearance()
+        applyShellVisibility(animate = false)
         updateHintMetrics()
         return
     }
-    page.root.visibility = if (currentTab == AppTab.MEDIA) View.VISIBLE else View.GONE
-    binding.nowPlayingPage.root.visibility = if (currentTab == AppTab.PLAY) View.VISIBLE else View.GONE
-    binding.settingsPage.root.visibility = if (currentTab == AppTab.SETTINGS) View.VISIBLE else View.GONE
-    // 播放页是沉浸深色 chrome：隐藏底部导航与迷你栏，由页内收起按钮 / 返回手势离开。
-    val navVisible = !searchActive && !selectionMode && currentTab != AppTab.PLAY
-    binding.bottomNavigation.visibility = if (navVisible) View.VISIBLE else View.GONE
-    binding.contextBar.root.visibility = if (selectionMode && !searchActive) View.VISIBLE else View.GONE
-    val hasCurrent = controller?.currentMediaItem != null
-    val miniVisible = navVisible && hasCurrent
-    binding.miniPlayer.root.visibility = if (miniVisible) View.VISIBLE else View.GONE
+    // 只有 tab 真正变化时才做过渡；applyAppChrome 会被扫描态、控制器回调高频调用
+    val tabChanged = lastAppliedTab != null && lastAppliedTab != currentTab
+    lastAppliedTab = currentTab
+    applyShellVisibility(animate = tabChanged)
 
     // 迷你栏高度可能因字号缩放而变化：实测优先，未测量时回退到 token。
+    val miniVisible = isMiniVisible()
     val miniH = binding.miniPlayer.root.takeIf { it.height > 0 }?.height ?: 0
     val contentInset = shell.contentBottomInset(selectionMode, searchActive, miniVisible, miniH)
     // 列表不再留出底部内边距：内容可以滚到悬浮导航 / 迷你栏下方，让玻璃层透出内容；
     // 用 RecyclerView 的 paddingBottom + clipToPadding=false 让最后一项能完整滚出来。
     page.root.setPadding(0, 0, 0, 0)
-    val listBottom = contentInset + dpPx(16f)
+    // 搜索态不消费 IME inset 时，键盘会盖住结果列表底部与空态：把键盘高度让进列表内边距
+    val imeBottom = if (searchActive) {
+        ViewCompat.getRootWindowInsets(binding.root)
+            ?.getInsets(WindowInsetsCompat.Type.ime())?.bottom ?: 0
+    } else {
+        0
+    }
+    val listBottom = contentInset + dpPx(16f) + imeBottom
     if (page.recyclerPlaylist.paddingBottom != listBottom) {
         page.recyclerPlaylist.setPadding(
             page.recyclerPlaylist.paddingLeft,
@@ -278,8 +281,77 @@ internal fun MainActivity.applyAppChrome() {
     binding.settingsPage.root.setPadding(0, 0, 0, contentInset)
     binding.nowPlayingPage.root.setPadding(0, 0, 0, 0)
     updateSystemBarIconAppearance()
-    updateNavSelection()
+    updateNavSelection(animated = tabChanged)
     updateHintMetrics()
+}
+
+/** 播放页是沉浸深色 chrome：隐藏底部导航与迷你栏，由页内收起按钮 / 返回手势离开。 */
+private fun MainActivity.isNavVisible(): Boolean =
+    !searchActive && !selectionMode && currentTab != AppTab.PLAY
+
+private fun MainActivity.isMiniVisible(): Boolean =
+    isNavVisible() && controller?.currentMediaItem != null
+
+/**
+ * 外壳显隐：三页、底部导航、上下文栏与迷你栏。
+ *
+ * [animate] 为 true 时走过渡（页面 220ms 交叉淡入 + 8dp 上移，旧页 120ms 淡出；
+ * chrome 180ms 淡入 / 140ms 淡出）。始终按「期望状态」重放并先取消在跑的动画，
+ * 淡出的结束回调只认期望状态，中途被打断也不会把该显示的层藏掉。
+ */
+private fun MainActivity.applyShellVisibility(animate: Boolean) {
+    val immersive = surfaceController.isImmersive
+    val layers = listOf(
+        ShellLayer(binding.libraryPage.root, !immersive && currentTab == AppTab.MEDIA, 8f, PAGE_IN_MS, PAGE_OUT_MS),
+        ShellLayer(binding.nowPlayingPage.root, !immersive && currentTab == AppTab.PLAY, 8f, PAGE_IN_MS, PAGE_OUT_MS),
+        ShellLayer(binding.settingsPage.root, !immersive && currentTab == AppTab.SETTINGS, 8f, PAGE_IN_MS, PAGE_OUT_MS),
+        ShellLayer(binding.bottomNavigation, !immersive && isNavVisible(), 16f, CHROME_IN_MS, CHROME_OUT_MS),
+        ShellLayer(binding.contextBar.root, !immersive && selectionMode && !searchActive, 16f, CHROME_IN_MS, CHROME_OUT_MS),
+        ShellLayer(binding.miniPlayer.root, !immersive && isMiniVisible(), 16f, CHROME_IN_MS, CHROME_OUT_MS),
+    )
+    layers.forEach { shellDesiredVisibility[it.view] = it.visible }
+    layers.forEach { applyLayerVisibility(it, animate) }
+}
+
+/** 外壳的一层：期望可见性、入场上移量与过渡时长。 */
+private class ShellLayer(
+    val view: View,
+    val visible: Boolean,
+    val riseDp: Float,
+    val inMs: Long,
+    val outMs: Long,
+)
+
+private fun MainActivity.applyLayerVisibility(layer: ShellLayer, animate: Boolean) {
+    val view = layer.view
+    // cancel() 会同步触发上一轮的结束回调：期望状态已先写入，不会误藏
+    view.animate().cancel()
+    if (layer.visible) {
+        val needsFadeIn = view.visibility != View.VISIBLE || view.alpha < 1f
+        view.visibility = View.VISIBLE
+        if (animate && needsFadeIn) {
+            view.alpha = 0f
+            view.translationY = dpPx(layer.riseDp).toFloat()
+            view.animate().alpha(1f).translationY(0f).setDuration(layer.inMs).start()
+        } else {
+            view.alpha = 1f
+            view.translationY = 0f
+        }
+    } else if (view.isVisible) {
+        if (animate) {
+            view.animate().alpha(0f).setDuration(layer.outMs).withEndAction {
+                if (shellDesiredVisibility[view] == false) {
+                    view.visibility = View.GONE
+                    view.alpha = 1f
+                    view.translationY = 0f
+                }
+            }.start()
+        } else {
+            view.visibility = View.GONE
+            view.alpha = 1f
+            view.translationY = 0f
+        }
+    }
 }
 
 /** 播放页很固定深色 chrome：进入播放页时状态栏 / 导航栏图标改浅色，其余页面跟随主题。 */
@@ -288,19 +360,32 @@ private fun MainActivity.updateSystemBarIconAppearance() {
         Configuration.UI_MODE_NIGHT_YES
     val immersive = isSurfaceReady && surfaceController.isImmersive
     val darkPlayer = currentTab == AppTab.PLAY && !immersive
-    val lightIcons = night || darkPlayer
+    // 沉浸态（全屏 / 小窗）画面是近黑底，图标必须浅色
+    val lightIcons = night || darkPlayer || immersive
     WindowInsetsControllerCompat(window, binding.root).apply {
         isAppearanceLightStatusBars = !lightIcons
         isAppearanceLightNavigationBars = !lightIcons
     }
 }
 
-internal fun MainActivity.updateNavSelection() {
+internal fun MainActivity.updateNavSelection(animated: Boolean = false) {
     fun style(item: View, icon: ImageView, label: TextView, active: Boolean) {
         item.background = NavColors.wrapBackground(this, active)
         val color = NavColors.contentColor(this, active)
         icon.imageTintList = ColorStateList.valueOf(color)
         label.setTextColor(color)
+        // 选中胶囊做 150ms 淡入 / 淡出，替代瞬时替换
+        val background = item.background
+        if (animated && background != null) {
+            val from = if (active) 0 else 255
+            val to = if (active) 255 else 0
+            background.alpha = from
+            ValueAnimator.ofInt(from, to).apply {
+                duration = NAV_PILL_MS
+                addUpdateListener { background.alpha = it.animatedValue as Int }
+                start()
+            }
+        }
     }
     style(binding.navMedia, binding.navMediaIcon, binding.navMediaLabel, currentTab == AppTab.MEDIA)
     style(binding.navPlay, binding.navPlayIcon, binding.navPlayLabel, currentTab == AppTab.PLAY)
@@ -309,6 +394,13 @@ internal fun MainActivity.updateNavSelection() {
     binding.navPlay.isSelected = currentTab == AppTab.PLAY
     binding.navSettings.isSelected = currentTab == AppTab.SETTINGS
 }
+
+/** 外壳过渡时长。 */
+private const val PAGE_IN_MS = 220L
+private const val PAGE_OUT_MS = 120L
+private const val CHROME_IN_MS = 180L
+private const val CHROME_OUT_MS = 140L
+private const val NAV_PILL_MS = 150L
 
 internal fun MainActivity.updateHintMetrics() {
     if (!isBindingReady || !isSurfaceReady) return
@@ -381,7 +473,13 @@ internal fun MainActivity.setupUiWiring() {
         )
     ).attachToRecyclerView(binding.libraryPage.recyclerPlaylist)
 
-    surfaceController = PlayerSurfaceController(this, binding, { controller }, { applyAppChrome() })
+    surfaceController = PlayerSurfaceController(
+        activity = this,
+        binding = binding,
+        controllerProvider = { controller },
+        onImmersiveChanged = { applyAppChrome() },
+        onRootInsetsChanged = { applyAppChrome() },
+    )
     playbackUi = PlaybackUiController(
         activity = this,
         binding = binding,
@@ -432,6 +530,7 @@ internal fun MainActivity.setupUiWiring() {
         controllerProvider = { controller },
         gesturesActive = { currentTab == AppTab.PLAY && !surfaceController.isInPipMode },
         onSingleTap = { playbackUi.handleSurfaceTap() },
+        onSingleTapUndo = { playbackUi.handleSurfaceTapUndo() },
         rippleView = binding.playerChrome.gestureRipple,
     )
     updateManager = UpdateManager(this) { showUpdateUpToDate() }
@@ -472,6 +571,16 @@ internal fun ActivityMainBinding.applyPlayerStaticBackgrounds() {
     val chrome = playerChrome
     chrome.fsTopBar.background = ShapeBackgrounds.mediaScrimTop(activity)
     chrome.fsBottomPanel.background = ShapeBackgrounds.mediaScrimBottom(activity)
+    // scrim 之外再给全屏文字加一层 3dp 柔和阴影：纯白画面上仍能读出标题与时间
+    val shadowRadius = activity.dpFloat(3f)
+    val shadowColor = 0x99000000.toInt()
+    listOf(
+        chrome.fsTitle,
+        chrome.fsClock,
+        chrome.fsBattery,
+        chrome.fsPosition,
+        chrome.fsDuration,
+    ).forEach { it.setShadowLayer(shadowRadius, 0f, 0f, shadowColor) }
     chrome.gestureOverlay.background = ShapeBackgrounds.gestureOverlay(activity)
     chrome.fsPlayPause.background = ShapeBackgrounds.mediaPlayButton(activity)
     chrome.fsSeek.setMediaPalette(true)

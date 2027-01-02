@@ -40,6 +40,8 @@ class PlayerSurfaceController(
     private val binding: ActivityMainBinding,
     private val controllerProvider: () -> MediaController?,
     private val onImmersiveChanged: () -> Unit,
+    /** 根布局 inset 变化（键盘升降、系统栏显隐）时回调：外壳据此重算底部留白。 */
+    private val onRootInsetsChanged: () -> Unit = {},
 ) {
     enum class SurfaceMode { HIDDEN, MINI, EXPANDED, FULLSCREEN }
 
@@ -65,6 +67,12 @@ class PlayerSurfaceController(
     private val handler = Handler(Looper.getMainLooper())
     private var targetRequestId = 0
     private var applyingFullscreen = false
+
+    /** 进入全屏前的请求方向，退出全屏时原样写回。 */
+    private var previousOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+
+    /** 首帧迟迟不来时的兜底：不再让遮罩一直盖着画面。 */
+    private val firstFrameFallback = Runnable { onFirstFrameRendered() }
 
     private val geometry = PlayerSurfaceGeometry(binding)
     private val chrome = PlayerSurfaceChrome(
@@ -117,6 +125,7 @@ class PlayerSurfaceController(
                 if (apply) bars.right else 0,
                 if (apply) bars.bottom else 0,
             )
+            onRootInsetsChanged()
             insets
         }
         binding.root.addOnLayoutChangeListener(rootLayoutListener)
@@ -255,10 +264,17 @@ class PlayerSurfaceController(
             val request = ++targetRequestId
             if (enabled) {
                 mode = SurfaceMode.FULLSCREEN
-                activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+                // 方向按视频比例决定：竖屏视频保持竖置，否则 9:16 在横屏下只剩中间一条；
+                // 退出时写回进入前的方向，而不是一律 UNSPECIFIED（自动旋转关闭时会立刻转回）。
+                previousOrientation = activity.requestedOrientation
+                val size = controllerProvider()?.videoSize
+                activity.requestedOrientation = fullscreenOrientation(
+                    width = size?.width ?: 0,
+                    height = size?.height ?: 0,
+                )
                 hideSystemBars()
             } else {
-                activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+                activity.requestedOrientation = previousOrientation
                 showSystemBars()
                 mode = SurfaceMode.EXPANDED
             }
@@ -267,27 +283,44 @@ class PlayerSurfaceController(
             binding.root.post {
                 if (request != targetRequestId) return@post
                 if (enabled && isFullscreen) {
-                    binding.playerCard.visibility = View.VISIBLE
-                    chrome.setVisible(true)
-                    geometry.animateCardTo(geometry.fullRect(), 0f, 220L, true, AspectRatioFrameLayout.RESIZE_MODE_FIT)
-                    // 自动收起不再依赖变形动画结束回调：配置变化等路径会取消该动画。
-                    chrome.scheduleAutoHide()
+                    enterFullscreenChrome(request)
                 } else if (!isFullscreen && !isInPipMode && !pipPreparing) {
-                    chrome.setVisible(false)
-                    binding.nowPlayingPage.npVideoStageSlot.doOnLayout { slot ->
-                        if (request != targetRequestId || isFullscreen || isImmersive) return@doOnLayout
-                        binding.playerCard.visibility = View.VISIBLE
-                        binding.playerView.setResizeMode(AspectRatioFrameLayout.RESIZE_MODE_FIT)
-                        geometry.animateCardTo(
-                            geometry.stageRect(), 20f * density, 200L, false, AspectRatioFrameLayout.RESIZE_MODE_FIT
-                        )
-                        slot.requestLayout()
-                    }
+                    exitFullscreenChrome(request)
                 }
             }
         } finally {
             applyingFullscreen = false
         }
+    }
+
+    /** 进入全屏：卡片变形完成后控制栏才淡入，避免控制栏跟着 16:9 小卡片一起被拉伸。 */
+    private fun enterFullscreenChrome(request: Int) {
+        binding.playerCard.visibility = View.VISIBLE
+        chrome.setVisible(false)
+        geometry.animateCardTo(
+            geometry.fullRect(), 0f, FULLSCREEN_MORPH_MS, true, AspectRatioFrameLayout.RESIZE_MODE_FIT
+        )
+        // 自动收起不再依赖变形动画结束回调：配置变化等路径会取消该动画。
+        handler.postDelayed({
+            if (request == targetRequestId && isFullscreen && !isInPipMode) chrome.show()
+        }, FULLSCREEN_MORPH_MS)
+    }
+
+    /** 退出全屏：先让控制栏淡出，淡出结束后才开始收起变形。 */
+    private fun exitFullscreenChrome(request: Int) {
+        chrome.setVisible(false, animate = true)
+        handler.postDelayed({
+            if (request != targetRequestId || isFullscreen || isImmersive) return@postDelayed
+            binding.nowPlayingPage.npVideoStageSlot.doOnLayout { slot ->
+                if (request != targetRequestId || isFullscreen || isImmersive) return@doOnLayout
+                binding.playerCard.visibility = View.VISIBLE
+                binding.playerView.setResizeMode(AspectRatioFrameLayout.RESIZE_MODE_FIT)
+                geometry.animateCardTo(
+                    geometry.stageRect(), 20f * density, 200L, false, AspectRatioFrameLayout.RESIZE_MODE_FIT
+                )
+                slot.requestLayout()
+            }
+        }, CHROME_FADE_OUT_MS)
     }
 
     private fun hideSystemBars() {
@@ -449,7 +482,11 @@ class PlayerSurfaceController(
     fun onPlaybackStateChanged() {
         val ctrl = controllerProvider()
         val buffering = ctrl?.playbackState == androidx.media3.common.Player.STATE_BUFFERING
-        binding.playerChrome.fsBuffering.visibility = if (buffering && isFullscreen) View.VISIBLE else View.GONE
+        // 缓冲指示不只服务全屏：播放页舞台起播/卡顿时同样需要反馈；
+        // 迷你瓦片太小用文字 + 进度线呼吸代替（见 PlaybackUiController.setMiniBuffering）。
+        val showSpinner = buffering && !isInPipMode && !pipPreparing &&
+            (mode == SurfaceMode.EXPANDED || mode == SurfaceMode.FULLSCREEN)
+        binding.playerChrome.fsBuffering.visibility = if (showSpinner) View.VISIBLE else View.GONE
         if (!isFullscreen || isInPipMode) return
         if (ctrl?.isPlaying == true) {
             chrome.scheduleAutoHide()
@@ -461,5 +498,41 @@ class PlayerSurfaceController(
         }
     }
 
+    /** 换条目：先盖一层媒体黑，首帧渲染后淡入，避免首帧硬切。 */
+    fun onMediaItemChanged() {
+        val fade = binding.playerFirstFrameFade
+        fade.animate().cancel()
+        fade.alpha = 1f
+        fade.visibility = View.VISIBLE
+        handler.removeCallbacks(firstFrameFallback)
+        handler.postDelayed(firstFrameFallback, FIRST_FRAME_FALLBACK_MS)
+    }
+
+    /** 首帧已渲染：200ms 淡出遮罩。 */
+    fun onFirstFrameRendered() {
+        val fade = binding.playerFirstFrameFade
+        if (fade.visibility != View.VISIBLE) return
+        handler.removeCallbacks(firstFrameFallback)
+        fade.animate()
+            .alpha(0f)
+            .setDuration(FIRST_FRAME_FADE_MS)
+            .withEndAction { if (fade.alpha <= 0f) fade.visibility = View.GONE }
+            .start()
+    }
+
     fun refreshInfoBarContent() = chrome.refreshInfoBarContent()
+
+    private companion object {
+        /** 首帧淡入时长。 */
+        const val FIRST_FRAME_FADE_MS = 200L
+
+        /** 首帧迟迟不来的兜底时间：到点后不再让遮罩盖着画面。 */
+        const val FIRST_FRAME_FALLBACK_MS = 1_500L
+
+        /** 进入全屏的卡片变形时长：控制栏在它结束后才淡入。 */
+        const val FULLSCREEN_MORPH_MS = 220L
+
+        /** 退出全屏时控制栏的淡出时长：淡出结束后才开始收起变形。 */
+        const val CHROME_FADE_OUT_MS = 140L
+    }
 }

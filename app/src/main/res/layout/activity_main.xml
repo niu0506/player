@@ -192,6 +192,16 @@
                 app:show_buffering="never"
                 app:shutter_background_color="@color/media_black" />
 
+            <!-- 首帧淡入遮罩：换条目时先盖媒体黑，首帧渲染后 200ms 淡出，避免首帧硬切。
+                 必须在 player_chrome 之下，否则会把控制栏一起盖黑。 -->
+            <View
+                android:id="@+id/player_first_frame_fade"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:background="@color/media_black"
+                android:importantForAccessibility="no"
+                android:visibility="gone" />
+
             <include
                 android:id="@+id/player_chrome"
                 layout="@layout/view_player_chrome"

@@ -17,7 +17,7 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_gravity="top"
-        android:minHeight="56dp"
+        android:minHeight="64dp"
         android:orientation="horizontal"
         android:gravity="center_vertical"
         android:paddingStart="4dp"
@@ -60,14 +60,23 @@
             android:textAppearance="@style/TextAppearance.Player.MediaCaption" />
     </LinearLayout>
 
-    <ProgressBar
+    <!-- 缓冲指示：28dp 环形 + 40% 黑圆衬底，叠在亮画面上也看得清；播放页舞台与全屏共用 -->
+    <FrameLayout
         android:id="@+id/fs_buffering"
-        android:layout_width="36dp"
-        android:layout_height="36dp"
+        android:layout_width="44dp"
+        android:layout_height="44dp"
         android:layout_gravity="center"
-        android:indeterminate="true"
-        android:indeterminateTint="@color/media_playback"
-        android:visibility="gone" />
+        android:background="@drawable/bg_buffering_scrim"
+        android:importantForAccessibility="no"
+        android:visibility="gone">
+
+        <ProgressBar
+            android:layout_width="28dp"
+            android:layout_height="28dp"
+            android:layout_gravity="center"
+            android:indeterminate="true"
+            android:indeterminateTint="@color/media_playback" />
+    </FrameLayout>
 
     <TextView
         android:id="@+id/gesture_overlay"

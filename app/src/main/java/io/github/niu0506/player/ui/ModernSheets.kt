@@ -14,6 +14,7 @@ import androidx.annotation.DrawableRes
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
+import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
@@ -253,13 +254,22 @@ internal class SheetBuilder(private val activity: AppCompatActivity) {
         val scroll = ScrollView(activity).apply {
             isFillViewport = false
             overScrollMode = View.OVER_SCROLL_NEVER
+            clipToPadding = false
             addView(content, FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT,
                 FrameLayout.LayoutParams.WRAP_CONTENT,
             ))
         }
+        // 抽屉是独立窗口，不走 Activity root 的 inset 消费：底部必须自己避让系统导航栏，
+        // 否则最后一行（通常是「取消」）会被手势条或三键导航压住。
+        ViewCompat.setOnApplyWindowInsetsListener(scroll) { _, insets ->
+            val navBottom = insets.getInsets(WindowInsetsCompat.Type.navigationBars()).bottom
+            content.setPadding(0, 0, 0, activity.dimenPx(R.dimen.space_24) + navBottom)
+            insets
+        }
         dialog.setContentView(scroll)
         dialog.showExpanded(immersive)
+        ViewCompat.requestApplyInsets(scroll)
         return dialog
     }
 }

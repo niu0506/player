@@ -2,6 +2,7 @@ package io.github.niu0506.player.ui
 
 import android.animation.ObjectAnimator
 import android.app.Activity
+import android.content.pm.ActivityInfo
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
@@ -217,6 +218,11 @@ private class HintHost(private val activity: Activity) {
         text.setTextColor(activity.getColor(if (isError) R.color.on_error_container else R.color.text_primary))
         action.setTextColor(activity.getColor(if (isError) R.color.on_error_container else R.color.primary))
         text.text = request.message
+        // 宽度上限按屏宽动态取：写死 268dp 会在窄屏挤出「撤销」，也会在平板上窄得不成比例
+        text.maxWidth = minOf(
+            activity.resources.displayMetrics.widthPixels - activity.dpPx(48f),
+            activity.dpPx(480f),
+        ).coerceAtLeast(activity.dpPx(160f))
         icon.setImageResource(
             when (request.kind) {
                 HintKind.ERROR -> R.drawable.ic_hint_error
@@ -389,6 +395,25 @@ internal fun volumePercent(volume: Int, maxVolume: Int): Int =
 
 /** 顶边保护带的兜底高度：全屏隐藏系统栏后 inset 可能报 0，必须有固定的 dp 兜底。 */
 internal const val TOP_EDGE_PROTECT_DP = 32f
+
+/**
+ * 全屏请求方向：横屏视频横置、竖屏视频竖置，方形或尺寸未知时保持不指定。
+ * 一律请求横屏会让 9:16 竖屏视频在横屏下只剩中间一条。
+ */
+internal fun fullscreenOrientation(width: Int, height: Int): Int = when {
+    width <= 0 || height <= 0 -> ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+    width.toFloat() / height > LANDSCAPE_RATIO_THRESHOLD ->
+        ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+    width.toFloat() / height < PORTRAIT_RATIO_THRESHOLD ->
+        ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
+    else -> ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+}
+
+/** 宽高比大于该值视为横屏视频。 */
+private const val LANDSCAPE_RATIO_THRESHOLD = 1.05f
+
+/** 宽高比小于该值视为竖屏视频。 */
+private const val PORTRAIT_RATIO_THRESHOLD = 0.95f
 
 /**
  * 顶边保护带高度（像素）：系统手势区、状态栏与固定兜底三者取最大值。

@@ -20,7 +20,8 @@
     android:paddingStart="@dimen/space_12"
     android:paddingEnd="@dimen/space_4"
     android:clickable="true"
-    android:focusable="true">
+    android:focusable="false"
+    android:accessibilityLiveRegion="polite">
 
     <ImageView
         android:id="@+id/iv_hint_icon"
@@ -30,13 +31,12 @@
         android:importantForAccessibility="no"
         android:src="@drawable/ic_hint_info" />
 
+    <!-- 宽度上限由代码按屏宽设置（min(屏宽 − 48dp, 480dp)）；宁可换行不要截断 -->
     <TextView
         android:id="@+id/tv_hint_text"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:maxWidth="268dp"
-        android:maxLines="2"
-        android:ellipsize="end"
+        android:maxLines="3"
         android:textAppearance="@style/TextAppearance.Player.Body"
         android:textColor="@color/text_primary" />
 

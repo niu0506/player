@@ -5,6 +5,7 @@ import android.content.res.ColorStateList
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.ColorFilter
+import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.PixelFormat
 import android.graphics.RadialGradient
@@ -351,14 +352,14 @@ internal object ShapeBackgrounds {
     }
 
     /** 播放页 scrim：顶部轻压暗 → 中段保持 → 底部重压暗，保证标题与 Dock 可读。 */
-    fun playerScrim(context: Context): Drawable = GradientDrawable(
-        GradientDrawable.Orientation.TOP_BOTTOM,
-        intArrayOf(
+    fun playerScrim(context: Context): Drawable = VerticalGradientDrawable(
+        colors = intArrayOf(
             color(context, R.color.media_scrim_t1),
             color(context, R.color.media_scrim_t2),
             color(context, R.color.media_scrim_t3),
             color(context, R.color.media_scrim_t4),
         ),
+        positions = floatArrayOf(0f, 0.22f, 0.5f, 1f),
     )
 
     /** 播放页无视频帧时的深色环境光底图。 */
@@ -385,15 +386,67 @@ internal object ShapeBackgrounds {
 
     // ---------- 渐变 ----------
 
-    fun mediaScrimTop(context: Context): Drawable = GradientDrawable(
-        GradientDrawable.Orientation.TOP_BOTTOM,
-        intArrayOf(color(context, R.color.media_scrim_top), Color.TRANSPARENT),
-    )
+    /**
+     * 全屏顶部 scrim：标题垂直居中在约 32dp 处（顶栏 64dp 的一半），
+     * 该处必须仍有约 60% 黑，否则纯白画面上标题对比度不足 3:1。
+     */
+    fun mediaScrimTop(context: Context): Drawable {
+        val strong = color(context, R.color.media_scrim_top)
+        return VerticalGradientDrawable(
+            colors = intArrayOf(strong, withAlpha(strong, 0x99), Color.TRANSPARENT),
+            positions = floatArrayOf(0f, 0.55f, 1f),
+        )
+    }
 
-    fun mediaScrimBottom(context: Context): Drawable = GradientDrawable(
-        GradientDrawable.Orientation.BOTTOM_TOP,
-        intArrayOf(Color.TRANSPARENT, color(context, R.color.media_scrim_bottom)),
-    )
+    /**
+     * 全屏底部 scrim：进度/时间行位于面板顶部约 24dp（面板高约 138dp 的 0.15~0.35 区间），
+     * 该区间必须落在 70% 黑以上，否则时间文字几乎直接压在原始画面上。
+     */
+    fun mediaScrimBottom(context: Context): Drawable {
+        val strong = color(context, R.color.media_scrim_bottom)
+        return VerticalGradientDrawable(
+            colors = intArrayOf(Color.TRANSPARENT, withAlpha(strong, 0xB3), strong),
+            positions = floatArrayOf(0f, 0.15f, 1f),
+        )
+    }
+}
+
+/**
+ * 竖向线性渐变：支持显式 positions。
+ * `GradientDrawable` 只暴露两色端点，文字所在的中间位置无法控制压暗程度。
+ */
+private class VerticalGradientDrawable(
+    private val colors: IntArray,
+    private val positions: FloatArray?,
+) : Drawable() {
+    private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+
+    override fun draw(canvas: Canvas) {
+        val b = bounds
+        if (b.isEmpty) return
+        paint.shader = LinearGradient(
+            b.left.toFloat(),
+            b.top.toFloat(),
+            b.left.toFloat(),
+            b.bottom.toFloat(),
+            colors,
+            positions,
+            Shader.TileMode.CLAMP,
+        )
+        canvas.drawRect(b, paint)
+        paint.shader = null
+    }
+
+    override fun setAlpha(alpha: Int) {
+        paint.alpha = alpha
+    }
+
+    override fun setColorFilter(colorFilter: ColorFilter?) {
+        paint.colorFilter = colorFilter
+    }
+
+    @Deprecated("Deprecated in Java", ReplaceWith("PixelFormat.TRANSLUCENT", "android.graphics.PixelFormat"))
+    override fun getOpacity(): Int = PixelFormat.TRANSLUCENT
 }
 
 /**

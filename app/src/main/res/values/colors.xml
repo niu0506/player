@@ -13,6 +13,8 @@
         text_primary   / bg 16.94   text_secondary / bg 6.77
         text_tertiary  / bg  4.92   outline_strong / bg 3.21（非文本 ≥3:1）
       改色值前必须重跑对比度校验，`text_tertiary` 不得低于 4.5。
+      surface_track / outline 与 bg 的对比度刻意保持在 1.3~1.4:1（与深色对齐）：
+      骨架屏、占位瓦片与行分隔线低于 1.2:1 时在浅色下几乎不可见。
     -->
 
     <!-- ==================== 表面阶（5 级） ==================== -->
@@ -21,11 +23,11 @@
     <color name="surface_raised">#FFFFFFFF</color>
     <color name="surface_highest">#FFF0F2F6</color>
     <!-- 进度轨道 / 骨架屏 / 复选框未选中底 -->
-    <color name="surface_track">#FFE6E9F0</color>
+    <color name="surface_track">#FFCDD3DE</color>
 
     <!-- ==================== 描边 ==================== -->
     <!-- 装饰性 1px 发丝线（行分割、导航顶线），不承载语义 -->
-    <color name="outline">#FFDFE3EA</color>
+    <color name="outline">#FFD0D6E0</color>
     <!-- 控件边界（复选框、拖拽把手、输入框），必须 ≥3:1 -->
     <color name="outline_strong">#FF7E8A9C</color>
     <!-- 新代码使用的语义别名，与上面两项同值 -->

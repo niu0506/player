@@ -178,7 +178,7 @@ class UpdateManager(
 
         val notes = release.notes.trim().ifEmpty { activity.getString(R.string.update_notes_fallback) }
         try {
-            val dialog = MaterialAlertDialogBuilder(activity)
+            val dialog = MaterialAlertDialogBuilder(activity, R.style.ThemeOverlay_Player_Dialog)
                 .setTitle(activity.getString(R.string.update_dialog_title, release.version))
                 .setMessage(notes)
                 .setPositiveButton(R.string.update_now) { _, _ -> downloadApk(release) }
@@ -228,7 +228,7 @@ class UpdateManager(
         store.clearPersistedDownload()
         whenResumed {
             if (activity.isFinishing || activity.isDestroyed) return@whenResumed
-            MaterialAlertDialogBuilder(activity)
+            MaterialAlertDialogBuilder(activity, R.style.ThemeOverlay_Player_Dialog)
                 .setTitle(R.string.update_unverified_title)
                 .setMessage(R.string.update_unverified)
                 .setPositiveButton(R.string.confirm, null)
@@ -240,7 +240,7 @@ class UpdateManager(
     private fun showInstallFailedDialog() {
         whenResumed {
             if (activity.isFinishing || activity.isDestroyed) return@whenResumed
-            MaterialAlertDialogBuilder(activity)
+            MaterialAlertDialogBuilder(activity, R.style.ThemeOverlay_Player_Dialog)
                 .setTitle(R.string.update_install_failed_title)
                 .setMessage(R.string.update_install_failed)
                 .setPositiveButton(R.string.update_install_failed_action) { _, _ ->
@@ -303,7 +303,7 @@ class UpdateManager(
         try {
             // 只有点「去设置」才算接受引导；取消、返回键、点外部都记为已拒绝
             var wentToSettings = false
-            val dialog = MaterialAlertDialogBuilder(activity)
+            val dialog = MaterialAlertDialogBuilder(activity, R.style.ThemeOverlay_Player_Dialog)
                 .setTitle(R.string.update_install_permission_title)
                 .setMessage(R.string.update_install_permission_message)
                 .setPositiveButton(R.string.update_install_permission_action) { _, _ ->

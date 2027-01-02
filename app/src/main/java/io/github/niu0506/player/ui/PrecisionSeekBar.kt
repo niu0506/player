@@ -6,6 +6,7 @@ import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.RectF
 import android.graphics.Typeface
+import android.os.SystemClock
 import android.util.AttributeSet
 import android.util.TypedValue
 import android.view.HapticFeedbackConstants
@@ -42,10 +43,19 @@ class PrecisionSeekBar @JvmOverloads constructor(
 
     private var dragging = false
     private var fineMode = false
-    private var downX = 0f
     private var downY = 0f
     private var fineAnchorX = 0f
     private var fineAnchorTarget = 0L
+
+    /** 退出细调后改用相对映射：以重锚点为基准 1:1 跟随，避免切回绝对映射时目标突跳。 */
+    private var relativeMode = false
+    private var relativeAnchorX = 0f
+    private var relativeAnchorTarget = 0L
+
+    /** 松手后的期望位置：播放器位置追上它（或超时）之前继续显示，避免滑块回弹。 */
+    private var pendingTargetMs: Long? = null
+    private var pendingDeadlineMs = 0L
+
     private var lastTickSecond = Long.MIN_VALUE
 
     private val density = resources.displayMetrics.density
@@ -101,16 +111,36 @@ class PrecisionSeekBar @JvmOverloads constructor(
     fun setPlaybackState(position: Long, duration: Long, buffered: Long = 0L) {
         val safeDuration = duration.coerceAtLeast(0L)
         val safePosition = if (safeDuration > 0) position.coerceIn(0L, safeDuration) else position.coerceAtLeast(0L)
-        val changed = safeDuration != durationMs || (!dragging && safePosition != positionMs) ||
+        val durationChanged = safeDuration != durationMs
+        val changed = durationChanged || (!dragging && safePosition != positionMs) ||
             buffered != bufferedMs
         durationMs = safeDuration
         bufferedMs = buffered.coerceIn(0L, safeDuration)
         if (!dragging) {
             positionMs = safePosition
-            targetMs = safePosition
+            val pending = pendingTargetMs
+            if (pending == null || durationChanged) {
+                // 无期望位置，或换条目导致时长变化：直接跟随播放器
+                pendingTargetMs = null
+                targetMs = safePosition
+            } else {
+                val settled = abs(safePosition - pending) <= PENDING_TOLERANCE_MS ||
+                    SystemClock.uptimeMillis() >= pendingDeadlineMs
+                if (settled) {
+                    pendingTargetMs = null
+                    targetMs = safePosition
+                } else {
+                    // 播放器还没追上松手时的目标：继续显示期望位置，避免先跳回旧位置再跳到目标
+                    targetMs = pending
+                }
+            }
         }
         if (changed) invalidate()
     }
+
+    /** 当前应当显示的位置：拖动中为拖动目标，松手后为尚未被播放器追上的期望位置。 */
+    val displayPositionMs: Long
+        get() = if (dragging) targetMs else (pendingTargetMs ?: positionMs)
 
     val isDragging: Boolean
         get() = dragging
@@ -165,7 +195,7 @@ class PrecisionSeekBar @JvmOverloads constructor(
         val radius = trackH / 2f
         val fraction = if (durationMs > 0L) (positionMs.toFloat() / durationMs).coerceIn(0f, 1f) else 0f
         val bufferedFraction = if (durationMs > 0L) (bufferedMs.toFloat() / durationMs).coerceIn(0f, 1f) else 0f
-        val displayPosition = if (dragging) targetMs else positionMs
+        val displayPosition = displayPositionMs
         val displayFraction = if (durationMs > 0L) (displayPosition.toFloat() / durationMs).coerceIn(0f, 1f) else 0f
 
         // 轨道
@@ -208,9 +238,10 @@ class PrecisionSeekBar @JvmOverloads constructor(
                 parent?.requestDisallowInterceptTouchEvent(true)
                 dragging = true
                 fineMode = false
-                downX = event.x
+                relativeMode = false
                 downY = event.y
                 lastTickSecond = Long.MIN_VALUE
+                pendingTargetMs = null
                 targetMs = timeForX(event.x)
                 isPressed = true
                 onScrubStateChanged?.invoke(true)
@@ -221,31 +252,14 @@ class PrecisionSeekBar @JvmOverloads constructor(
 
             MotionEvent.ACTION_MOVE -> {
                 if (!dragging) return false
-                val vertical = abs(event.y - downY)
-                val wantFine = vertical > fineZonePx
-                if (wantFine && !fineMode) {
-                    fineMode = true
-                    fineAnchorX = event.x
-                    fineAnchorTarget = targetMs
-                    lastTickSecond = targetMs / 1000
-                } else if (!wantFine && fineMode) {
-                    fineMode = false
-                }
-                if (durationMs > 0L) {
-                    if (fineMode) {
-                        val dx = event.x - fineAnchorX
-                        val delta = (dx / trackWidth()) * durationMs / FINE_SENSITIVITY
-                        updateScrubTarget(fineAnchorTarget + delta.toLong(), fine = true)
-                    } else {
-                        updateScrubTarget(timeForX(event.x), fine = false)
-                    }
-                }
+                handleDragMove(event)
                 return true
             }
 
             MotionEvent.ACTION_UP -> {
                 if (!dragging) return super.onTouchEvent(event)
-                val finalTarget = if (fineMode) targetMs else timeForX(event.x)
+                // 目标位置始终由 MOVE 维护（含细调与重锚后的相对映射），松手直接采用
+                val finalTarget = targetMs
                 finishDrag(cancelled = false)
                 onSeek?.invoke(finalTarget.coerceIn(0L, durationMs.coerceAtLeast(0L)))
                 performClick()
@@ -262,14 +276,53 @@ class PrecisionSeekBar @JvmOverloads constructor(
         return super.onTouchEvent(event)
     }
 
+    /** 拖动中：维护细调状态与目标时间（细调 1/4 灵敏度、退出细调后重锚成相对映射）。 */
+    private fun handleDragMove(event: MotionEvent) {
+        val wantFine = abs(event.y - downY) > fineZonePx
+        if (wantFine && !fineMode) {
+            fineMode = true
+            fineAnchorX = event.x
+            fineAnchorTarget = targetMs
+            lastTickSecond = targetMs / 1000
+        } else if (!wantFine && fineMode) {
+            fineMode = false
+            // 退出细调：以当前目标为基准重锚成相对映射，
+            // 直接切回绝对映射会让目标时间瞬间跳到手指 x 对应的位置，细调成果被吞掉
+            relativeMode = true
+            relativeAnchorX = event.x
+            relativeAnchorTarget = targetMs
+        }
+        if (durationMs <= 0L) return
+        when {
+            fineMode -> {
+                val delta = ((event.x - fineAnchorX) / trackWidth()) * durationMs / FINE_SENSITIVITY
+                updateScrubTarget(fineAnchorTarget + delta.toLong(), fine = true)
+            }
+            relativeMode -> {
+                val delta = ((event.x - relativeAnchorX) / trackWidth()) * durationMs
+                updateScrubTarget(relativeAnchorTarget + delta.toLong(), fine = false)
+            }
+            else -> updateScrubTarget(timeForX(event.x), fine = false)
+        }
+    }
+
     private fun finishDrag(cancelled: Boolean) {
         dragging = false
         fineMode = false
+        relativeMode = false
         isPressed = false
         lastTickSecond = Long.MIN_VALUE
-        targetMs = positionMs
+        if (cancelled) {
+            pendingTargetMs = null
+            targetMs = positionMs
+            onScrubChanged?.invoke(positionMs)
+        } else {
+            // 松手后保留目标位置，直到播放器回报的位置追上它（或超时），
+            // 否则滑块会先跳回拖动前的位置，等播放器生效后再跳一次
+            pendingTargetMs = targetMs
+            pendingDeadlineMs = SystemClock.uptimeMillis() + PENDING_TIMEOUT_MS
+        }
         onScrubStateChanged?.invoke(false)
-        if (cancelled) onScrubChanged?.invoke(positionMs)
         invalidate()
     }
 
@@ -336,6 +389,12 @@ class PrecisionSeekBar @JvmOverloads constructor(
 
     private companion object {
         const val FINE_SENSITIVITY = 4f
+
+        /** 播放器位置与期望位置相差在此以内即视为已追上。 */
+        const val PENDING_TOLERANCE_MS = 500L
+
+        /** 期望位置最长保留时间：播放器迟迟不回报时不再僵持。 */
+        const val PENDING_TIMEOUT_MS = 800L
     }
 }
 

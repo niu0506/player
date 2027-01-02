@@ -125,8 +125,11 @@ internal fun MainActivity.startScan(silent: Boolean): Job = scanFeedback.onScanT
 
 internal fun MainActivity.cancelScans() = scanFeedback.cancelScans()
 
-internal fun MainActivity.handleScanOutcome(outcome: io.github.niu0506.player.ScanOutcome) =
+internal fun MainActivity.handleScanOutcome(outcome: io.github.niu0506.player.ScanOutcome) {
+    // 扫描可能带回此前读取失败的文件：清掉缩略图负缓存，让这些行重新尝试解码
+    MediaThumbnails.invalidate()
     scanFeedback.onOutcome(outcome)
+}
 
 /** 扫描反馈控制器到界面的适配：把 [ScanUi] 调用映射回 Activity 现有的控件与提示。 */
 internal class ScanUiAdapter(private val activity: MainActivity) : ScanUi {

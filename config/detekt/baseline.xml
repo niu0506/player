@@ -9,7 +9,6 @@
     <ID>CyclomaticComplexMethod:ModernSheets.kt:SheetBuilder$fun addOption</ID>
     <ID>CyclomaticComplexMethod:PlayerUi.kt:HintHost$private fun showNext</ID>
     <ID>CyclomaticComplexMethod:QueueSheet.kt:internal fun AppCompatActivity.showQueueSheet: BottomSheetDialog</ID>
-    <ID>CyclomaticComplexMethod:PrecisionSeekBar.kt:PrecisionSeekBar$override fun onTouchEvent: Boolean</ID>
     <ID>CyclomaticComplexMethod:UpdateStore.kt:UpdateStore$fun validateDownloadedApk: ApkValidationResult</ID>
     <ID>LongMethod:GestureController.kt:GestureController.&lt;no name provided&gt;$override fun onScroll: Boolean</ID>
     <ID>LongMethod:LibraryAdapter.kt:LibraryAdapter$private fun bindMedia</ID>

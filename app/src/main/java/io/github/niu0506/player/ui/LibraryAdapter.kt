@@ -2,6 +2,10 @@ package io.github.niu0506.player.ui
 
 import android.content.res.ColorStateList
 import android.graphics.Bitmap
+import android.text.SpannableString
+import android.text.Spanned
+import android.text.style.ForegroundColorSpan
+import android.util.Size
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
@@ -53,6 +57,11 @@ internal class LibraryAdapter(
 ) : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
 
     private enum class ViewType { HEADER, MEDIA }
+
+    private companion object {
+        /** 缩略图就绪后的淡入时长。 */
+        const val THUMB_FADE_MS = 140L
+    }
 
     private val progressPayload = Any()
     private val diffScope = CoroutineScope(Dispatchers.Default + SupervisorJob())
@@ -273,7 +282,7 @@ internal class LibraryAdapter(
         val isFirstInGroup = position > 0 && entries.getOrNull(position - 1) !is LibraryEntry.Media
         // 当前播放行是内缩玻璃卡，自身也不画分隔线
         b.topHairline.visibility = if (isFirstInGroup || (active && !selected)) View.INVISIBLE else View.VISIBLE
-        b.tvName.text = item.name
+        b.tvName.text = highlightQuery(item.name, context)
         b.btnMore.visibility = if (selectionMode) View.GONE else View.VISIBLE
         b.btnMore.contentDescription = context.getString(R.string.item_more_desc, item.name)
         b.ivCheckbox.visibility = if (selectionMode) View.VISIBLE else View.GONE
@@ -306,19 +315,34 @@ internal class LibraryAdapter(
             b.playingBadge.visibility = if (active) View.VISIBLE else View.GONE
             val cached = MediaThumbnails.cached(key)
             if (cached != null) {
+                b.ivThumb.animate().cancel()
+                b.ivThumb.alpha = 1f
                 b.ivThumb.setImageBitmap(cached)
                 b.ivThumb.visibility = View.VISIBLE
                 b.tilePlaceholder.visibility = View.GONE
             } else {
+                b.ivThumb.animate().cancel()
                 b.ivThumb.setImageDrawable(null)
                 b.ivThumb.visibility = View.GONE
                 b.tilePlaceholder.visibility = View.VISIBLE
                 if (!MediaThumbnails.isFailed(key)) {
-                    MediaThumbnails.load(context, item.uri.toString()) { bitmap: Bitmap? ->
+                    val requestSize = Size(
+                        context.resources.getDimensionPixelSize(R.dimen.row_media_thumb_width),
+                        context.resources.getDimensionPixelSize(R.dimen.row_media_thumb_height),
+                    )
+                    MediaThumbnails.load(context, item.uri.toString(), requestSize) { bitmap: Bitmap? ->
                         if (b.ivThumb.tag == key && bitmap != null) {
+                            // 就绪后 140ms 淡入，占位瓦片保留到淡入结束，避免硬切
                             b.ivThumb.setImageBitmap(bitmap)
+                            b.ivThumb.alpha = 0f
                             b.ivThumb.visibility = View.VISIBLE
-                            b.tilePlaceholder.visibility = View.GONE
+                            b.ivThumb.animate()
+                                .alpha(1f)
+                                .setDuration(THUMB_FADE_MS)
+                                .withEndAction {
+                                    if (b.ivThumb.tag == key) b.tilePlaceholder.visibility = View.GONE
+                                }
+                                .start()
                         }
                     }
                 }
@@ -341,6 +365,22 @@ internal class LibraryAdapter(
         )
         b.tvName.setTextColor(primary)
         bindMeta(holder, entry)
+    }
+
+    /** 搜索态把命中的子串用主色标出，让「为什么这一行在结果里」一眼可见。 */
+    private fun highlightQuery(name: String, context: android.content.Context): CharSequence {
+        val q = query.trim()
+        if (!searchMode || q.isEmpty()) return name
+        val start = name.indexOf(q, ignoreCase = true)
+        if (start < 0) return name
+        return SpannableString(name).apply {
+            setSpan(
+                ForegroundColorSpan(ContextCompat.getColor(context, R.color.primary)),
+                start,
+                start + q.length,
+                Spanned.SPAN_EXCLUSIVE_EXCLUSIVE,
+            )
+        }
     }
 
     private fun bindMeta(holder: MediaVH, entry: LibraryEntry.Media) {
