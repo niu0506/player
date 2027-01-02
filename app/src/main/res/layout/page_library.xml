@@ -136,8 +136,8 @@
 
             <ImageButton
                 android:id="@+id/btn_search"
-                android:layout_width="@dimen/touch_min"
-                android:layout_height="@dimen/touch_min"
+                android:layout_width="@dimen/touch_comfortable"
+                android:layout_height="@dimen/touch_comfortable"
                 android:background="?attr/selectableItemBackgroundBorderless"
                 android:src="@drawable/ic_search"
                 app:tint="@color/text_secondary"
@@ -205,7 +205,7 @@
         android:indeterminateTint="@color/primary"
         android:visibility="gone" />
 
-    <!-- 内联横幅：扫描结果、静默新增、仓库加载失败、扫描失败重试 -->
+    <!-- 内联横幅：扫描结果、静默新增、仓库加载失败、扫描失败重试。图标 + 文字整组居中，操作在右 -->
     <LinearLayout
         android:id="@+id/lib_banner"
         android:layout_width="match_parent"
@@ -222,24 +222,32 @@
         android:paddingBottom="2dp"
         android:visibility="gone">
 
-        <ImageView
-            android:id="@+id/banner_icon"
-            android:layout_width="20dp"
-            android:layout_height="20dp"
-            android:layout_marginEnd="10dp"
-            android:src="@drawable/ic_info"
-            app:tint="@color/primary"
-            android:importantForAccessibility="no" />
-
-        <TextView
-            android:id="@+id/banner_text"
+        <LinearLayout
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
-            android:paddingTop="8dp"
-            android:paddingBottom="8dp"
-            android:textAppearance="@style/TextAppearance.Player.Caption"
-            android:textColor="@color/text_primary" />
+            android:orientation="horizontal"
+            android:gravity="center">
+
+            <ImageView
+                android:id="@+id/banner_icon"
+                android:layout_width="20dp"
+                android:layout_height="20dp"
+                android:layout_marginEnd="10dp"
+                android:src="@drawable/ic_info"
+                app:tint="@color/primary"
+                android:importantForAccessibility="no" />
+
+            <TextView
+                android:id="@+id/banner_text"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:gravity="center"
+                android:paddingTop="8dp"
+                android:paddingBottom="8dp"
+                android:textAppearance="@style/TextAppearance.Player.Caption"
+                android:textColor="@color/text_primary" />
+        </LinearLayout>
 
         <TextView
             android:id="@+id/banner_action"

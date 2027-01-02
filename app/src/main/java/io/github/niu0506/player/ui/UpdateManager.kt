@@ -191,6 +191,7 @@ class UpdateManager(
             }
             shownUpdateDialog = dialog
             dialog.show()
+            dialog.centerPromptText()
         } catch (e: Exception) {
             Log.w(TAG, "显示更新提示失败", e)
             activity.snackError(R.string.update_check_failed)
@@ -232,7 +233,11 @@ class UpdateManager(
                 .setTitle(R.string.update_unverified_title)
                 .setMessage(R.string.update_unverified)
                 .setPositiveButton(R.string.confirm, null)
-                .show()
+                .create()
+                .also { dialog ->
+                    dialog.show()
+                    dialog.centerPromptText()
+                }
         }
     }
 
@@ -251,7 +256,11 @@ class UpdateManager(
                     }
                 }
                 .setNegativeButton(R.string.cancel, null)
-                .show()
+                .create()
+                .also { dialog ->
+                    dialog.show()
+                    dialog.centerPromptText()
+                }
         }
     }
 
@@ -320,6 +329,7 @@ class UpdateManager(
             }
             installPermissionDialog = dialog
             dialog.show()
+            dialog.centerPromptText()
         } catch (e: Exception) {
             // 弹窗失败是内部异常，交给日志；未记为拒绝，下次回前台会重新尝试
             Log.w(TAG, "显示安装权限提示失败", e)

@@ -434,32 +434,15 @@ internal fun playbackModeLabelRes(mode: PlaybackMode): Int = when (mode) {
 internal fun playbackModeIconRes(mode: PlaybackMode): Int =
     if (mode == PlaybackMode.SHUFFLE) R.drawable.ic_shuffle else R.drawable.ic_repeat
 
-/** 连续双击累加窗口：超过该间隔后重新从第 1 次开始计。 */
-internal const val DOUBLE_TAP_ACCUMULATE_WINDOW_MS = 1_400L
+/** 双击画面左 / 右侧的快进快退步长（秒）：每次固定 15 秒，不累加。 */
+internal const val DOUBLE_TAP_SEEK_SECONDS = 15
 
-/** 每次双击快进 / 快退的步长（秒）。 */
-internal const val DOUBLE_TAP_STEP_SECONDS = 5
-
-/** 连续双击累加的上限（秒）。 */
-internal const val DOUBLE_TAP_MAX_SECONDS = 20
-
-/**
- * 连续双击计数：距上一次双击在窗口内则累加 1，否则重新从 1 开始。
- * [lastMs] 为 [Long.MIN_VALUE] 表示此前没有双击。
- */
-internal fun doubleTapConsecutiveCount(
-    nowMs: Long,
-    lastMs: Long,
-    previous: Int,
-    windowMs: Long = DOUBLE_TAP_ACCUMULATE_WINDOW_MS,
-): Int {
-    val withinWindow = lastMs != Long.MIN_VALUE && nowMs >= lastMs && nowMs - lastMs <= windowMs
-    return if (withinWindow) previous.coerceAtLeast(1) + 1 else 1
+/** 双击快进 / 快退的目标位置：按方向固定偏移 15 秒并夹紧到 [0, duration]；时长为 0 表示未知。 */
+internal fun doubleTapSeekTarget(positionMs: Long, forward: Boolean, durationMs: Long): Long {
+    val deltaMs = DOUBLE_TAP_SEEK_SECONDS * 1000L
+    val raw = if (forward) positionMs + deltaMs else positionMs - deltaMs
+    return if (durationMs > 0L) raw.coerceIn(0L, durationMs) else raw.coerceAtLeast(0L)
 }
-
-/** 第 [count] 次连续双击的跳转秒数：每次 5 秒，上限 20 秒。 */
-internal fun doubleTapSeekSeconds(count: Int): Int =
-    (DOUBLE_TAP_STEP_SECONDS * count.coerceAtLeast(1)).coerceAtMost(DOUBLE_TAP_MAX_SECONDS)
 
 /**
  * 行内均衡条动画：仅当前可见行运行一个轻量循环；暂停/回收立即取消。

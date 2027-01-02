@@ -270,7 +270,7 @@ internal object ShapeBackgrounds {
         ),
     )
 
-    /** 搜索圆钮：视觉 40dp 内缩在 44dp 触控区内。 */
+    /** 搜索圆钮：视觉 36dp 内缩在 48dp 触控区内，与扫描胶囊的视觉高度一致。 */
     fun glassRoundButton(context: Context): Drawable = ripple(
         context,
         inset(
@@ -280,8 +280,8 @@ internal object ShapeBackgrounds {
                 color(context, R.color.glass_border),
                 context.dimenFloat(R.dimen.radius_full),
             ),
-            context.dpFloat(2f),
-            context.dpFloat(2f),
+            context.dpFloat(6f),
+            context.dpFloat(6f),
         ),
     )
 

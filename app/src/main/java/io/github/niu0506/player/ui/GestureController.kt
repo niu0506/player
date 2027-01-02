@@ -62,6 +62,9 @@ class GestureController(
         /** 第二次按下的判定窗口：窗口内视为双击，并撤销已经立即执行的单击。 */
         const val DOUBLE_TAP_WINDOW_MS = 220L
 
+        /** 双击后的短暂抑制窗口：期间的单击只用于武装下一次双击，不触发控制栏显隐。 */
+        const val TAP_BURST_WINDOW_MS = 500L
+
         /** 判定手势方向所需的最小累计位移，避免抖动与对角滑动在第一帧就被定型。 */
         const val SWIPE_DIRECTION_SLOP_DP = 12f
     }
@@ -98,16 +101,6 @@ class GestureController(
     private var brightnessStart = 0f
     private var volumeStart = 0
 
-    /** 连续双击计数与上一次双击的时间戳；超过窗口自动从 1 重计。 */
-    private var doubleTapCount = 0
-    private var doubleTapLastAt = Long.MIN_VALUE
-
-    /**
-     * 连续双击的基准位置：首次双击时记下，之后的累加都以它为准。
-     * seek 尚未生效时 `currentPosition` 仍是旧值，直接读它会让第二次双击的增量被覆盖。
-     */
-    private var doubleTapBaseMs = 0L
-
     /** 上一次单击抬起的时间与坐标，用于 220ms 双击窗口判定。 */
     private var lastTapUpAt = 0L
     private var lastTapX = 0f
@@ -123,8 +116,8 @@ class GestureController(
     private var singleTapReversible = false
 
     /**
-     * 双击连击有效期：窗口内的单击不再触发控制栏显隐，
-     * 否则连点快进时控制栏会跟着每次单击反复闪动。
+     * 双击后的短暂抑制窗口：窗口内的单击不再触发控制栏显隐，
+     * 否则连续双击快进时控制栏会跟着每次单击反复闪动。
      */
     private var burstActiveUntil = 0L
 
@@ -173,9 +166,8 @@ class GestureController(
                     if (playerView.isControllerFullyVisible) {
                         playerView.hideController()
                     }
-                    doubleTapCount = 0
-                    doubleTapLastAt = Long.MIN_VALUE
                     burstActiveUntil = 0L
+                    lastTapUpAt = 0L
                     tapCandidate = false
                     gestureMode = if (abs(seekDeltaPx) > abs(swipeDeltaPx)) {
                         seekStartPosition = ctrl.currentPosition
@@ -327,8 +319,6 @@ class GestureController(
 
     /** 立即执行单击：自定义回调优先，否则沿用 PlayerView 控制栏显隐。 */
     private fun performSingleTap() {
-        doubleTapCount = 0
-        doubleTapLastAt = Long.MIN_VALUE
         singleTapReversible = onSingleTap?.invoke()
             ?: if (playerView.isControllerFullyVisible) {
                 playerView.hideController()
@@ -354,39 +344,31 @@ class GestureController(
 
     /**
      * 双击：左 1/3 快退 / 中间 1/3 播放暂停 / 右 1/3 快进。
-     * 1.4 秒内连续双击累加：每次 5 秒，最高 20 秒；带方向波纹与胶囊提示。
-     * 累加以首次双击时记下的基准位置为准，避免 seek 未生效时后续增量被覆盖。
+     * 左右两侧每次固定跳转 [DOUBLE_TAP_SEEK_SECONDS] 秒，不做连击累加；
+     * 带方向波纹与胶囊提示。
      */
     private fun handleDoubleTap(x: Float) {
         undoSingleTap()
         if (!gesturesActive()) return
         val ctrl = controllerProvider() ?: return
-        val now = SystemClock.uptimeMillis()
-        doubleTapCount = doubleTapConsecutiveCount(now, doubleTapLastAt, doubleTapCount)
-        doubleTapLastAt = now
-        burstActiveUntil = now + DOUBLE_TAP_ACCUMULATE_WINDOW_MS
-        if (doubleTapCount <= 1) doubleTapBaseMs = ctrl.currentPosition
+        burstActiveUntil = SystemClock.uptimeMillis() + TAP_BURST_WINDOW_MS
         val third = playerView.width / 3f
         when {
             x < third -> {
                 if (ctrl.isCommandAvailable(Player.COMMAND_SEEK_BACK)) {
-                    val seconds = doubleTapSeekSeconds(doubleTapCount)
-                    seekByDoubleTap(ctrl, forward = false, seconds = seconds)
-                    showGestureOverlay(activity.getString(R.string.gesture_seek_back_n, seconds))
+                    seekByDoubleTap(ctrl, forward = false)
+                    showGestureOverlay(activity.getString(R.string.gesture_seek_back_n, DOUBLE_TAP_SEEK_SECONDS))
                     playSeekRipple(forward = false)
                 }
             }
             x > third * 2 -> {
                 if (ctrl.isCommandAvailable(Player.COMMAND_SEEK_FORWARD)) {
-                    val seconds = doubleTapSeekSeconds(doubleTapCount)
-                    seekByDoubleTap(ctrl, forward = true, seconds = seconds)
-                    showGestureOverlay(activity.getString(R.string.gesture_seek_forward_n, seconds))
+                    seekByDoubleTap(ctrl, forward = true)
+                    showGestureOverlay(activity.getString(R.string.gesture_seek_forward_n, DOUBLE_TAP_SEEK_SECONDS))
                     playSeekRipple(forward = true)
                 }
             }
             else -> {
-                doubleTapCount = 0
-                doubleTapLastAt = Long.MIN_VALUE
                 if (ctrl.playWhenReady) {
                     ctrl.pause()
                     showGestureOverlay(activity.getString(R.string.gesture_paused))
@@ -539,19 +521,16 @@ class GestureController(
     }
 
     /**
-     * 按固定秒数快进 / 快退：自己夹紧到 [0, duration]，不依赖播放器默认跳转步长。
-     * 目标以连续双击的基准位置 [doubleTapBaseMs] 计算，而不是实时 `currentPosition`：
-     * seek 尚未生效时实时位置还是旧值，第二次双击的增量会被覆盖掉。
+     * 双击快进 / 快退：按方向固定偏移 15 秒并夹到 [0, duration]，
+     * 不依赖播放器默认跳转步长，也不做连击累加。
      */
-    private fun seekByDoubleTap(ctrl: MediaController, forward: Boolean, seconds: Int) {
-        val deltaMs = seconds * 1000L
-        val raw = if (forward) doubleTapBaseMs + deltaMs else doubleTapBaseMs - deltaMs
+    private fun seekByDoubleTap(ctrl: MediaController, forward: Boolean) {
         val duration = ctrl.duration
-        val target = if (duration != C.TIME_UNSET && duration > 0L) {
-            raw.coerceIn(0L, duration)
-        } else {
-            raw.coerceAtLeast(0L)
-        }
+        val target = doubleTapSeekTarget(
+            positionMs = ctrl.currentPosition.coerceAtLeast(0L),
+            forward = forward,
+            durationMs = if (duration != C.TIME_UNSET && duration > 0L) duration else 0L,
+        )
         ctrl.seekTo(target)
     }
 

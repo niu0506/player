@@ -93,6 +93,7 @@ internal class SheetBuilder(private val activity: AppCompatActivity) {
     fun addTitle(title: String) {
         val titleView = TextView(activity).apply {
             text = title
+            gravity = Gravity.CENTER
             setTextAppearance(R.style.TextAppearance_Player_Headline)
         }
         val lp = LinearLayout.LayoutParams(
@@ -357,6 +358,7 @@ internal fun AppCompatActivity.showItemActionsSheet(
     builder.addHandle()
     val header = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL
+        gravity = Gravity.CENTER_HORIZONTAL
         setPadding(
             this@showItemActionsSheet.dimenPx(R.dimen.space_20),
             this@showItemActionsSheet.dimenPx(R.dimen.space_12),
@@ -366,6 +368,7 @@ internal fun AppCompatActivity.showItemActionsSheet(
     }
     val title = TextView(this).apply {
         text = item.name
+        gravity = Gravity.CENTER
         setTextAppearance(R.style.TextAppearance_Player_Headline)
         maxLines = 2
         ellipsize = android.text.TextUtils.TruncateAt.END
@@ -378,6 +381,7 @@ internal fun AppCompatActivity.showItemActionsSheet(
     }
     val meta = TextView(this).apply {
         text = metaText
+        gravity = Gravity.CENTER
         setTextAppearance(R.style.TextAppearance_Player_Caption)
         setPadding(0, this@showItemActionsSheet.dimenPx(R.dimen.space_4), 0, 0)
     }
@@ -409,6 +413,15 @@ internal fun AppCompatActivity.showItemActionsSheet(
     builder.show(immersive)
 }
 
+/**
+ * 把对话框的标题与正文居中：与提示胶囊、抽屉标题保持一致的居中风格。
+ * 必须在 [AlertDialog.show] 之后调用（视图在 show 时才 inflate）。
+ */
+internal fun AlertDialog.centerPromptText() {
+    findViewById<TextView>(androidx.appcompat.R.id.alertTitle)?.gravity = Gravity.CENTER
+    findViewById<TextView>(android.R.id.message)?.gravity = Gravity.CENTER
+}
+
 internal fun AppCompatActivity.showConfirmDialog(
     title: CharSequence,
     message: CharSequence,
@@ -432,5 +445,6 @@ internal fun AppCompatActivity.showConfirmDialog(
         )
     }
     dialog.show()
+    dialog.centerPromptText()
     return dialog
 }

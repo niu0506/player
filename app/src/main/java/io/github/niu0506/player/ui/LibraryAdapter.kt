@@ -443,8 +443,9 @@ internal class LibraryAdapter(
         }
         b.tvMeta.text = text
         b.tvMeta.setTextColor(color)
+        // 「已看完」标记放在文字末尾：放在开头会让这一行的元信息左边缘与其他行错开
         if (iconRes != 0) {
-            b.tvMeta.setCompoundDrawablesRelativeWithIntrinsicBounds(iconRes, 0, 0, 0)
+            b.tvMeta.setCompoundDrawablesRelativeWithIntrinsicBounds(0, 0, iconRes, 0)
             b.tvMeta.compoundDrawablePadding = (4 * context.resources.displayMetrics.density).toInt()
             TextViewCompat.setCompoundDrawableTintList(b.tvMeta, ColorStateList.valueOf(color))
         } else {

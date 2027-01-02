@@ -219,23 +219,28 @@
         <item name="android:insetBottom">0dp</item>
     </style>
 
-    <!-- 工具 Chip：开关语义（播放页工具轨），方角 8dp 与胶囊区分 -->
-    <style name="Widget.Player.ToolChip">
+    <!--
+      工具 Chip 容器：开关语义（播放页工具轨），方角 8dp 与胶囊区分。
+      图标与文字是容器的两个子视图，整组在胶囊内居中（不再用 compound drawable）。
+    -->
+    <style name="Widget.Player.ToolChip" parent="">
         <item name="android:layout_width">wrap_content</item>
         <item name="android:layout_height">@dimen/tool_chip_height</item>
         <item name="android:minWidth">@dimen/touch_min</item>
+        <item name="android:orientation">horizontal</item>
+        <item name="android:gravity">center</item>
         <item name="android:paddingStart">11dp</item>
         <item name="android:paddingEnd">11dp</item>
-        <item name="android:drawablePadding">5dp</item>
-        <item name="android:gravity">center</item>
-        <item name="android:singleLine">true</item>
-        <item name="android:includeFontPadding">false</item>
+        <item name="android:clickable">true</item>
+        <item name="android:focusable">true</item>
+    </style>
+
+    <!-- 工具 Chip 内的文字：等宽数字，避免倍速文案切换时宽度抖动 -->
+    <style name="TextAppearance.Player.ToolLabel" parent="TextAppearance.Player">
         <item name="android:textSize">12sp</item>
         <item name="android:fontFamily">sans-serif-medium</item>
         <item name="android:fontFeatureSettings">tnum</item>
-        <item name="android:textColor">@color/text_secondary</item>
-        <item name="android:clickable">true</item>
-        <item name="android:focusable">true</item>
+        <item name="android:includeFontPadding">false</item>
     </style>
 
     <!-- 扫描按钮：tonal 胶囊，视觉 32dp（inset drawable），命中区 48dp -->

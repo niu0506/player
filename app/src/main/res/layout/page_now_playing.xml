@@ -42,7 +42,7 @@
         android:layout_height="match_parent"
         android:orientation="vertical">
 
-        <!-- 顶部玻璃条：收起 / 文件夹 / 队列 合并成一条胶囊（只占 1 个玻璃层） -->
+        <!-- 顶部玻璃条：收起 / 文件夹（队列入口在 Dock 的「接下来播放」行，不再重复放按钮） -->
         <LinearLayout
             android:id="@+id/np_top_bar"
             android:layout_width="match_parent"
@@ -72,21 +72,12 @@
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
                 android:layout_marginStart="@dimen/space_4"
+                android:layout_marginEnd="@dimen/space_4"
                 android:singleLine="true"
                 android:ellipsize="end"
                 android:textSize="12sp"
                 android:fontFamily="sans-serif-medium"
                 android:textColor="@color/media_text" />
-
-            <ImageButton
-                android:id="@+id/np_queue_btn"
-                android:layout_width="@dimen/touch_min"
-                android:layout_height="@dimen/touch_min"
-                android:background="?attr/selectableItemBackgroundBorderless"
-                android:src="@drawable/ic_queue"
-                app:tint="@color/media_text"
-                android:scaleType="centerInside"
-                android:contentDescription="@string/queue_title" />
         </LinearLayout>
 
         <FrameLayout
@@ -294,6 +285,11 @@
                         android:paddingEnd="@dimen/player_dock_padding_h"
                         android:paddingBottom="@dimen/player_dock_padding_v">
 
+                        <!--
+                          队列唯一入口：整行可点开播放队列。
+                          有下一首时显示「接下来播放 + 标题」，没有时退化为「播放队列 + 共 N 项」，
+                          保证任何时候都能从这里打开队列（顶栏不再有第二个入口）。
+                        -->
                         <LinearLayout
                             android:id="@+id/np_nextup"
                             android:layout_width="match_parent"
@@ -304,10 +300,10 @@
                             android:paddingStart="10dp"
                             android:paddingEnd="10dp"
                             android:clickable="true"
-                            android:focusable="true"
-                            android:visibility="gone">
+                            android:focusable="true">
 
                             <TextView
+                                android:id="@+id/np_next_label"
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
                                 android:singleLine="true"
@@ -437,34 +433,79 @@
                                 android:baselineAligned="false"
                                 android:gravity="center_vertical">
 
-                                <TextView
+                                <LinearLayout
                                     android:id="@+id/np_tool_mode"
                                     style="@style/Widget.Player.ToolChip"
                                     android:layout_width="0dp"
                                     android:layout_height="@dimen/touch_min"
                                     android:layout_weight="1"
-                                    android:layout_marginEnd="@dimen/space_6"
-                                    app:drawableStartCompat="@drawable/ic_repeat"
-                                    android:text="@string/repeat_order" />
+                                    android:layout_marginEnd="@dimen/space_6">
 
-                                <TextView
+                                    <ImageView
+                                        android:id="@+id/np_tool_mode_icon"
+                                        android:layout_width="@dimen/icon_md"
+                                        android:layout_height="@dimen/icon_md"
+                                        android:src="@drawable/ic_repeat"
+                                        android:importantForAccessibility="no" />
+
+                                    <TextView
+                                        android:id="@+id/np_tool_mode_label"
+                                        android:layout_width="wrap_content"
+                                        android:layout_height="wrap_content"
+                                        android:layout_marginStart="@dimen/space_6"
+                                        android:singleLine="true"
+                                        android:textAppearance="@style/TextAppearance.Player.ToolLabel"
+                                        android:text="@string/repeat_order" />
+                                </LinearLayout>
+
+                                <LinearLayout
                                     android:id="@+id/np_tool_speed"
                                     style="@style/Widget.Player.ToolChip"
                                     android:layout_width="0dp"
                                     android:layout_height="@dimen/touch_min"
                                     android:layout_weight="1"
-                                    android:layout_marginEnd="@dimen/space_6"
-                                    app:drawableStartCompat="@drawable/ic_speed"
-                                    android:text="@string/speed_default_label" />
+                                    android:layout_marginEnd="@dimen/space_6">
 
-                                <TextView
+                                    <ImageView
+                                        android:id="@+id/np_tool_speed_icon"
+                                        android:layout_width="@dimen/icon_md"
+                                        android:layout_height="@dimen/icon_md"
+                                        android:src="@drawable/ic_speed"
+                                        android:importantForAccessibility="no" />
+
+                                    <TextView
+                                        android:id="@+id/np_tool_speed_label"
+                                        android:layout_width="wrap_content"
+                                        android:layout_height="wrap_content"
+                                        android:layout_marginStart="@dimen/space_6"
+                                        android:singleLine="true"
+                                        android:textAppearance="@style/TextAppearance.Player.ToolLabel"
+                                        android:text="@string/speed_default_label" />
+                                </LinearLayout>
+
+                                <LinearLayout
                                     android:id="@+id/np_tool_audio"
                                     style="@style/Widget.Player.ToolChip"
                                     android:layout_width="0dp"
                                     android:layout_height="@dimen/touch_min"
-                                    android:layout_weight="1"
-                                    app:drawableStartCompat="@drawable/ic_audio_wave"
-                                    android:text="@string/track_audio" />
+                                    android:layout_weight="1">
+
+                                    <ImageView
+                                        android:id="@+id/np_tool_audio_icon"
+                                        android:layout_width="@dimen/icon_md"
+                                        android:layout_height="@dimen/icon_md"
+                                        android:src="@drawable/ic_audio_wave"
+                                        android:importantForAccessibility="no" />
+
+                                    <TextView
+                                        android:id="@+id/np_tool_audio_label"
+                                        android:layout_width="wrap_content"
+                                        android:layout_height="wrap_content"
+                                        android:layout_marginStart="@dimen/space_6"
+                                        android:singleLine="true"
+                                        android:textAppearance="@style/TextAppearance.Player.ToolLabel"
+                                        android:text="@string/track_audio" />
+                                </LinearLayout>
                             </LinearLayout>
 
                             <LinearLayout
@@ -476,34 +517,79 @@
                                 android:baselineAligned="false"
                                 android:gravity="center_vertical">
 
-                                <TextView
+                                <LinearLayout
                                     android:id="@+id/np_tool_subtitle"
                                     style="@style/Widget.Player.ToolChip"
                                     android:layout_width="0dp"
                                     android:layout_height="@dimen/touch_min"
                                     android:layout_weight="1"
-                                    android:layout_marginEnd="@dimen/space_6"
-                                    app:drawableStartCompat="@drawable/ic_subtitles"
-                                    android:text="@string/track_subtitle" />
+                                    android:layout_marginEnd="@dimen/space_6">
 
-                                <TextView
+                                    <ImageView
+                                        android:id="@+id/np_tool_subtitle_icon"
+                                        android:layout_width="@dimen/icon_md"
+                                        android:layout_height="@dimen/icon_md"
+                                        android:src="@drawable/ic_subtitles"
+                                        android:importantForAccessibility="no" />
+
+                                    <TextView
+                                        android:id="@+id/np_tool_subtitle_label"
+                                        android:layout_width="wrap_content"
+                                        android:layout_height="wrap_content"
+                                        android:layout_marginStart="@dimen/space_6"
+                                        android:singleLine="true"
+                                        android:textAppearance="@style/TextAppearance.Player.ToolLabel"
+                                        android:text="@string/track_subtitle" />
+                                </LinearLayout>
+
+                                <LinearLayout
                                     android:id="@+id/np_tool_pip"
                                     style="@style/Widget.Player.ToolChip"
                                     android:layout_width="0dp"
                                     android:layout_height="@dimen/touch_min"
                                     android:layout_weight="1"
-                                    android:layout_marginEnd="@dimen/space_6"
-                                    app:drawableStartCompat="@drawable/ic_pip"
-                                    android:text="@string/now_tool_pip" />
+                                    android:layout_marginEnd="@dimen/space_6">
 
-                                <TextView
+                                    <ImageView
+                                        android:id="@+id/np_tool_pip_icon"
+                                        android:layout_width="@dimen/icon_md"
+                                        android:layout_height="@dimen/icon_md"
+                                        android:src="@drawable/ic_pip"
+                                        android:importantForAccessibility="no" />
+
+                                    <TextView
+                                        android:id="@+id/np_tool_pip_label"
+                                        android:layout_width="wrap_content"
+                                        android:layout_height="wrap_content"
+                                        android:layout_marginStart="@dimen/space_6"
+                                        android:singleLine="true"
+                                        android:textAppearance="@style/TextAppearance.Player.ToolLabel"
+                                        android:text="@string/now_tool_pip" />
+                                </LinearLayout>
+
+                                <LinearLayout
                                     android:id="@+id/np_tool_fullscreen"
                                     style="@style/Widget.Player.ToolChip"
                                     android:layout_width="0dp"
                                     android:layout_height="@dimen/touch_min"
-                                    android:layout_weight="1"
-                                    app:drawableStartCompat="@drawable/ic_fullscreen"
-                                    android:text="@string/now_tool_fullscreen" />
+                                    android:layout_weight="1">
+
+                                    <ImageView
+                                        android:id="@+id/np_tool_fullscreen_icon"
+                                        android:layout_width="@dimen/icon_md"
+                                        android:layout_height="@dimen/icon_md"
+                                        android:src="@drawable/ic_fullscreen"
+                                        android:importantForAccessibility="no" />
+
+                                    <TextView
+                                        android:id="@+id/np_tool_fullscreen_label"
+                                        android:layout_width="wrap_content"
+                                        android:layout_height="wrap_content"
+                                        android:layout_marginStart="@dimen/space_6"
+                                        android:singleLine="true"
+                                        android:textAppearance="@style/TextAppearance.Player.ToolLabel"
+                                        android:text="@string/now_tool_fullscreen" />
+                                </LinearLayout>
                             </LinearLayout>
                         </LinearLayout>
                     </LinearLayout>

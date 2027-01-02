@@ -13,7 +13,6 @@ import androidx.annotation.OptIn
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import androidx.core.view.isVisible
-import androidx.core.widget.TextViewCompat
 import androidx.media3.common.C
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
@@ -112,7 +111,7 @@ internal class PlaybackUiController(
 
         val np = binding.nowPlayingPage
         np.npCollapse.setOnClickListener { events.collapseNowPlaying() }
-        np.npQueueBtn.setOnClickListener { events.showQueue() }
+        // 「接下来播放」行是播放页打开队列的唯一入口（顶栏不再有第二个入口）
         np.npNextup.setOnClickListener { events.showQueue() }
         np.npEmptyAction.setOnClickListener { events.selectMediaTab() }
         np.npPrev.setOnClickListener { skipPrevious() }
@@ -182,7 +181,7 @@ internal class PlaybackUiController(
     fun syncSpeedLabel() {
         val speed = controllerProvider()?.playbackParameters?.speed ?: return
         val label = formatSpeedLabel(speed)
-        binding.nowPlayingPage.npToolSpeed.text = label
+        binding.nowPlayingPage.npToolSpeedLabel.text = label
         binding.playerChrome.fsSpeed.text = label
     }
 
@@ -268,22 +267,27 @@ internal class PlaybackUiController(
 
     /**
      * 工具 Chip：播放页固定深色 chrome 上的玻璃轻 tint（ShapeBackgrounds.glassToolChip）。
+     * 图标与文字是容器的两个子视图，整组在胶囊内居中；
      * 未选中文字 media_text，选中文字 media_tool_on_text（青绿深底高对比）。
      */
-    private fun styleTool(view: TextView, selected: Boolean, @DrawableRes iconRes: Int?) {
+    private fun styleTool(
+        chip: View,
+        icon: ImageView,
+        label: TextView,
+        selected: Boolean,
+        @DrawableRes iconRes: Int?,
+    ) {
         val color = ContextCompat.getColor(
             activity,
             if (selected) R.color.media_tool_on_text else R.color.media_text,
         )
-        view.background = ShapeBackgrounds.glassToolChip(activity, selected)
-        view.setTextColor(color)
+        chip.background = ShapeBackgrounds.glassToolChip(activity, selected)
+        label.setTextColor(color)
         if (iconRes != null) {
-            view.setCompoundDrawablesRelativeWithIntrinsicBounds(iconRes, 0, 0, 0)
-            view.compoundDrawablePadding =
-                activity.resources.getDimensionPixelSize(R.dimen.space_6)
-            TextViewCompat.setCompoundDrawableTintList(view, ColorStateList.valueOf(color))
+            icon.setImageResource(iconRes)
+            icon.imageTintList = ColorStateList.valueOf(color)
         }
-        view.isSelected = selected
+        chip.isSelected = selected
     }
 
     fun sync() {
@@ -342,10 +346,15 @@ internal class PlaybackUiController(
         np.npToolSubtitle.visibility = if (showVideoTools) View.VISIBLE else View.GONE
         np.npToolPip.visibility = if (showVideoTools) View.VISIBLE else View.GONE
         np.npToolFullscreen.visibility = if (showVideoTools) View.VISIBLE else View.GONE
-        np.npQueueBtn.contentDescription = activity.getString(R.string.queue_open_desc, playlistProvider().size)
+        // 「接下来播放」行是队列唯一入口：没有下一首时退化为「播放队列 + 共 N 项」，始终可点
         val nextItem = nextMediaItemFor(ctrl)
-        np.npNextup.visibility = if (nextItem != null) View.VISIBLE else View.GONE
-        np.npNextTitle.text = nextItem?.name.orEmpty()
+        np.npNextup.visibility = View.VISIBLE
+        np.npNextup.contentDescription = activity.getString(R.string.queue_open_desc, playlistProvider().size)
+        np.npNextLabel.text = activity.getString(
+            if (nextItem != null) R.string.now_nextup_label else R.string.queue_title
+        )
+        np.npNextTitle.text = nextItem?.name
+            ?: activity.getString(R.string.queue_count, playlistProvider().size)
         updateNowPlayingAmbient(item, kind)
     }
 
@@ -420,14 +429,20 @@ internal class PlaybackUiController(
         val audioOverride = params.overrides.values.any { it.type == C.TRACK_TYPE_AUDIO }
         val textOverride = params.overrides.values.any { it.type == C.TRACK_TYPE_TEXT } &&
             !params.disabledTrackTypes.contains(C.TRACK_TYPE_TEXT)
-        styleTool(np.npToolMode, playbackMode != PlaybackMode.ORDER, playbackModeIconRes(playbackMode))
-        np.npToolMode.text = playbackModeLabel
+        styleTool(
+            np.npToolMode,
+            np.npToolModeIcon,
+            np.npToolModeLabel,
+            playbackMode != PlaybackMode.ORDER,
+            playbackModeIconRes(playbackMode),
+        )
+        np.npToolModeLabel.text = playbackModeLabel
         np.npToolMode.contentDescription = activity.getString(R.string.player_control_mode, playbackModeLabel)
-        styleTool(np.npToolSpeed, abs(speed - 1f) > 0.001f, R.drawable.ic_speed)
-        styleTool(np.npToolAudio, audioOverride, R.drawable.ic_audio_wave)
-        styleTool(np.npToolSubtitle, textOverride, R.drawable.ic_subtitles)
-        styleTool(np.npToolPip, false, R.drawable.ic_pip)
-        styleTool(np.npToolFullscreen, false, R.drawable.ic_fullscreen)
+        styleTool(np.npToolSpeed, np.npToolSpeedIcon, np.npToolSpeedLabel, abs(speed - 1f) > 0.001f, R.drawable.ic_speed)
+        styleTool(np.npToolAudio, np.npToolAudioIcon, np.npToolAudioLabel, audioOverride, R.drawable.ic_audio_wave)
+        styleTool(np.npToolSubtitle, np.npToolSubtitleIcon, np.npToolSubtitleLabel, textOverride, R.drawable.ic_subtitles)
+        styleTool(np.npToolPip, np.npToolPipIcon, np.npToolPipLabel, false, R.drawable.ic_pip)
+        styleTool(np.npToolFullscreen, np.npToolFullscreenIcon, np.npToolFullscreenLabel, false, R.drawable.ic_fullscreen)
         syncSpeedLabel()
         updatePipButtonState()
 

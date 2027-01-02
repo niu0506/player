@@ -449,7 +449,13 @@ internal fun MainActivity.setupUiWiring() {
     libraryRenderer = LibraryUiRenderer(this)
     adapter = LibraryAdapter(
         onClick = { uri ->
-            if (selectionMode) toggleSelected(uri) else playSelectedMedia(uri)
+            if (selectionMode) {
+                toggleSelected(uri)
+            } else {
+                playSelectedMedia(uri)
+                // 点条目直接进播放页，不再先停在媒体库的迷你栏
+                if (playlistLoaded) openNowPlaying()
+            }
         },
         onLongClick = { uri -> enterSelection(uri) },
         onMoreClick = { uri, _ -> showItemActions(uri) },

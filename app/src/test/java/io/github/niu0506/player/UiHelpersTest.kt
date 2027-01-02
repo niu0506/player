@@ -3,8 +3,7 @@ package io.github.niu0506.player
 import androidx.media3.common.Format
 import io.github.niu0506.player.ui.MIN_SCREEN_BRIGHTNESS
 import io.github.niu0506.player.ui.brightnessTarget
-import io.github.niu0506.player.ui.doubleTapConsecutiveCount
-import io.github.niu0506.player.ui.doubleTapSeekSeconds
+import io.github.niu0506.player.ui.doubleTapSeekTarget
 import io.github.niu0506.player.ui.formatTrackLabel
 import io.github.niu0506.player.ui.seekMsPerPx
 import io.github.niu0506.player.ui.seekTargetMs
@@ -358,36 +357,34 @@ class GestureMathTest {
     }
 }
 
-class DoubleTapAccumulationTest {
+class DoubleTapSeekTest {
 
     @Test
-    fun `first double tap starts at one`() {
-        assertEquals(1, doubleTapConsecutiveCount(1_000L, Long.MIN_VALUE, 0))
+    fun `double tap seeks fifteen seconds per tap`() {
+        assertEquals(15_000L, doubleTapSeekTarget(0L, forward = true, durationMs = 0L))
+        assertEquals(35_000L, doubleTapSeekTarget(20_000L, forward = true, durationMs = 0L))
+        assertEquals(5_000L, doubleTapSeekTarget(20_000L, forward = false, durationMs = 0L))
     }
 
     @Test
-    fun `doubles inside the window keep accumulating`() {
-        assertEquals(2, doubleTapConsecutiveCount(2_000L, 1_000L, 1))
-        assertEquals(3, doubleTapConsecutiveCount(3_200L, 2_000L, 2))
+    fun `repeated double taps keep stepping fifteen seconds without a cap`() {
+        // 不再按连击次数累加到 20 秒封顶：每次双击都从当前位置跳 15 秒
+        var position = 0L
+        repeat(4) {
+            position = doubleTapSeekTarget(position, forward = true, durationMs = 600_000L)
+        }
+        assertEquals(60_000L, position)
     }
 
     @Test
-    fun `pause longer than the window restarts the count`() {
-        assertEquals(1, doubleTapConsecutiveCount(5_000L, 2_000L, 3))
+    fun `target is clamped to the media bounds`() {
+        assertEquals(100_000L, doubleTapSeekTarget(95_000L, forward = true, durationMs = 100_000L))
+        assertEquals(0L, doubleTapSeekTarget(5_000L, forward = false, durationMs = 100_000L))
     }
 
     @Test
-    fun `step grows five seconds per double tap up to twenty`() {
-        assertEquals(5, doubleTapSeekSeconds(1))
-        assertEquals(10, doubleTapSeekSeconds(2))
-        assertEquals(15, doubleTapSeekSeconds(3))
-        assertEquals(20, doubleTapSeekSeconds(4))
-        assertEquals(20, doubleTapSeekSeconds(9))
-    }
-
-    @Test
-    fun `zero or negative counts behave like the first tap`() {
-        assertEquals(5, doubleTapSeekSeconds(0))
-        assertEquals(5, doubleTapSeekSeconds(-3))
+    fun `unknown duration only clamps at zero`() {
+        assertEquals(15_000L, doubleTapSeekTarget(0L, forward = true, durationMs = 0L))
+        assertEquals(0L, doubleTapSeekTarget(3_000L, forward = false, durationMs = 0L))
     }
 }

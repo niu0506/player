@@ -120,7 +120,7 @@
     <dimen name="player_dock_bottom">16dp</dimen>
     <dimen name="player_dock_padding_h">14dp</dimen>
     <dimen name="player_dock_padding_v">12dp</dimen>
-    <dimen name="player_nextup_height">40dp</dimen>
+    <dimen name="player_nextup_height">44dp</dimen>
     <!-- 进度预览卡缩略图 -->
     <dimen name="seek_preview_thumb_width">48dp</dimen>
     <dimen name="seek_preview_thumb_height">30dp</dimen>
