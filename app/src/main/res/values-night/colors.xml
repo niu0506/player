@@ -62,4 +62,36 @@
     <color name="media_black">#FF05070B</color>
     <color name="media_on_accent">#FF04121F</color>
     <color name="eq_on_media">#FF3FD9C2</color>
+
+    <!-- ==================== 液态玻璃（浮层 chrome 专用） ==================== -->
+    <color name="glass_surface">#941A1E28</color>
+    <color name="glass_border">#29FFFFFF</color>
+    <color name="glass_chip_selected">#384EA8FF</color>
+    <color name="glass_chip_selected_border">#6178BEFF</color>
+    <color name="glass_nav_pill">#2E4EA8FF</color>
+    <color name="glass_playing_row">#293FD9C2</color>
+    <color name="glass_playing_border">#4D3FD9C2</color>
+    <color name="glass_ambient_primary">#334EA8FF</color>
+    <color name="glass_ambient_playback">#263FD9C2</color>
+    <color name="glass_ambient_warm">#1FCE7CFF</color>
+
+    <!-- 播放页媒体 chrome：固定深色，与浅色主题取同值 -->
+    <color name="media_glass">#700C0F16</color>
+    <color name="media_glass_border">#33FFFFFF</color>
+    <color name="media_inner">#12FFFFFF</color>
+    <color name="media_inner_border">#21FFFFFF</color>
+    <color name="media_tool">#12FFFFFF</color>
+    <color name="media_tool_border">#24FFFFFF</color>
+    <color name="media_tool_on_text">#FF9BEDE1</color>
+    <color name="media_tool_on_bg">#333FD9C2</color>
+    <color name="media_tool_on_border">#6B3FD9C2</color>
+    <color name="media_time">#B8F2F5F8</color>
+    <color name="media_track">#33FFFFFF</color>
+    <color name="media_track_buffered">#57FFFFFF</color>
+    <color name="media_thumb_ring">#D90C0F16</color>
+    <color name="media_scrim_t1">#8A05070B</color>
+    <color name="media_scrim_t2">#3D05070B</color>
+    <color name="media_scrim_t3">#8505070B</color>
+    <color name="media_scrim_t4">#DB05070B</color>
+    <color name="media_ripple">#D9FFFFFF</color>
 </resources>

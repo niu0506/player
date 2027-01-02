@@ -6,8 +6,8 @@
   线由 top_hairline 承担，首行/分组首行由适配器隐藏，形成「分组内的连续列表」。
 
   当前项（播放或暂停）标识：
-    · 左侧 2.5dp 青绿竖条 cur_indicator
-    · 背景从 playback_container 向右淡出（代码生成：ShapeBackgrounds.rowCurrent）
+    · 圆角玻璃高亮卡（代码生成：ShapeBackgrounds.glassPlayingRow，左右内缩 8dp、上下 2dp）
+    · 标题用 on_playback_container、元信息用 playback
   不再整行高饱和填充 —— 只让「这一行」被强调，而不是把它变成另一个组件。
 
   瓦片 56×40dp 圆角 7dp：视频真实缩略图 / 音频等宽编号牌。
@@ -29,15 +29,6 @@
         android:layout_gravity="top"
         android:layout_marginStart="@dimen/gutter_page"
         android:background="@color/line" />
-
-    <!-- 当前项指示条：贴左缘，上下各留 8dp -->
-    <View
-        android:id="@+id/cur_indicator"
-        android:layout_width="2.5dp"
-        android:layout_height="44dp"
-        android:layout_gravity="start|center_vertical"
-        android:background="@color/playback"
-        android:visibility="gone" />
 
     <LinearLayout
         android:layout_width="match_parent"

@@ -34,51 +34,47 @@
         android:layout_height="match_parent" />
 
     <!--
-      底部导航：60dp 内容高 + root 已消费的系统导航栏 inset。
-      未选中用 text_tertiary，选中用 tonal 指示器 + primary 文字。
+      底部导航：悬浮玻璃胶囊（高 56dp，左右 16dp，距底部 14dp，root 已消费系统导航栏 inset）。
+      选中项使用玻璃 tint 胶囊 + on_primary_container 文字；未选中用 text_secondary。
+      播放页为沉浸深色 chrome，不显示底部导航（收起按钮 / 返回手势回到上一页）。
     -->
     <LinearLayout
         android:id="@+id/bottom_navigation"
         android:layout_width="match_parent"
         android:layout_height="@dimen/chrome_nav_height"
         android:layout_gravity="bottom"
+        android:layout_marginStart="@dimen/nav_float_inset"
+        android:layout_marginEnd="@dimen/nav_float_inset"
+        android:layout_marginBottom="@dimen/chrome_nav_bottom_gap"
         android:orientation="horizontal"
         android:baselineAligned="false"
         android:gravity="center_vertical"
-        android:paddingStart="@dimen/space_16"
-        android:paddingEnd="@dimen/space_16">
+        android:padding="@dimen/nav_float_padding">
 
         <LinearLayout
             android:id="@+id/nav_media"
             android:layout_width="0dp"
             android:layout_height="match_parent"
             android:layout_weight="1"
-            android:orientation="vertical"
+            android:orientation="horizontal"
             android:gravity="center"
             android:clickable="true"
             android:focusable="true"
             android:background="?attr/selectableItemBackgroundBorderless">
 
-            <FrameLayout
-                android:id="@+id/nav_media_icon_wrap"
-                android:layout_width="56dp"
-                android:layout_height="28dp">
-
-                <ImageView
-                    android:id="@+id/nav_media_icon"
-                    android:layout_width="22dp"
-                    android:layout_height="22dp"
-                    android:layout_gravity="center"
-                    android:src="@drawable/ic_library"
-                    app:tint="@color/on_primary_container"
-                    android:importantForAccessibility="no" />
-            </FrameLayout>
+            <ImageView
+                android:id="@+id/nav_media_icon"
+                android:layout_width="@dimen/nav_item_icon"
+                android:layout_height="@dimen/nav_item_icon"
+                android:src="@drawable/ic_library"
+                app:tint="@color/on_primary_container"
+                android:importantForAccessibility="no" />
 
             <TextView
                 android:id="@+id/nav_media_label"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="3dp"
+                android:layout_marginStart="@dimen/space_6"
                 android:text="@string/nav_media"
                 android:textAppearance="@style/TextAppearance.Player.NavLabel"
                 android:textColor="@color/on_primary_container" />
@@ -89,36 +85,28 @@
             android:layout_width="0dp"
             android:layout_height="match_parent"
             android:layout_weight="1"
-            android:orientation="vertical"
+            android:orientation="horizontal"
             android:gravity="center"
             android:clickable="true"
             android:focusable="true"
             android:background="?attr/selectableItemBackgroundBorderless">
 
-            <FrameLayout
-                android:id="@+id/nav_play_icon_wrap"
-                android:layout_width="56dp"
-                android:layout_height="28dp"
-                android:background="@android:color/transparent">
-
-                <ImageView
-                    android:id="@+id/nav_play_icon"
-                    android:layout_width="22dp"
-                    android:layout_height="22dp"
-                    android:layout_gravity="center"
-                    android:src="@drawable/ic_play_circle"
-                    app:tint="@color/text_tertiary"
-                    android:importantForAccessibility="no" />
-            </FrameLayout>
+            <ImageView
+                android:id="@+id/nav_play_icon"
+                android:layout_width="@dimen/nav_item_icon"
+                android:layout_height="@dimen/nav_item_icon"
+                android:src="@drawable/ic_play_circle"
+                app:tint="@color/text_secondary"
+                android:importantForAccessibility="no" />
 
             <TextView
                 android:id="@+id/nav_play_label"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="3dp"
+                android:layout_marginStart="@dimen/space_6"
                 android:text="@string/nav_play"
                 android:textAppearance="@style/TextAppearance.Player.NavLabel"
-                android:textColor="@color/text_tertiary" />
+                android:textColor="@color/text_secondary" />
         </LinearLayout>
 
         <LinearLayout
@@ -126,36 +114,28 @@
             android:layout_width="0dp"
             android:layout_height="match_parent"
             android:layout_weight="1"
-            android:orientation="vertical"
+            android:orientation="horizontal"
             android:gravity="center"
             android:clickable="true"
             android:focusable="true"
             android:background="?attr/selectableItemBackgroundBorderless">
 
-            <FrameLayout
-                android:id="@+id/nav_settings_icon_wrap"
-                android:layout_width="56dp"
-                android:layout_height="28dp"
-                android:background="@android:color/transparent">
-
-                <ImageView
-                    android:id="@+id/nav_settings_icon"
-                    android:layout_width="22dp"
-                    android:layout_height="22dp"
-                    android:layout_gravity="center"
-                    android:src="@drawable/ic_tune"
-                    app:tint="@color/text_tertiary"
-                    android:importantForAccessibility="no" />
-            </FrameLayout>
+            <ImageView
+                android:id="@+id/nav_settings_icon"
+                android:layout_width="@dimen/nav_item_icon"
+                android:layout_height="@dimen/nav_item_icon"
+                android:src="@drawable/ic_tune"
+                app:tint="@color/text_secondary"
+                android:importantForAccessibility="no" />
 
             <TextView
                 android:id="@+id/nav_settings_label"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="3dp"
+                android:layout_marginStart="@dimen/space_6"
                 android:text="@string/nav_settings"
                 android:textAppearance="@style/TextAppearance.Player.NavLabel"
-                android:textColor="@color/text_tertiary" />
+                android:textColor="@color/text_secondary" />
         </LinearLayout>
     </LinearLayout>
 
@@ -169,8 +149,8 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_gravity="bottom"
-        android:layout_marginStart="@dimen/space_10"
-        android:layout_marginEnd="@dimen/space_10"
+        android:layout_marginStart="@dimen/space_12"
+        android:layout_marginEnd="@dimen/space_12"
         android:layout_marginBottom="@dimen/chrome_mini_bottom_margin"
         android:visibility="gone" />
 

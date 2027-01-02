@@ -6,7 +6,7 @@ Android 本地音视频播放器。Kotlin + 单 Activity + `MediaSessionService`
 
 - **媒体库**：扫描 MediaStore 视频与音频，按文件夹自然序分组；支持搜索与全部 / 视频 / 音频筛选。
 - **播放**：后台与锁屏播放、按 URI 断点续播、顺序 / 列表循环 / 单曲循环 / 随机四种模式、1x / 2x 两档倍速、多音轨与内嵌字幕。
-- **播放界面**：迷你栏、播放页、全屏、画中画共用同一个 `PlayerView`；全屏支持双击快进快退、横滑 seek、亮度 / 音量手势。
+- **播放界面**：迷你栏、播放页、全屏、画中画共用同一个 `PlayerView`；液态玻璃风格（悬浮迷你栏 / 悬浮底栏 / 播放页环境光 + 玻璃 Dock）；播放页为固定深色媒体 chrome；拖动进度条显示缩略图与时间预览；双击画面左右两侧快进 / 快退并按 5 秒步进连击累加（上限 20 秒，切歌或单击后重置）；支持横滑 seek、亮度 / 音量手势。
 - **队列**：底部队列抽屉按当前顺序展示并高亮正在播放项，点击切换。
 - **媒体管理**：多选、左滑删除、操作抽屉；设备文件走系统删除确认，外部文件只移出列表并可撤销。
 - **外部文件**：`ACTION_VIEW` / `ACTION_SEND` 可直接加入播放；库内文件在具备读取权限时引用原 URI，其他来源优先申请持久读权限，否则复制到应用私有目录。
@@ -73,14 +73,18 @@ app/
     │       ├── PlayerSurfaceGeometry.kt            # 几何 / 变形动画 / 全屏 chrome / 轨道选择
     │       ├── GestureController.kt                # 播放器手势
     │       ├── PlayerUi.kt                         # 提示胶囊、PiP / 手势 / 进度辅助、均衡条
-    │       ├── PlayerViews.kt                      # 自定义 View（声纹 / 比例 / 缩略图）+ 队列抽屉
+    │       ├── AudioSigilView.kt                   # 音频声纹自定义 View
+    │       ├── RatioFrameLayout.kt                 # 固定宽高比容器
+    │       ├── MediaThumbnails.kt                  # 视频行缩略图缓存
+    │       ├── QueueSheet.kt                       # 播放队列底部抽屉
+    │       ├── SeekPreviewController.kt            # 进度预览卡（缩略图 + 目标时间）
     │       ├── PrecisionSeekBar.kt                 # 精确进度条 + 左滑删除回调
     │       ├── ModernSheets.kt                     # 底部抽屉构建器、选项与确认框
     │       ├── ShapeBackgrounds.kt                 # 代码生成背景、ChromeMetrics、NavColors
     │       ├── DeletionCoordinator.kt              # 删除 / 撤销编排 + 文件删除调度
     │       ├── ExternalOpenCoordinator.kt          # 外部打开导入与待处理请求
     │       └── UpdateManager.kt                    # 更新提示 / 下载 / 安装交互
-    ├── test/java/io/github/niu0506/player/         # JVM 单测（309 个用例）
+    ├── test/java/io/github/niu0506/player/         # JVM 单测（314 个用例）
     └── androidTest/java/io/github/niu0506/player/  # 仪器冒烟（冷启动）
 ```
 

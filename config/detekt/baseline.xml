@@ -8,7 +8,7 @@
     <ID>CyclomaticComplexMethod:LibraryAdapter.kt:LibraryAdapter$private fun bindMeta</ID>
     <ID>CyclomaticComplexMethod:ModernSheets.kt:SheetBuilder$fun addOption</ID>
     <ID>CyclomaticComplexMethod:PlayerUi.kt:HintHost$private fun showNext</ID>
-    <ID>CyclomaticComplexMethod:PlayerViews.kt:internal fun AppCompatActivity.showQueueSheet: BottomSheetDialog</ID>
+    <ID>CyclomaticComplexMethod:QueueSheet.kt:internal fun AppCompatActivity.showQueueSheet: BottomSheetDialog</ID>
     <ID>CyclomaticComplexMethod:PrecisionSeekBar.kt:PrecisionSeekBar$override fun onTouchEvent: Boolean</ID>
     <ID>CyclomaticComplexMethod:UpdateStore.kt:UpdateStore$fun validateDownloadedApk: ApkValidationResult</ID>
     <ID>LongMethod:GestureController.kt:GestureController.&lt;no name provided&gt;$override fun onScroll: Boolean</ID>
@@ -16,7 +16,7 @@
     <ID>LongMethod:LibraryAdapter.kt:LibraryAdapter$private fun bindMeta</ID>
     <ID>LongMethod:ModernSheets.kt:SheetBuilder$fun addOption</ID>
     <ID>LongMethod:PlayerUi.kt:HintHost$private fun showNext</ID>
-    <ID>LongMethod:PlayerViews.kt:internal fun AppCompatActivity.showQueueSheet: BottomSheetDialog</ID>
+    <ID>LongMethod:QueueSheet.kt:internal fun AppCompatActivity.showQueueSheet: BottomSheetDialog</ID>
     <ID>LoopWithTooManyJumpStatements:PlaylistOperations.kt:for</ID>
     <ID>LoopWithTooManyJumpStatements:PlaylistPolicy.kt:while</ID>
     <ID>NestedBlockDepth:UpdateStore.kt:UpdateStore$fun validateDownloadedApk: ApkValidationResult</ID>

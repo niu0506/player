@@ -2,7 +2,7 @@
 <!--
   迷你播放栏
   ============
-  高度 62dp（= 瓦片 38dp + 上下各 12dp）。
+  高度 64dp（= 触控行 44dp + 上下各 10dp），悬浮在列表之上，背景为 22dp 圆角玻璃胶囊。
   mini_tile_slot 是 PlayerSurfaceController 迷你态动画的终点，
   改它的尺寸等于改视频画面在迷你栏的显示尺寸 —— 改前先读 PlayerSurfaceController.miniRect()。
 
@@ -107,15 +107,16 @@
             android:contentDescription="@string/now_next_desc" />
     </LinearLayout>
 
-    <!-- 进度线：内缩 12dp 与圆角对齐，贴在底边 -->
+    <!-- 进度线：内缩 16dp 与圆角对齐，距底边 6dp -->
     <ProgressBar
         android:id="@+id/mini_progress"
         style="?android:attr/progressBarStyleHorizontal"
         android:layout_width="match_parent"
         android:layout_height="@dimen/row_progress_height"
         android:layout_gravity="bottom"
-        android:layout_marginStart="@dimen/space_12"
-        android:layout_marginEnd="@dimen/space_12"
+        android:layout_marginStart="@dimen/space_16"
+        android:layout_marginEnd="@dimen/space_16"
+        android:layout_marginBottom="@dimen/space_6"
         android:max="1000"
         android:progressDrawable="@drawable/progress_row" />
 </FrameLayout>

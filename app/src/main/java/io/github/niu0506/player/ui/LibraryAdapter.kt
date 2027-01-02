@@ -265,14 +265,14 @@ internal class LibraryAdapter(
         b.rowRoot.isSelected = selected
         b.rowRoot.background = when {
             selected -> ShapeBackgrounds.rowSelected(context)
-            active -> ShapeBackgrounds.rowCurrent(context)
+            active -> ShapeBackgrounds.glassPlayingRow(context)
             else -> ShapeBackgrounds.rowRipple(context)
         }
-        // 当前项（播放或暂停）：左侧青绿指示条 + 渐变底，只强调这一行
-        b.curIndicator.visibility = if (active && !selected) View.VISIBLE else View.GONE
+        // 当前项（播放或暂停）：圆角玻璃高亮卡（ShapeBackgrounds.glassPlayingRow）
         // 分组内首行不画分隔线，让分组头成为视觉起点
         val isFirstInGroup = position > 0 && entries.getOrNull(position - 1) !is LibraryEntry.Media
-        b.topHairline.visibility = if (isFirstInGroup) View.INVISIBLE else View.VISIBLE
+        // 当前播放行是内缩玻璃卡，自身也不画分隔线
+        b.topHairline.visibility = if (isFirstInGroup || (active && !selected)) View.INVISIBLE else View.VISIBLE
         b.tvName.text = item.name
         b.btnMore.visibility = if (selectionMode) View.GONE else View.VISIBLE
         b.btnMore.contentDescription = context.getString(R.string.item_more_desc, item.name)
@@ -333,7 +333,11 @@ internal class LibraryAdapter(
 
         val primary = ContextCompat.getColor(
             context,
-            if (selected) R.color.on_primary_container else R.color.text_primary,
+            when {
+                selected -> R.color.on_primary_container
+                active -> R.color.on_playback_container
+                else -> R.color.text_primary
+            },
         )
         b.tvName.setTextColor(primary)
         bindMeta(holder, entry)
@@ -353,7 +357,11 @@ internal class LibraryAdapter(
         val kindLabel = context.getString(if (kind == MediaKind.VIDEO) R.string.meta_video else R.string.meta_audio)
         val neutral = ContextCompat.getColor(
             context,
-            if (selected) R.color.on_primary_container else R.color.text_secondary,
+            when {
+                selected -> R.color.on_primary_container
+                active -> R.color.playback
+                else -> R.color.text_secondary
+            },
         )
         val playbackColor = ContextCompat.getColor(
             context,

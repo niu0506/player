@@ -103,15 +103,17 @@ internal class LibraryChromeController(
     }
 
     /**
-     * 媒体库筛选 Chip：选中为「实心强调色」表示用户当前选中的容器，
-     * 因此文字必须用 on_primary（对实心 primary 5.26:1 / 7.53:1），
-     * 不能用 on_primary_container（会掉到 2.03:1 / 1.64:1）。
+     * 媒体库筛选 Chip：选中为「主色 tint 玻璃」表示当前容器，
+     * 文字用 on_primary_container（对 tint 玻璃底 ≥4.5:1）；未选中走 text_secondary。
      */
     private fun styleFilterChip(chip: TextView, selected: Boolean, count: Int) {
         val playlistEmpty = playlistProvider().isEmpty()
-        chip.background = ShapeBackgrounds.chip(activity, selected)
+        chip.background = ShapeBackgrounds.glassChip(activity, selected)
         chip.setTextColor(
-            ContextCompat.getColor(activity, if (selected) R.color.on_primary else R.color.text_secondary)
+            ContextCompat.getColor(
+                activity,
+                if (selected) R.color.on_primary_container else R.color.text_secondary,
+            )
         )
         val label = when (chip.id) {
             R.id.chip_all -> activity.getString(R.string.filter_all)

@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <lint>
-    <!-- kotlinx-serialization-core 固定 1.8.1，以对齐 room-testing 2.8.5 的迁移代码（见 app/build.gradle.kts）。 -->
+    <!-- 版本目录中的依赖版本由人工统一维护，不提示 NewerVersionAvailable。 -->
     <issue id="NewerVersionAvailable">
         <ignore path="**/gradle/libs.versions.toml" />
     </issue>

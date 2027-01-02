@@ -1,7 +1,11 @@
 package io.github.niu0506.player.ui
 
 import android.content.res.ColorStateList
+import android.graphics.RenderEffect
+import android.graphics.Shader
+import android.os.Build
 import android.view.View
+import android.widget.ImageView
 import android.widget.TextView
 import androidx.annotation.DrawableRes
 import androidx.annotation.OptIn
@@ -71,6 +75,23 @@ internal class PlaybackUiController(
     private val events: PlaybackUiEvents,
 ) {
     private fun uiState(): PlaybackUiState = stateProvider()
+
+    private val npPreview: SeekPreviewController by lazy {
+        val np = binding.nowPlayingPage
+        SeekPreviewController(activity, np.root, np.npSeekPreview, np.npSeekPreviewThumb, np.npSeekPreviewTime, np.npSeek)
+    }
+
+    private val fsPreview: SeekPreviewController by lazy {
+        val chrome = binding.playerChrome
+        SeekPreviewController(
+            activity,
+            chrome.root,
+            chrome.fsSeekPreview,
+            chrome.fsSeekPreviewThumb,
+            chrome.fsSeekPreviewTime,
+            chrome.fsSeek,
+        )
+    }
 
     fun setupControllerExtras() {
         binding.applyPlayerStaticBackgrounds()
@@ -229,16 +250,15 @@ internal class PlaybackUiController(
     }
 
     /**
-     * 工具 Chip：开关语义。方角 8dp + 描边（ShapeBackgrounds.toolChip），
-     * 与媒体库胶囊筛选 Chip 形成「开关 / 容器」两种形状语义。
-     * 选中底 tonal + on_primary_container（9.05:1 / 9.70:1）。
+     * 工具 Chip：播放页固定深色 chrome 上的玻璃轻 tint（ShapeBackgrounds.glassToolChip）。
+     * 未选中文字 media_text，选中文字 media_tool_on_text（青绿深底高对比）。
      */
     private fun styleTool(view: TextView, selected: Boolean, @DrawableRes iconRes: Int?) {
         val color = ContextCompat.getColor(
             activity,
-            if (selected) R.color.on_primary_container else R.color.text_secondary,
+            if (selected) R.color.media_tool_on_text else R.color.media_text,
         )
-        view.background = ShapeBackgrounds.toolChip(activity, selected)
+        view.background = ShapeBackgrounds.glassToolChip(activity, selected)
         view.setTextColor(color)
         if (iconRes != null) {
             view.setCompoundDrawablesRelativeWithIntrinsicBounds(iconRes, 0, 0, 0)
@@ -309,6 +329,32 @@ internal class PlaybackUiController(
         val nextItem = nextMediaItemFor(ctrl)
         np.npNextup.visibility = if (nextItem != null) View.VISIBLE else View.GONE
         np.npNextTitle.text = nextItem?.name.orEmpty()
+        updateNowPlayingAmbient(item, kind)
+    }
+
+    /** 环境光背景：视频用当前项缩略图放大 + 模糊，音频或无图时显示深色渐变底。 */
+    private fun updateNowPlayingAmbient(item: MediaItemData, kind: MediaKind) {
+        val ambient = binding.nowPlayingPage.npAmbient
+        val uri = item.uri.toString()
+        ambient.tag = uri
+        if (kind == MediaKind.VIDEO) {
+            MediaThumbnails.load(activity, uri) { bitmap ->
+                if (bitmap != null && ambient.tag == uri) {
+                    ambient.setImageBitmap(bitmap)
+                }
+            }
+        } else {
+            ambient.setImageDrawable(null)
+        }
+        applyAmbientBlur(ambient)
+    }
+
+    private fun applyAmbientBlur(view: ImageView) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            view.setRenderEffect(
+                RenderEffect.createBlurEffect(AMBIENT_BLUR_RADIUS, AMBIENT_BLUR_RADIUS, Shader.TileMode.CLAMP)
+            )
+        }
     }
 
     private fun bindPlaybackButtons(ctrl: MediaController, item: MediaItemData, kind: MediaKind) {
@@ -379,9 +425,6 @@ internal class PlaybackUiController(
         chrome.fsSpeed.setTextColor(if (abs(speed - 1f) > 0.001f) mediaAccent else mediaTextColor)
         chrome.fsAudio.imageTintList = ColorStateList.valueOf(if (audioOverride) mediaAccent else mediaMuted)
         chrome.fsSubtitle.imageTintList = ColorStateList.valueOf(if (textOverride) mediaAccent else mediaMuted)
-        val pipEnabled = ctrl.hasPlayableVideo()
-        chrome.fsPip.isEnabled = pipEnabled
-        chrome.fsPip.alpha = if (pipEnabled) 1f else 0.35f
         chrome.fsAudio.alpha = if (kind == MediaKind.VIDEO) 1f else 0.35f
     }
 
@@ -403,12 +446,8 @@ internal class PlaybackUiController(
         chrome.fsSeek.setPlaybackState(position, duration, buffered)
         if (!np.npSeek.isDragging) {
             np.npElapsed.text = formatTime(position)
-            np.npElapsed.setTextColor(ContextCompat.getColor(activity, R.color.text_primary))
-            np.npTotal.text = if (duration > 0L) {
-                activity.getString(R.string.now_position_total, formatTime(duration))
-            } else {
-                ""
-            }
+            np.npElapsed.setTextColor(ContextCompat.getColor(activity, R.color.media_time))
+            np.npTotal.text = if (duration > 0L) formatTime(duration) else ""
         }
         if (!chrome.fsSeek.isDragging) {
             chrome.fsPosition.text = formatTime(position)
@@ -437,16 +476,37 @@ internal class PlaybackUiController(
 
     private fun onScrubStateChanged(scrubbing: Boolean) {
         surface.setScrubbing(scrubbing)
-        if (!scrubbing) controllerProvider()?.let { updatePlaybackProgressOnly(it) }
+        if (!scrubbing) {
+            npPreview.hide()
+            fsPreview.hide()
+            controllerProvider()?.let { updatePlaybackProgressOnly(it) }
+        }
     }
 
     private fun onScrubTargetChanged(targetMs: Long, fullscreen: Boolean) {
+        val ctrl = controllerProvider()
+        val item = currentMediaItem(ctrl)
+        val duration = currentDurationMs(ctrl, item)
         if (fullscreen) {
             binding.playerChrome.fsPosition.text = formatTime(targetMs)
             binding.playerChrome.fsPosition.setTextColor(ContextCompat.getColor(activity, R.color.media_accent))
+            fsPreview.show(targetMs, duration, item)
         } else {
             binding.nowPlayingPage.npElapsed.text = formatTime(targetMs)
-            binding.nowPlayingPage.npElapsed.setTextColor(ContextCompat.getColor(activity, R.color.primary))
+            binding.nowPlayingPage.npElapsed.setTextColor(
+                ContextCompat.getColor(activity, R.color.media_playback)
+            )
+            npPreview.show(targetMs, duration, item)
+        }
+    }
+
+    /** 拖动预览使用与进度同步的总时长：播放器未报时回退条目自带时长。 */
+    private fun currentDurationMs(ctrl: MediaController?, item: MediaItemData?): Long {
+        val raw = ctrl?.duration ?: C.TIME_UNSET
+        return when {
+            raw != C.TIME_UNSET && raw > 0L -> raw
+            item != null && item.duration > 0L -> item.duration
+            else -> 0L
         }
     }
 
@@ -494,9 +554,21 @@ internal class PlaybackUiController(
     }
 
     fun updatePipButtonState() {
-        val enabled = controllerProvider().hasPlayableVideo()
-        val pip = binding.nowPlayingPage.npToolPip
-        pip.isEnabled = enabled
-        pip.alpha = if (enabled) 1f else 0.45f
+        applyPipButtonState(controllerProvider().hasPlayableVideo())
+    }
+
+    /** 同步播放页工具 Chip 与全屏 PIP 按钮的可用态 / 透明度。 */
+    private fun applyPipButtonState(enabled: Boolean) {
+        val npPip = binding.nowPlayingPage.npToolPip
+        npPip.isEnabled = enabled
+        npPip.alpha = if (enabled) 1f else 0.45f
+        val fsPip = binding.playerChrome.fsPip
+        fsPip.isEnabled = enabled
+        fsPip.alpha = if (enabled) 1f else 0.35f
+    }
+
+    private companion object {
+        /** 环境光背景模糊半径（px）：大半径让缩略图只保留色块与明暗。 */
+        const val AMBIENT_BLUR_RADIUS = 46f
     }
 }

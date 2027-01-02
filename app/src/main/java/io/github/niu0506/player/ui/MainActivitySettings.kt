@@ -3,6 +3,7 @@ package io.github.niu0506.player.ui
 
 import android.content.Intent
 import android.content.res.ColorStateList
+import android.content.res.Configuration
 import android.net.Uri
 import android.os.Build
 import android.text.Editable
@@ -13,6 +14,8 @@ import android.widget.ImageView
 import android.widget.TextView
 import androidx.activity.OnBackPressedCallback
 import androidx.annotation.OptIn
+import androidx.core.content.ContextCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import androidx.core.view.isVisible
 import androidx.lifecycle.lifecycleScope
 import androidx.media3.common.util.UnstableApi
@@ -33,9 +36,13 @@ import kotlinx.coroutines.launch
 @Suppress("LongMethod")
 internal fun MainActivity.setupShell() {
     val page = binding.libraryPage
-    binding.bottomNavigation.background = ShapeBackgrounds.bottomNav(this)
+    binding.bottomNavigation.background = ShapeBackgrounds.glassNav(this)
+    binding.bottomNavigation.elevation = 8f * resources.displayMetrics.density
     binding.contextBar.root.background = ShapeBackgrounds.contextBar(this)
-    page.btnScan.background = ShapeBackgrounds.tonalPill(this)
+    page.root.background = ShapeBackgrounds.libraryAmbient(this)
+    page.btnScan.background = ShapeBackgrounds.glassPillButton(this)
+    page.btnScan.setTextColor(ContextCompat.getColor(this, R.color.primary))
+    page.btnSearch.background = ShapeBackgrounds.glassRoundButton(this)
     binding.navMedia.setOnClickListener { selectTab(AppTab.MEDIA) }
     binding.navPlay.setOnClickListener { selectTab(AppTab.PLAY) }
     binding.navSettings.setOnClickListener { selectTab(AppTab.SETTINGS) }
@@ -245,38 +252,59 @@ internal fun MainActivity.applyAppChrome() {
     page.root.visibility = if (currentTab == AppTab.MEDIA) View.VISIBLE else View.GONE
     binding.nowPlayingPage.root.visibility = if (currentTab == AppTab.PLAY) View.VISIBLE else View.GONE
     binding.settingsPage.root.visibility = if (currentTab == AppTab.SETTINGS) View.VISIBLE else View.GONE
-    val navVisible = !searchActive && !selectionMode
+    // 播放页是沉浸深色 chrome：隐藏底部导航与迷你栏，由页内收起按钮 / 返回手势离开。
+    val navVisible = !searchActive && !selectionMode && currentTab != AppTab.PLAY
     binding.bottomNavigation.visibility = if (navVisible) View.VISIBLE else View.GONE
     binding.contextBar.root.visibility = if (selectionMode && !searchActive) View.VISIBLE else View.GONE
     val hasCurrent = controller?.currentMediaItem != null
-    val miniVisible = navVisible && currentTab != AppTab.PLAY && hasCurrent
+    val miniVisible = navVisible && hasCurrent
     binding.miniPlayer.root.visibility = if (miniVisible) View.VISIBLE else View.GONE
 
     // 迷你栏高度可能因字号缩放而变化：实测优先，未测量时回退到 token。
     val miniH = binding.miniPlayer.root.takeIf { it.height > 0 }?.height ?: 0
-    val navHeight = shell.navHeight
-    val chromeStack = navHeight +
-        if (miniVisible) shell.miniHeightOr(miniH) + shell.miniGap else 0
-    page.root.setPadding(
-        0, 0, 0,
-        shell.contentBottomInset(selectionMode, searchActive, miniVisible, miniH),
-    )
-    binding.settingsPage.root.setPadding(0, 0, 0, chromeStack)
-    binding.nowPlayingPage.root.setPadding(0, 0, 0, navHeight)
+    val contentInset = shell.contentBottomInset(selectionMode, searchActive, miniVisible, miniH)
+    // 列表不再留出底部内边距：内容可以滚到悬浮导航 / 迷你栏下方，让玻璃层透出内容；
+    // 用 RecyclerView 的 paddingBottom + clipToPadding=false 让最后一项能完整滚出来。
+    page.root.setPadding(0, 0, 0, 0)
+    val listBottom = contentInset + dpPx(16f)
+    if (page.recyclerPlaylist.paddingBottom != listBottom) {
+        page.recyclerPlaylist.setPadding(
+            page.recyclerPlaylist.paddingLeft,
+            page.recyclerPlaylist.paddingTop,
+            page.recyclerPlaylist.paddingRight,
+            listBottom,
+        )
+    }
+    binding.settingsPage.root.setPadding(0, 0, 0, contentInset)
+    binding.nowPlayingPage.root.setPadding(0, 0, 0, 0)
+    updateSystemBarIconAppearance()
     updateNavSelection()
     updateHintMetrics()
 }
 
+/** 播放页很固定深色 chrome：进入播放页时状态栏 / 导航栏图标改浅色，其余页面跟随主题。 */
+private fun MainActivity.updateSystemBarIconAppearance() {
+    val night = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
+        Configuration.UI_MODE_NIGHT_YES
+    val immersive = isSurfaceReady && surfaceController.isImmersive
+    val darkPlayer = currentTab == AppTab.PLAY && !immersive
+    val lightIcons = night || darkPlayer
+    WindowInsetsControllerCompat(window, binding.root).apply {
+        isAppearanceLightStatusBars = !lightIcons
+        isAppearanceLightNavigationBars = !lightIcons
+    }
+}
+
 internal fun MainActivity.updateNavSelection() {
-    fun style(wrap: View, icon: ImageView, label: TextView, active: Boolean) {
-        wrap.background = NavColors.wrapBackground(this, active)
+    fun style(item: View, icon: ImageView, label: TextView, active: Boolean) {
+        item.background = NavColors.wrapBackground(this, active)
         val color = NavColors.contentColor(this, active)
         icon.imageTintList = ColorStateList.valueOf(color)
         label.setTextColor(color)
     }
-    style(binding.navMediaIconWrap, binding.navMediaIcon, binding.navMediaLabel, currentTab == AppTab.MEDIA)
-    style(binding.navPlayIconWrap, binding.navPlayIcon, binding.navPlayLabel, currentTab == AppTab.PLAY)
-    style(binding.navSettingsIconWrap, binding.navSettingsIcon, binding.navSettingsLabel, currentTab == AppTab.SETTINGS)
+    style(binding.navMedia, binding.navMediaIcon, binding.navMediaLabel, currentTab == AppTab.MEDIA)
+    style(binding.navPlay, binding.navPlayIcon, binding.navPlayLabel, currentTab == AppTab.PLAY)
+    style(binding.navSettings, binding.navSettingsIcon, binding.navSettingsLabel, currentTab == AppTab.SETTINGS)
     binding.navMedia.isSelected = currentTab == AppTab.MEDIA
     binding.navPlay.isSelected = currentTab == AppTab.PLAY
     binding.navSettings.isSelected = currentTab == AppTab.SETTINGS
@@ -404,6 +432,7 @@ internal fun MainActivity.setupUiWiring() {
         controllerProvider = { controller },
         gesturesActive = { currentTab == AppTab.PLAY && !surfaceController.isInPipMode },
         onSingleTap = { playbackUi.handleSurfaceTap() },
+        rippleView = binding.playerChrome.gestureRipple,
     )
     updateManager = UpdateManager(this) { showUpdateUpToDate() }
     setupShell()
@@ -426,16 +455,30 @@ internal fun ActivityMainBinding.applyPlayerStaticBackgrounds() {
     val activity = root.context
     val np = nowPlayingPage
     np.npVideoStageSlot.background = ShapeBackgrounds.videoStage(activity)
-    np.npAudioStageOuter.background = ShapeBackgrounds.audioStageOuter(activity)
-    np.npAudioStageOuter.getChildAt(0)?.background = ShapeBackgrounds.audioSigil(activity)
-    np.npPlayPause.background = ShapeBackgrounds.playButton(activity)
-    np.npNextup.background = ShapeBackgrounds.nextUp(activity)
+    np.npAudioStageOuter.background = ShapeBackgrounds.glassDock(activity)
+    np.npAudioInner.background = ShapeBackgrounds.glassInnerRow(activity)
+    np.npPlayPause.background = ShapeBackgrounds.mediaPlayButton(activity)
+    np.npNextup.background = ShapeBackgrounds.glassInnerRow(activity)
+    np.npTopBar.background = ShapeBackgrounds.glassTopBar(activity)
+    np.npDock.background = ShapeBackgrounds.glassDock(activity)
+    np.npScrim.background = ShapeBackgrounds.playerScrim(activity)
+    np.npAmbient.background = ShapeBackgrounds.playerAmbientFallback(activity)
+    np.npSeekPreview.background = ShapeBackgrounds.glassPreview(activity)
+    np.npSeekPreviewThumb.background = ShapeBackgrounds.videoPlaceholder(activity)
+    np.npSeek.setMediaPalette(true)
+    np.npEmptyAction.background = ShapeBackgrounds.glassPillButton(activity)
+    np.npEmptyAction.setTextColor(ContextCompat.getColor(activity, R.color.media_text))
+    np.npAudioWave.setBarColor(ContextCompat.getColor(activity, R.color.media_playback))
     val chrome = playerChrome
     chrome.fsTopBar.background = ShapeBackgrounds.mediaScrimTop(activity)
     chrome.fsBottomPanel.background = ShapeBackgrounds.mediaScrimBottom(activity)
     chrome.gestureOverlay.background = ShapeBackgrounds.gestureOverlay(activity)
     chrome.fsPlayPause.background = ShapeBackgrounds.mediaPlayButton(activity)
+    chrome.fsSeek.setMediaPalette(true)
+    chrome.fsSeekPreview.background = ShapeBackgrounds.glassPreview(activity)
+    chrome.fsSeekPreviewThumb.background = ShapeBackgrounds.videoPlaceholder(activity)
     val mini = miniPlayer
-    mini.root.background = ShapeBackgrounds.miniPlayer(activity)
+    mini.root.background = ShapeBackgrounds.glassMiniBar(activity)
+    mini.root.elevation = 10f * activity.resources.displayMetrics.density
     mini.miniAudioTile.background = ShapeBackgrounds.audioSigil(activity)
 }

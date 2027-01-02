@@ -94,11 +94,11 @@
         <item name="android:textAllCaps">true</item>
     </style>
 
-    <!-- 底部导航标签：10.5sp，选中/未选中由代码改色 -->
+    <!-- 悬浮玻璃底栏标签：横向图标 + 文字，选中/未选中由代码改色 -->
     <style name="TextAppearance.Player.NavLabel">
-        <item name="android:textSize">10.5sp</item>
+        <item name="android:textSize">11.5sp</item>
         <item name="android:fontFamily">sans-serif-medium</item>
-        <item name="android:letterSpacing">0.03</item>
+        <item name="android:letterSpacing">0.02</item>
     </style>
 
     <!-- 声纹牌内部标签：小号技术标签，仅在声纹牌内部使用 -->
@@ -128,14 +128,6 @@
     </style>
 
     <!-- 等宽数字签名元素：时间码、序号、电量、倍速 -->
-    <style name="TextAppearance.Player.MonoDisplay">
-        <item name="android:textSize">22sp</item>
-        <item name="android:fontFamily">sans-serif-medium</item>
-        <item name="android:letterSpacing">-0.02</item>
-        <item name="android:fontFeatureSettings">tnum</item>
-        <item name="android:textColor">@color/text_primary</item>
-    </style>
-
     <style name="TextAppearance.Player.MonoCaption">
         <item name="android:textSize">11sp</item>
         <item name="android:fontFamily">sans-serif-medium</item>

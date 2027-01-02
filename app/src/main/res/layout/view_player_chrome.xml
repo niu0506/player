@@ -84,6 +84,16 @@
         android:lineSpacingExtra="3dp"
         android:visibility="gone" />
 
+    <!-- 双击快进 / 快退方向波纹：坐标由 GestureController 按半屏位置设置 -->
+    <View
+        android:id="@+id/gesture_ripple"
+        android:layout_width="@dimen/gesture_ripple_size"
+        android:layout_height="@dimen/gesture_ripple_size"
+        android:layout_gravity="top|start"
+        android:background="@drawable/gesture_ripple"
+        android:importantForAccessibility="no"
+        android:visibility="gone" />
+
     <LinearLayout
         android:id="@+id/fs_bottom_panel"
         android:layout_width="match_parent"
@@ -244,5 +254,41 @@
                     android:contentDescription="@string/now_tool_pip" />
             </LinearLayout>
         </LinearLayout>
+    </LinearLayout>
+
+    <!-- 全屏进度预览卡：拖动进度条时浮出缩略图 + 目标时间，坐标由 SeekPreviewController 计算 -->
+    <LinearLayout
+        android:id="@+id/fs_seek_preview"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="top|start"
+        android:orientation="horizontal"
+        android:gravity="center_vertical"
+        android:paddingStart="8dp"
+        android:paddingEnd="10dp"
+        android:paddingTop="6dp"
+        android:paddingBottom="6dp"
+        android:visibility="gone"
+        android:importantForAccessibility="no"
+        android:elevation="8dp">
+
+        <ImageView
+            android:id="@+id/fs_seek_preview_thumb"
+            android:layout_width="@dimen/seek_preview_thumb_width"
+            android:layout_height="@dimen/seek_preview_thumb_height"
+            android:scaleType="centerCrop"
+            android:importantForAccessibility="no" />
+
+        <TextView
+            android:id="@+id/fs_seek_preview_time"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="@dimen/space_6"
+            android:singleLine="true"
+            android:includeFontPadding="false"
+            android:textSize="12sp"
+            android:fontFamily="sans-serif-medium"
+            android:fontFeatureSettings="tnum"
+            android:textColor="@color/media_text" />
     </LinearLayout>
 </FrameLayout>

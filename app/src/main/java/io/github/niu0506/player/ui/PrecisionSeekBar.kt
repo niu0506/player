@@ -2,6 +2,7 @@ package io.github.niu0506.player.ui
 
 import android.content.Context
 import android.graphics.Canvas
+import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.RectF
 import android.graphics.Typeface
@@ -54,11 +55,13 @@ class PrecisionSeekBar @JvmOverloads constructor(
     private val fineZonePx = 48f * density
     private val thumbRadius = 7f * density
 
-    private val colorOutline = ContextCompat.getColor(context, R.color.outline)
-    private val colorOutlineStrong = ContextCompat.getColor(context, R.color.outline_strong)
-    private val colorPlayback = ContextCompat.getColor(context, R.color.playback)
-    private val colorPrimary = ContextCompat.getColor(context, R.color.primary)
-    private val colorSurface = ContextCompat.getColor(context, R.color.bg)
+    /** 是否使用播放页深色媒体 chrome 配色（轨道 / 进度 / 滑块）。 */
+    private var mediaPalette = false
+    private var colorOutline = 0
+    private var colorOutlineStrong = 0
+    private var colorPlayback = 0
+    private var colorThumbRing = 0
+    private var colorThumbCore = 0
 
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val rect = RectF()
@@ -67,6 +70,31 @@ class PrecisionSeekBar @JvmOverloads constructor(
         isClickable = true
         isFocusable = true
         importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_YES
+        resolveColors()
+    }
+
+    /** 播放页 / 全屏控制栏使用深色媒体 chrome 配色；默认跟随主题色板。 */
+    fun setMediaPalette(enabled: Boolean) {
+        if (mediaPalette == enabled) return
+        mediaPalette = enabled
+        resolveColors()
+        invalidate()
+    }
+
+    private fun resolveColors() {
+        if (mediaPalette) {
+            colorOutline = ContextCompat.getColor(context, R.color.media_track)
+            colorOutlineStrong = ContextCompat.getColor(context, R.color.media_track_buffered)
+            colorPlayback = ContextCompat.getColor(context, R.color.media_playback)
+            colorThumbRing = ContextCompat.getColor(context, R.color.media_thumb_ring)
+            colorThumbCore = Color.WHITE
+        } else {
+            colorOutline = ContextCompat.getColor(context, R.color.outline)
+            colorOutlineStrong = ContextCompat.getColor(context, R.color.outline_strong)
+            colorPlayback = ContextCompat.getColor(context, R.color.playback)
+            colorThumbRing = ContextCompat.getColor(context, R.color.bg)
+            colorThumbCore = ContextCompat.getColor(context, R.color.primary)
+        }
     }
 
     /** 播放器回报状态时调用；用户拖动期间不会覆盖目标时间。 */
@@ -92,6 +120,10 @@ class PrecisionSeekBar @JvmOverloads constructor(
     private fun trackRight(): Float = width - paddingRight - horizontalInset
 
     private fun trackWidth(): Float = (trackRight() - trackLeft()).coerceAtLeast(1f)
+
+    /** 进度比例对应的轨道内 x 坐标（相对本 View 左缘），供进度预览卡对齐滑块使用。 */
+    fun fractionToX(fraction: Float): Float =
+        trackLeft() + trackWidth() * fraction.coerceIn(0f, 1f)
 
     private fun timeForX(x: Float): Long {
         if (durationMs <= 0L) return 0L
@@ -161,9 +193,9 @@ class PrecisionSeekBar @JvmOverloads constructor(
         if (dragging || isFocused) {
             val thumbX = left + (right - left) * displayFraction
             val outerRadius = if (dragging) thumbRadius * 1.25f + 3f * density else thumbRadius + 2f * density
-            paint.color = colorSurface
+            paint.color = colorThumbRing
             canvas.drawCircle(thumbX, centerY, outerRadius, paint)
-            paint.color = colorPrimary
+            paint.color = colorThumbCore
             canvas.drawCircle(thumbX, centerY, if (dragging) thumbRadius * 1.25f else thumbRadius, paint)
         }
     }

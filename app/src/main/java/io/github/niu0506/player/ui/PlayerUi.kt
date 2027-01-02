@@ -409,6 +409,33 @@ internal fun playbackModeLabelRes(mode: PlaybackMode): Int = when (mode) {
 internal fun playbackModeIconRes(mode: PlaybackMode): Int =
     if (mode == PlaybackMode.SHUFFLE) R.drawable.ic_shuffle else R.drawable.ic_repeat
 
+/** 连续双击累加窗口：超过该间隔后重新从第 1 次开始计。 */
+internal const val DOUBLE_TAP_ACCUMULATE_WINDOW_MS = 1_400L
+
+/** 每次双击快进 / 快退的步长（秒）。 */
+internal const val DOUBLE_TAP_STEP_SECONDS = 5
+
+/** 连续双击累加的上限（秒）。 */
+internal const val DOUBLE_TAP_MAX_SECONDS = 20
+
+/**
+ * 连续双击计数：距上一次双击在窗口内则累加 1，否则重新从 1 开始。
+ * [lastMs] 为 [Long.MIN_VALUE] 表示此前没有双击。
+ */
+internal fun doubleTapConsecutiveCount(
+    nowMs: Long,
+    lastMs: Long,
+    previous: Int,
+    windowMs: Long = DOUBLE_TAP_ACCUMULATE_WINDOW_MS,
+): Int {
+    val withinWindow = lastMs != Long.MIN_VALUE && nowMs >= lastMs && nowMs - lastMs <= windowMs
+    return if (withinWindow) previous.coerceAtLeast(1) + 1 else 1
+}
+
+/** 第 [count] 次连续双击的跳转秒数：每次 5 秒，上限 20 秒。 */
+internal fun doubleTapSeekSeconds(count: Int): Int =
+    (DOUBLE_TAP_STEP_SECONDS * count.coerceAtLeast(1)).coerceAtMost(DOUBLE_TAP_MAX_SECONDS)
+
 /**
  * 行内均衡条动画：仅当前可见行运行一个轻量循环；暂停/回收立即取消。
  * 动画器由调用方持有，[start] 会先取消上一轮。

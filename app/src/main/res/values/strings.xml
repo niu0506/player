@@ -76,8 +76,8 @@
     <string name="cancel">取消</string>
 
     <!-- 手势反馈 -->
-    <string name="gesture_seek_back">快退 15 秒</string>
-    <string name="gesture_seek_forward">快进 15 秒</string>
+    <string name="gesture_seek_back_n">快退 %1$d 秒</string>
+    <string name="gesture_seek_forward_n">快进 %1$d 秒</string>
     <string name="gesture_paused">已暂停</string>
     <string name="gesture_playing">继续播放</string>
     
@@ -212,7 +212,6 @@
     <string name="audio_sigil_overline">本地音频 · LOCAL</string>
     <string name="audio_sigil_caption">声纹 · 本地音频</string>
     <string name="media_kind_fmt">%1$s · %2$s</string>
-    <string name="now_position_total">/ %1$s</string>
 
     <!-- 进度条无障碍：状态描述与自定义快进/快退动作名称 -->
     <string name="a11y_progress_state">已播放 %1$s，共 %2$s</string>

@@ -32,6 +32,12 @@ data class PlaybackProgressEntity(
     @ColumnInfo(name = "updated_at") val updatedAt: Long,
 )
 
+/**
+ * 应用私有目录中受管副本的登记表。
+ *
+ * [sizeBytes] / [createdAt] 属于 v1 持久化列：随记录写入，当前业务尚未读取；
+ * 保留它们以维持 Room schema 基线（app/schemas/.../1.json），删列需走版本迁移。
+ */
 @Entity(tableName = "managed_file")
 data class ManagedFileEntity(
     @PrimaryKey @ColumnInfo(name = "media_key") val mediaKey: String,

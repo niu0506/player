@@ -6,6 +6,7 @@ import android.content.Context
 import android.media.AudioManager
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.provider.Settings
 import android.view.GestureDetector
 import android.view.MotionEvent
@@ -43,6 +44,8 @@ class GestureController(
     private val gesturesActive: () -> Boolean = { true },
     /** 自定义单击处理：全屏切换 chrome、迷你展开等。为 null 时沿用旧控制器显隐逻辑。 */
     private val onSingleTap: (() -> Unit)? = null,
+    /** 双击快进 / 快退的方向波纹视图（位于 player_chrome 根 FrameLayout 内）。 */
+    private val rippleView: View? = null,
 ) {
     private companion object {
         const val OVERLAY_HIDE_DELAY_MS = 800L
@@ -81,6 +84,11 @@ class GestureController(
     private var seekTargetPosition = 0L
     private var brightnessStart = 0f
     private var volumeStart = 0
+
+    /** 连续双击计数与上一次双击的时间戳；超过窗口自动从 1 重计。 */
+    private var doubleTapCount = 0
+    private var doubleTapLastAt = Long.MIN_VALUE
+
     private val audioManager by lazy {
         activity.getSystemService(Context.AUDIO_SERVICE) as AudioManager
     }
@@ -96,6 +104,8 @@ class GestureController(
             override fun onDown(e: MotionEvent): Boolean = true
 
             override fun onSingleTapConfirmed(e: MotionEvent): Boolean {
+                doubleTapCount = 0
+                doubleTapLastAt = Long.MIN_VALUE
                 if (onSingleTap != null) {
                     onSingleTap.invoke()
                 } else if (playerView.isControllerFullyVisible) {
@@ -106,25 +116,34 @@ class GestureController(
                 return true
             }
 
-            // 双击：左 1/3 快退 15s / 中间 1/3 播放暂停 / 右 1/3 快进 15s
+            // 双击：左 1/3 快退 / 中间 1/3 播放暂停 / 右 1/3 快进。
+            // 1.4 秒内连续双击累加：每次 5 秒，最高 20 秒；带方向波纹与胶囊提示。
             override fun onDoubleTap(e: MotionEvent): Boolean {
                 if (!gesturesActive()) return false
                 val ctrl = controllerProvider() ?: return true
+                val now = SystemClock.uptimeMillis()
+                doubleTapCount = doubleTapConsecutiveCount(now, doubleTapLastAt, doubleTapCount)
+                doubleTapLastAt = now
                 val third = playerView.width / 3f
                 when {
                     e.x < third -> {
                         if (ctrl.isCommandAvailable(Player.COMMAND_SEEK_BACK)) {
-                            ctrl.seekBack()
-                            showGestureOverlay(activity.getString(R.string.gesture_seek_back))
+                            val seconds = doubleTapSeekSeconds(doubleTapCount)
+                            seekByDoubleTap(ctrl, forward = false, seconds = seconds)
+                            showGestureOverlay(activity.getString(R.string.gesture_seek_back_n, seconds))
+                            playSeekRipple(forward = false)
                         }
                     }
                     e.x > third * 2 -> {
                         if (ctrl.isCommandAvailable(Player.COMMAND_SEEK_FORWARD)) {
-                            ctrl.seekForward()
-                            showGestureOverlay(activity.getString(R.string.gesture_seek_forward))
+                            val seconds = doubleTapSeekSeconds(doubleTapCount)
+                            seekByDoubleTap(ctrl, forward = true, seconds = seconds)
+                            showGestureOverlay(activity.getString(R.string.gesture_seek_forward_n, seconds))
+                            playSeekRipple(forward = true)
                         }
                     }
                     else -> {
+                        doubleTapCount = 0
                         if (ctrl.playWhenReady) {
                             ctrl.pause()
                             showGestureOverlay(activity.getString(R.string.gesture_paused))
@@ -164,6 +183,7 @@ class GestureController(
                     if (playerView.isControllerFullyVisible) {
                         playerView.hideController()
                     }
+                    doubleTapCount = 0
                     gestureMode = if (abs(seekDeltaPx) > abs(swipeDeltaPx)) {
                         seekStartPosition = ctrl.currentPosition
                         seekTargetPosition = seekStartPosition
@@ -375,7 +395,50 @@ class GestureController(
         handler.removeCallbacks(hideOverlayRunnable)
         overlay.text = text
         overlay.visibility = View.VISIBLE
+        overlay.animate().cancel()
+        overlay.alpha = 0f
+        overlay.scaleX = 0.94f
+        overlay.scaleY = 0.94f
+        overlay.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(140L).start()
         hideScheduled = true
         handler.postDelayed(hideOverlayRunnable, OVERLAY_HIDE_DELAY_MS)
+    }
+
+    /** 按固定秒数快进 / 快退：自己夹紧到 [0, duration]，不依赖播放器默认跳转步长。 */
+    private fun seekByDoubleTap(ctrl: MediaController, forward: Boolean, seconds: Int) {
+        val deltaMs = seconds * 1000L
+        val raw = if (forward) ctrl.currentPosition + deltaMs else ctrl.currentPosition - deltaMs
+        val duration = ctrl.duration
+        val target = if (duration != C.TIME_UNSET && duration > 0L) {
+            raw.coerceIn(0L, duration)
+        } else {
+            raw.coerceAtLeast(0L)
+        }
+        ctrl.seekTo(target)
+    }
+
+    /** 双击方向波纹：出现在快进 / 快退对应的半屏位置，放大并淡出一次。 */
+    private fun playSeekRipple(forward: Boolean) {
+        val ripple = rippleView ?: return
+        val width = playerView.width
+        val height = playerView.height
+        if (width <= 0 || height <= 0) return
+        val params = ripple.layoutParams
+        val size = if (ripple.width > 0) ripple.width else params?.width ?: return
+        if (size <= 0) return
+        ripple.animate().cancel()
+        ripple.visibility = View.VISIBLE
+        ripple.x = width * (if (forward) 0.8f else 0.2f) - size / 2f
+        ripple.y = height / 2f - size / 2f
+        ripple.scaleX = 0.5f
+        ripple.scaleY = 0.5f
+        ripple.alpha = 0.9f
+        ripple.animate()
+            .scaleX(1.3f)
+            .scaleY(1.3f)
+            .alpha(0f)
+            .setDuration(520L)
+            .withEndAction { ripple.visibility = View.GONE }
+            .start()
     }
 }

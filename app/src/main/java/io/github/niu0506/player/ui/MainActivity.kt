@@ -412,6 +412,10 @@ class MainActivity : AppCompatActivity() {
 
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
-        if (::surfaceController.isInitialized) surfaceController.onConfigurationChanged()
+        if (::surfaceController.isInitialized) {
+            surfaceController.onConfigurationChanged()
+            // 旋转 / 分屏后系统栏图标明暗与底部留白需要按新尺寸重算
+            applyAppChrome()
+        }
     }
 }

@@ -3,6 +3,8 @@ package io.github.niu0506.player
 import androidx.media3.common.Format
 import io.github.niu0506.player.ui.MIN_SCREEN_BRIGHTNESS
 import io.github.niu0506.player.ui.brightnessTarget
+import io.github.niu0506.player.ui.doubleTapConsecutiveCount
+import io.github.niu0506.player.ui.doubleTapSeekSeconds
 import io.github.niu0506.player.ui.formatTrackLabel
 import io.github.niu0506.player.ui.seekMsPerPx
 import io.github.niu0506.player.ui.seekTargetMs
@@ -353,5 +355,39 @@ class GestureMathTest {
         // 上为正：向上滑应该变亮、变响（与原来的 start.y - e2.y 同号）
         assertTrue(brightnessTarget(0.4f, 200f, 1_000) > 0.4f)
         assertTrue(volumeTarget(40, 200f, 1_000, 100) > 40)
+    }
+}
+
+class DoubleTapAccumulationTest {
+
+    @Test
+    fun `first double tap starts at one`() {
+        assertEquals(1, doubleTapConsecutiveCount(1_000L, Long.MIN_VALUE, 0))
+    }
+
+    @Test
+    fun `doubles inside the window keep accumulating`() {
+        assertEquals(2, doubleTapConsecutiveCount(2_000L, 1_000L, 1))
+        assertEquals(3, doubleTapConsecutiveCount(3_200L, 2_000L, 2))
+    }
+
+    @Test
+    fun `pause longer than the window restarts the count`() {
+        assertEquals(1, doubleTapConsecutiveCount(5_000L, 2_000L, 3))
+    }
+
+    @Test
+    fun `step grows five seconds per double tap up to twenty`() {
+        assertEquals(5, doubleTapSeekSeconds(1))
+        assertEquals(10, doubleTapSeekSeconds(2))
+        assertEquals(15, doubleTapSeekSeconds(3))
+        assertEquals(20, doubleTapSeekSeconds(4))
+        assertEquals(20, doubleTapSeekSeconds(9))
+    }
+
+    @Test
+    fun `zero or negative counts behave like the first tap`() {
+        assertEquals(5, doubleTapSeekSeconds(0))
+        assertEquals(5, doubleTapSeekSeconds(-3))
     }
 }

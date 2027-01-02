@@ -21,9 +21,7 @@
     <dimen name="space_24">24dp</dimen>
     <dimen name="space_48">48dp</dimen>
 
-    <!-- 页面与行的水平留白：页面 16dp，卡片内 14dp，密集行 12dp -->
     <dimen name="gutter_page">16dp</dimen>
-    <dimen name="gutter_card">14dp</dimen>
 
     <!-- ==================== 圆角（5 档） ==================== -->
     <!-- 缩略图 / Chip / 小方块 -->
@@ -49,22 +47,29 @@
     <dimen name="icon_md">20dp</dimen>
     <dimen name="icon_lg">24dp</dimen>
 
-    <!-- ==================== 外壳 Chrome ==================== -->
-    <!-- 底部导航：60dp + 系统手势区 inset -->
-    <dimen name="chrome_nav_height">60dp</dimen>
-    <!-- 迷你播放栏：高度固定，内部文字随字号缩放 -->
-    <dimen name="chrome_mini_height">62dp</dimen>
-    <!-- 迷你栏底边距 = 导航 60 + 间隙 8：XML 与 ChromeMetrics 共用同一口径 -->
-    <dimen name="chrome_mini_bottom_margin">68dp</dimen>
+    <!-- ==================== 外壳 Chrome（悬浮玻璃） ==================== -->
+    <!-- 悬浮底部导航：胶囊高 56dp，左右 16dp，底部 14dp -->
+    <dimen name="chrome_nav_height">56dp</dimen>
+    <dimen name="chrome_nav_bottom_gap">14dp</dimen>
+    <!-- 悬浮迷你播放栏：高 64dp = 触控行 44dp + 上下各 10dp -->
+    <dimen name="chrome_mini_height">64dp</dimen>
+    <!-- 迷你栏底边距 = 导航底距 14 + 导航 56 + 间隙 10：XML 与 ChromeMetrics 共用同一口径 -->
+    <dimen name="chrome_mini_bottom_margin">80dp</dimen>
+    <!-- 迷你栏与悬浮导航之间的间隙 -->
+    <dimen name="chrome_mini_gap">10dp</dimen>
+    <!-- 悬浮导航胶囊内边距 / 图标尺寸 / 左右外边距 -->
+    <dimen name="nav_float_inset">16dp</dimen>
+    <dimen name="nav_float_padding">5dp</dimen>
+    <dimen name="nav_item_icon">20dp</dimen>
     <!-- 迷你栏视频瓦片 / 音频瓦片 -->
     <dimen name="mini_tile_width">64dp</dimen>
     <dimen name="mini_tile_height">40dp</dimen>
     <!--
       迷你栏上下内边距：行高由最高的子元素决定 —— 播放键 44dp 触控区 > 瓦片 40dp。
-      44 + 9*2 = 62dp，正好等于 chrome_mini_height。
+      44 + 10*2 = 64dp，正好等于 chrome_mini_height。
       改这里必须同步 ChromeMetrics.miniHeight，否则底部留白与实际高度不符。
     -->
-    <dimen name="mini_vertical_padding">9dp</dimen>
+    <dimen name="mini_vertical_padding">10dp</dimen>
     <!-- 多选上下文栏 -->
     <dimen name="chrome_context_height">64dp</dimen>
 
@@ -89,10 +94,38 @@
     <dimen name="transport_side_size">48dp</dimen>
     <!-- 进度条触摸区高度（PrecisionSeekBar 测量基准） -->
     <dimen name="seek_touch_height">44dp</dimen>
-    <!-- 播放页顶部工具条 -->
-    <dimen name="np_topbar_height">48dp</dimen>
     <!-- 工具轨 Chip -->
     <dimen name="tool_chip_height">34dp</dimen>
+
+    <!-- ==================== 液态玻璃 ==================== -->
+    <!-- 玻璃容器圆角：迷你栏 22 / 悬浮导航 28 / Dock 28 / 顶栏条 22 / 预览卡 14 / 内部行 14 -->
+    <dimen name="glass_radius_mini">22dp</dimen>
+    <dimen name="glass_radius_nav">28dp</dimen>
+    <dimen name="glass_radius_dock">28dp</dimen>
+    <dimen name="glass_radius_topbar">22dp</dimen>
+    <dimen name="glass_radius_tool">10dp</dimen>
+    <dimen name="glass_radius_row">16dp</dimen>
+    <dimen name="glass_radius_inner">14dp</dimen>
+    <dimen name="glass_radius_preview">14dp</dimen>
+    <!-- 当前播放行玻璃卡的水平内缩 / 垂直内缩 -->
+    <dimen name="playing_row_inset_h">8dp</dimen>
+    <dimen name="playing_row_inset_v">2dp</dimen>
+    <!-- 工具 Chip：触摸区 44dp，视觉胶囊 30dp（上下各内缩 7dp） -->
+    <dimen name="tool_visual_inset">7dp</dimen>
+    <!-- 播放页顶栏玻璃条：高 44dp，左右外边距 12dp -->
+    <dimen name="player_topbar_height">44dp</dimen>
+    <dimen name="player_topbar_margin">12dp</dimen>
+    <!-- 播放页玻璃 Dock：左右外边距 12dp，底部 16dp，水平内边距 14dp，垂直内边距 12dp -->
+    <dimen name="player_dock_margin">12dp</dimen>
+    <dimen name="player_dock_bottom">16dp</dimen>
+    <dimen name="player_dock_padding_h">14dp</dimen>
+    <dimen name="player_dock_padding_v">12dp</dimen>
+    <dimen name="player_nextup_height">40dp</dimen>
+    <!-- 进度预览卡缩略图 -->
+    <dimen name="seek_preview_thumb_width">48dp</dimen>
+    <dimen name="seek_preview_thumb_height">30dp</dimen>
+    <!-- 双击快进/快退波纹圆大小 -->
+    <dimen name="gesture_ripple_size">76dp</dimen>
 
     <!-- ==================== 抽屉 / 提示 ==================== -->
     <dimen name="sheet_handle_width">30dp</dimen>
